@@ -28,9 +28,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Validate Gradle wrapper
-        uses: gradle/actions/wrapper-validation@v6
-
       - name: Extract uploaded source ZIP
         shell: bash
         run: |
@@ -139,9 +136,21 @@ jobs:
                   "ERROR: gradlew is missing from the project."
               )
 
+          wrapper_jar = root / "gradle/wrapper/gradle-wrapper.jar"
+          wrapper_properties = root / "gradle/wrapper/gradle-wrapper.properties"
+
+          if not wrapper_jar.is_file() or not wrapper_properties.is_file():
+              raise SystemExit(
+                  "ERROR: Gradle wrapper files are missing from the source ZIP."
+              )
+
           print(f"Successfully extracted {extracted} files.")
           print(f"Found {len(java_sources)} Java source files.")
+          print("Gradle wrapper files found.")
           PY
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
 
       - name: Prepare Gradle wrapper
         shell: bash
