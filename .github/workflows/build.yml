@@ -1,0 +1,211 @@
+
+name: Build TEMPEST CLIENT
+
+on:
+  push:
+    branches: [main, 'test/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build TEMPEST CLIENT
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Extract uploaded source ZIP
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+
+          root = Path.cwd().resolve()
+          archives = sorted(
+              p for p in root.glob("*.zip") if p.is_file()
+          )
+
+          if len(archives) != 1:
+              raise SystemExit(
+                  f"ERROR: Expected exactly one source ZIP "
+                  f"in repository root, found: {[p.name for p in archives]}"
+              )
+
+          source_zip = archives[0]
+          print(f"Extracting: {source_zip.name}")
+
+          with ZipFile(source_zip) as archive:
+              members = []
+
+              for info in archive.infolist():
+                  if info.is_dir():
+                      continue
+
+                  path = PurePosixPath(info.filename)
+
+                  if path.is_absolute() or ".." in path.parts:
+                      raise SystemExit(
+                          f"ERROR: Unsafe ZIP entry: {info.filename}"
+                      )
+
+                  members.append((info, path.parts))
+
+              if not members:
+                  raise SystemExit("ERROR: Source ZIP is empty.")
+
+              # Handle ZIPs containing one enclosing project folder.
+              roots = {parts[0] for _, parts in members if parts}
+
+              strip_root = None
+
+              if len(roots) == 1:
+                  candidate = next(iter(roots))
+
+                  if candidate not in {
+                      "src", "gradle", ".github"
+                  }:
+                      stripped = [
+                          parts[1:]
+                          for _, parts in members
+                          if parts[0] == candidate and len(parts) > 1
+                      ]
+
+                      if any(
+                          parts and parts[0] == "src"
+                          for parts in stripped
+                      ):
+                          strip_root = candidate
+
+              extracted = 0
+
+              for info, parts in members:
+                  if strip_root and parts[0] == strip_root:
+                      parts = parts[1:]
+
+                  if not parts:
+                      continue
+
+                  # Preserve the workflow and exclude build caches.
+                  if parts[0] in {
+                      ".github", ".git", ".gradle",
+                      "build", "__MACOSX"
+                  }:
+                      continue
+
+                  destination = root.joinpath(*parts)
+
+                  if not destination.resolve().is_relative_to(root):
+                      raise SystemExit(
+                          f"ERROR: Unsafe extraction path: {info.filename}"
+                      )
+
+                  destination.parent.mkdir(
+                      parents=True, exist_ok=True
+                  )
+
+                  with archive.open(info) as source:
+                      destination.write_bytes(source.read())
+
+                  extracted += 1
+
+          java_sources = list((root / "src").rglob("*.java"))
+
+          if not java_sources:
+              raise SystemExit(
+                  "ERROR: No Java source files found under src/. "
+                  "Check the ZIP folder structure."
+              )
+
+          if not (root / "gradlew").is_file():
+              raise SystemExit(
+                  "ERROR: gradlew is missing from the project."
+              )
+
+          print(f"Successfully extracted {extracted} files.")
+          print(f"Found {len(java_sources)} Java source files.")
+          PY
+
+      - name: Prepare Gradle wrapper
+        shell: bash
+        run: chmod +x ./gradlew
+
+      - name: Build TEMPEST CLIENT
+        shell: bash
+        run: |
+          ./gradlew --no-daemon clean build --stacktrace
+
+      - name: Verify built JAR
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          jars = [
+              j for j in Path("build/libs").glob("tempest-client-*.jar")
+              if not j.name.endswith(
+                  ("-sources.jar", "-dev.jar")
+              )
+          ]
+
+          if len(jars) != 1:
+              raise SystemExit(
+                  f"ERROR: Expected one Tempest Client JAR, "
+                  f"found: {[j.name for j in jars]}"
+              )
+
+          jar = jars[0]
+
+          with ZipFile(jar) as archive:
+              names = archive.namelist()
+
+              if "fabric.mod.json" not in names:
+                  raise SystemExit(
+                      "ERROR: fabric.mod.json missing from JAR."
+                  )
+
+              metadata = json.loads(
+                  archive.read("fabric.mod.json")
+              )
+
+              if metadata.get("id") != "tempest-client":
+                  raise SystemExit(
+                      "ERROR: Incorrect Fabric mod ID: "
+                      f"{metadata.get('id')}"
+                  )
+
+          print(
+              f"BUILD VERIFIED: {jar.name} "
+              f"({jar.stat().st_size:,} bytes)"
+          )
+          PY
+
+      - name: Upload TEMPEST CLIENT JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: tempest-client-jar
+          path: |
+            build/libs/tempest-client-*.jar
+            !build/libs/tempest-client-*-sources.jar
+            !build/libs/tempest-client-*-dev.jar
+          if-no-files-found: error
+          retention-days: 14
