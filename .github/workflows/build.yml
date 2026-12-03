@@ -166,7 +166,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
-          from pathlib import Path
+          from pathlib import Path, PurePosixPath
           from zipfile import ZipFile
 
           jars = [
@@ -184,27 +184,70 @@ jobs:
 
           jar = jars[0]
 
+          required_classes = [
+              "WingConfig", "WingAnimator", "WingsScreen",
+              "HudOverlay", "HudEditScreen", "CameraPath",
+              "CinematicCamera", "PvpBot", "BotCommand",
+              "mixin/CameraMixin", "mixin/ElytraFeatureRendererMixin",
+              "VisualFx", "Zoom", "CrosshairHud", "WorldFx",
+              "PlayStats", "Modules", "mixin/GameRendererMixin",
+              "mixin/WorldMixin"
+          ]
+
           with ZipFile(jar) as archive:
               names = archive.namelist()
 
-              if "fabric.mod.json" not in names:
-                  raise SystemExit(
-                      "ERROR: fabric.mod.json missing from JAR."
-                  )
+              for required_file in (
+                  "fabric.mod.json",
+                  "tempestwings.mixins.json"
+              ):
+                  if required_file not in names:
+                      raise SystemExit(
+                          f"ERROR: {required_file} missing from JAR."
+                      )
 
               metadata = json.loads(
                   archive.read("fabric.mod.json")
               )
 
-              if metadata.get("id") != "tempest-client":
+              # This project uses the legacy/internal Fabric mod ID
+              # tempestwings while the distributable project is Tempest Client.
+              if metadata.get("id") != "tempestwings":
                   raise SystemExit(
-                      "ERROR: Incorrect Fabric mod ID: "
-                      f"{metadata.get('id')}"
+                      "ERROR: Expected Fabric mod ID 'tempestwings', "
+                      f"found {metadata.get('id')!r}."
+                  )
+
+              missing = [
+                  f"com/tempestwings/{name}.class"
+                  for name in required_classes
+                  if f"com/tempestwings/{name}.class" not in names
+              ]
+
+              if missing:
+                  raise SystemExit(
+                      f"ERROR: Required Tempest Client classes missing: {missing}"
+                  )
+
+              packs = {
+                  PurePosixPath(name).parts[1]
+                  for name in names
+                  if name.startswith("resourcepacks/")
+                  and len(PurePosixPath(name).parts) > 2
+              }
+
+              if len(packs) != 27:
+                  raise SystemExit(
+                      f"ERROR: Expected 27 built-in resource packs, "
+                      f"found {len(packs)}."
                   )
 
           print(
               f"BUILD VERIFIED: {jar.name} "
-              f"({jar.stat().st_size:,} bytes)"
+              f"({jar.stat().st_size:,} bytes), "
+              f"{len(required_classes)} required classes, "
+              f"{len(packs)} built-in resource packs, "
+              f"mod ID={metadata['id']}"
           )
           PY
 
