@@ -145,7 +145,7 @@ public class SmokeTest implements FabricClientGameTest {
             WingConfig.botMode = mode;
             WingConfig.botMoves = moves;
             WingConfig.botGear = 0;
-            WingConfig.botHealth = 40f;
+            WingConfig.botHealth = 40;
             mc.player.setYaw(0f);
             mc.player.setPitch(0f);
             PvpBot.summon(mc);
