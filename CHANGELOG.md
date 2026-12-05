@@ -4,6 +4,21 @@ Notable project changes are documented here.
 
 The project has not yet published a verified stable release.
 
+## 1.3.0-beta (unreleased)
+
+Not yet tested in game.
+
+### Changed
+- Motion blur now blends frames with a shader. The previous version only drew white lines on the screen.
+- Practice bot is a player-model mannequin driven on your singleplayer server, no longer a zombie. It needs no cheats
+  and works on Peaceful. Bot gear, bot health and player kit can be chosen.
+- Flap amplitude reduced for reveal, takeoff and mid-air flaps.
+
+### Fixed
+- Dark patches on flapping wings (two lit faces z-fighting).
+- Duplicate outline around the wings (the glow copy was 10% larger than the wing).
+- Play-time file written on the game thread once a minute.
+
 ## 1.2.0-beta (unreleased)
 
 Not yet compiled against Minecraft or tested in game.
