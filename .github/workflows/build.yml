@@ -181,7 +181,8 @@ jobs:
           set +e
           xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1
           echo "SMOKE EXIT $?"
-          grep -E 'SMOKE|error:|ERROR|Exception|Mixin|shader|post|What went wrong|^\s+at com\.tempest' smoke.log | head -150
+          grep -E '^\[|SMOKE|error:|Exception|wrong' smoke.log | grep -vE 'ALSA|Realms|OpenAL|flite|narrator' | cut -c1-220 | head -220
+          grep -m1 -A20 'AssertionError' smoke.log | head -30
           shots=$(find . -path '*screenshots*' -name '*.png' | sort -t/ -k99)
           if [ -n "$shots" ]; then
             montage $(find . -path '*screenshots*' -name '*.png' | awk -F/ '{print $NF" "$0}' | sort | cut -d' ' -f2) -tile 3x -geometry 426x240+2+2 -quality 62 sheet.jpg
