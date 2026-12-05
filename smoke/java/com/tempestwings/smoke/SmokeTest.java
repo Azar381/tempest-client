@@ -1,0 +1,261 @@
+package com.tempestwings.smoke;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import com.tempestwings.BotCommand;
+import com.tempestwings.PvpBot;
+import com.tempestwings.WingConfig;
+
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.block.Blocks;
+import net.minecraft.client.option.Perspective;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EquipmentSlot;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.decoration.EndCrystalEntity;
+import net.minecraft.entity.decoration.MannequinEntity;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.util.Hand;
+import net.minecraft.util.math.BlockPos;
+
+public class SmokeTest implements FabricClientGameTest {
+    private static void say(String s) {
+        System.out.println("SMOKE " + s);
+    }
+
+    private static void check(boolean ok, String what) {
+        say((ok ? "PASS " : "FAIL ") + what);
+    }
+
+    private static ServerPlayerEntity player(MinecraftServer s) {
+        return s.getPlayerManager().getPlayerList().get(0);
+    }
+
+    private static List<Entity> tagged(MinecraftServer s) {
+        List<Entity> out = new ArrayList<>();
+        for (Entity e : player(s).getEntityWorld().getServer().getOverworld().iterateEntities()) {
+            if (e.getCommandTags().contains(BotCommand.TAG)) {
+                out.add(e);
+            }
+        }
+        return out;
+    }
+
+    private static MannequinEntity bot(MinecraftServer s) {
+        for (Entity e : tagged(s)) {
+            if (e instanceof MannequinEntity m) {
+                return m;
+            }
+        }
+        return null;
+    }
+
+    private static int obsidian(MinecraftServer s) {
+        int n = 0;
+        BlockPos at = player(s).getBlockPos();
+        for (BlockPos p : BlockPos.iterate(at.add(-12, -2, -12), at.add(12, 4, 12))) {
+            if (player(s).getEntityWorld().getBlockState(p).isOf(Blocks.OBSIDIAN)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    @Override
+    public void runTest(ClientGameTestContext ctx) {
+        try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
+            sp.getClientWorld().waitForChunksRender();
+            TestServerContext server = sp.getServer();
+            server.runCommand("difficulty peaceful");
+            server.runCommand("time set noon");
+            server.runCommand("gamemode survival @a");
+            server.runCommand("gamerule natural_health_regeneration false");
+            ctx.waitTicks(20);
+
+            wings(ctx, server);
+            blur(ctx);
+            bots(ctx, server);
+            say("DONE");
+        }
+    }
+
+    private void wings(ClientGameTestContext ctx, TestServerContext server) {
+        server.runCommand("item replace entity @a armor.chest with elytra");
+        ctx.runOnClient(mc -> {
+            mc.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+            mc.player.setYaw(0f);
+            mc.player.setPitch(5f);
+            WingConfig.enabled = true;
+            WingConfig.wingsActive = true;
+            WingConfig.motionBlur = false;
+        });
+        ctx.waitTicks(60);
+        for (int i = 0; i < 4; i++) {
+            ctx.takeScreenshot("a" + i + "_wings_open");
+            ctx.waitTicks(7);
+        }
+        ctx.getInput().holdKey(o -> o.sneakKey);
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("b0_wings_folding");
+        ctx.waitTicks(30);
+        ctx.takeScreenshot("b1_wings_folded");
+        ctx.getInput().releaseKey(o -> o.sneakKey);
+        server.runCommand("execute at @a run fill ~-12 ~-1 ~-12 ~12 ~-1 ~12 water");
+        server.runCommand("execute at @a run setblock ~ ~-1 ~ barrier");
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("c0_wings_over_water");
+        server.runCommand("execute at @a run fill ~-12 ~-1 ~-12 ~12 ~-1 ~12 grass_block");
+        server.runCommand("item replace entity @a armor.chest with air");
+        ctx.runOnClient(mc -> WingConfig.wingsActive = false);
+        ctx.waitTicks(40);
+    }
+
+    private void blur(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> {
+            mc.options.setPerspective(Perspective.FIRST_PERSON);
+            mc.player.setPitch(10f);
+            WingConfig.motionBlur = true;
+            WingConfig.blurStrength = 1f;
+        });
+        ctx.waitTicks(20);
+        check(ctx.computeOnClient(mc -> mc.getShaderLoader().loadPostEffect(
+                net.minecraft.util.Identifier.of("tempestwings", "motion_blur_5"),
+                net.minecraft.client.render.DefaultFramebufferSet.MAIN_ONLY) != null), "blur post effect loads");
+        ctx.takeScreenshot("d0_blur_still");
+        for (int i = 0; i < 8; i++) {
+            ctx.runOnClient(mc -> mc.player.setYaw(mc.player.getYaw() + 8f));
+            ctx.waitTick();
+        }
+        ctx.takeScreenshot("d1_blur_turning");
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("d2_blur_stopped");
+        ctx.runOnClient(mc -> WingConfig.motionBlur = false);
+    }
+
+    private void summon(ClientGameTestContext ctx, TestServerContext server, int level, int mode, boolean moves) {
+        server.runCommand("effect clear @a");
+        server.runCommand("effect give @a instant_health 1 10");
+        ctx.runOnClient(mc -> {
+            WingConfig.botLevel = level;
+            WingConfig.botMode = mode;
+            WingConfig.botMoves = moves;
+            WingConfig.botGear = 0;
+            WingConfig.botHealth = 40f;
+            mc.player.setYaw(0f);
+            mc.player.setPitch(0f);
+            PvpBot.summon(mc);
+        });
+        ctx.waitTicks(3);
+    }
+
+    private void bots(ClientGameTestContext ctx, TestServerContext server) {
+        for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
+            String name = BotCommand.MODES.get(mode);
+            summon(ctx, server, 2, mode, true);
+            double[] start = server.computeOnServer(s -> {
+                MannequinEntity b = bot(s);
+                if (b == null) {
+                    return null;
+                }
+                StringBuilder kit = new StringBuilder();
+                for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+                    if (!b.getEquippedStack(slot).isEmpty()) {
+                        kit.append(slot.getName()).append('=').append(b.getEquippedStack(slot).getItem()).append(' ');
+                    }
+                }
+                say("kit " + name + ": " + kit);
+                return new double[] {b.getX(), b.getY(), b.getZ(), player(s).getHealth()};
+            });
+            check(start != null, name + " summons a mannequin");
+            if (start == null) {
+                continue;
+            }
+            double maxY = 0;
+            double moved = 0;
+            double lost = 0;
+            boolean sawCrystal = false;
+            for (int t = 0; t < 50; t++) {
+                ctx.waitTicks(4);
+                double[] now = server.computeOnServer(s -> {
+                    MannequinEntity b = bot(s);
+                    boolean c = tagged(s).stream().anyMatch(e -> e instanceof EndCrystalEntity);
+                    double lostNow = 20 - player(s).getHealth();
+                    player(s).setHealth(20f);
+                    return b == null ? null : new double[] {b.getX(), b.getY(), b.getZ(), lostNow, c ? 1 : 0};
+                });
+                if (now == null) {
+                    break;
+                }
+                maxY = Math.max(maxY, now[1] - start[1]);
+                moved = Math.max(moved, Math.hypot(now[0] - start[0], now[2] - start[2]));
+                lost += now[3];
+                sawCrystal |= now[4] > 0;
+                if (t == 5) {
+                    ctx.takeScreenshot("e" + mode + "_bot_" + mode);
+                }
+            }
+            say(String.format("fight %s: moved=%.1f maxRise=%.1f damageTaken=%.1f crystal=%b", name, moved, maxY, lost,
+                    sawCrystal));
+            check(moved > 0.3, name + " bot moves");
+            check(lost > 0, name + " bot damages you on Peaceful");
+            if (mode == BotCommand.MACE || mode == BotCommand.SPEAR) {
+                check(maxY > 2, name + " bot leaps");
+            }
+            if (mode == BotCommand.CRYSTAL) {
+                check(sawCrystal, "crystal bot places a crystal");
+            }
+        }
+
+        for (int level : new int[] {0, 3}) {
+            summon(ctx, server, level, BotCommand.SWORD, true);
+            double lost = 0;
+            for (int t = 0; t < 40; t++) {
+                ctx.waitTicks(5);
+                lost += server.computeOnServer(s -> {
+                    double d = 20 - player(s).getHealth();
+                    player(s).setHealth(20f);
+                    return d;
+                });
+            }
+            say(String.format("difficulty %s: damage in 10s=%.1f", BotCommand.LEVELS.get(level), lost));
+        }
+
+        summon(ctx, server, 1, BotCommand.CRYSTAL, false);
+        ctx.waitTicks(20);
+        double[] still = server.computeOnServer(s -> new double[] {bot(s).getX(), bot(s).getZ(), bot(s).getHealth()});
+        ctx.waitTicks(40);
+        check(server.computeOnServer(s -> Math.hypot(bot(s).getX() - still[0], bot(s).getZ() - still[1]) < 0.05),
+                "toggle off: bot stands still");
+        ctx.runOnClient(mc -> {
+            for (Entity e : mc.world.getEntities()) {
+                if (e instanceof net.minecraft.entity.decoration.MannequinEntity) {
+                    mc.interactionManager.attackEntity(mc.player, e);
+                    mc.player.swingHand(Hand.MAIN_HAND);
+                }
+            }
+        });
+        ctx.waitTicks(10);
+        check(server.computeOnServer(s -> bot(s).getHealth() < still[2]), "your attack damages the bot");
+        server.runOnServer(s -> {
+            LivingEntity b = bot(s);
+            b.damage(player(s).getEntityWorld(), b.getDamageSources().generic(), 1000f);
+        });
+        ctx.waitTicks(2);
+        check(server.computeOnServer(s -> bot(s) != null && bot(s).isAlive() && bot(s).getOffHandStack().isEmpty()),
+                "totem pops and bot survives");
+        ctx.waitTicks(40);
+        check(server.computeOnServer(s -> !bot(s).getOffHandStack().isEmpty()), "totem refills");
+
+        summon(ctx, server, 3, BotCommand.CRYSTAL, true);
+        ctx.waitTicks(30);
+        ctx.runOnClient(PvpBot::remove);
+        ctx.waitTicks(5);
+        check(server.computeOnServer(s -> tagged(s).isEmpty()), "Remove bots clears bot and crystal");
+        check(server.computeOnServer(s -> obsidian(s) == 0), "no obsidian left behind");
+    }
+}

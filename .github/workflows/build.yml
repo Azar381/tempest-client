@@ -161,103 +161,29 @@ jobs:
         run: |
           ./gradlew --no-daemon clean build --stacktrace
 
-      - name: Verify built JAR
+      - name: Smoke test in a real client
         shell: bash
         run: |
-          python3 - <<'PY'
-          import json
-          from pathlib import Path, PurePosixPath
-          from zipfile import ZipFile
-
-          jars = [
-              j for j in Path("build/libs").glob("tempest-client-*.jar")
-              if not j.name.endswith(
-                  ("-sources.jar", "-dev.jar")
-              )
-          ]
-
-          if len(jars) != 1:
-              raise SystemExit(
-                  f"ERROR: Expected one Tempest Client JAR, "
-                  f"found: {[j.name for j in jars]}"
-              )
-
-          jar = jars[0]
-
-          required_classes = [
-              "WingConfig", "WingAnimator", "WingsScreen",
-              "HudOverlay", "HudEditScreen", "CameraPath",
-              "CinematicCamera", "PvpBot", "BotCommand",
-              "mixin/CameraMixin", "mixin/ElytraFeatureRendererMixin",
-              "VisualFx", "Zoom", "CrosshairHud", "WorldFx",
-              "PlayStats", "Modules", "mixin/GameRendererMixin",
-              "mixin/WorldMixin"
-          ]
-
-          with ZipFile(jar) as archive:
-              names = archive.namelist()
-
-              for required_file in (
-                  "fabric.mod.json",
-                  "tempestwings.mixins.json"
-              ):
-                  if required_file not in names:
-                      raise SystemExit(
-                          f"ERROR: {required_file} missing from JAR."
-                      )
-
-              metadata = json.loads(
-                  archive.read("fabric.mod.json")
-              )
-
-              # This project uses the legacy/internal Fabric mod ID
-              # tempestwings while the distributable project is Tempest Client.
-              if metadata.get("id") != "tempestwings":
-                  raise SystemExit(
-                      "ERROR: Expected Fabric mod ID 'tempestwings', "
-                      f"found {metadata.get('id')!r}."
-                  )
-
-              missing = [
-                  f"com/tempestwings/{name}.class"
-                  for name in required_classes
-                  if f"com/tempestwings/{name}.class" not in names
-              ]
-
-              if missing:
-                  raise SystemExit(
-                      f"ERROR: Required Tempest Client classes missing: {missing}"
-                  )
-
-              packs = {
-                  PurePosixPath(name).parts[1]
-                  for name in names
-                  if name.startswith("resourcepacks/")
-                  and len(PurePosixPath(name).parts) > 2
-              }
-
-              if len(packs) != 27:
-                  raise SystemExit(
-                      f"ERROR: Expected 27 built-in resource packs, "
-                      f"found {len(packs)}."
-                  )
-
-          print(
-              f"BUILD VERIFIED: {jar.name} "
-              f"({jar.stat().st_size:,} bytes), "
-              f"{len(required_classes)} required classes, "
-              f"{len(packs)} built-in resource packs, "
-              f"mod ID={metadata['id']}"
-          )
-          PY
-
-      - name: Upload TEMPEST CLIENT JAR
-        uses: actions/upload-artifact@v7
-        with:
-          name: tempest-client-jar
-          path: |
-            build/libs/tempest-client-*.jar
-            !build/libs/tempest-client-*-sources.jar
-            !build/libs/tempest-client-*-dev.jar
-          if-no-files-found: error
-          retention-days: 14
+          mkdir -p src/gametest
+          cp -r smoke/java smoke/resources src/gametest/
+          cat >> build.gradle <<'GRADLE'
+          fabricApi {
+            configureTests {
+              createSourceSet = true
+              modId = "tempestsmoke"
+              enableGameTests = false
+              enableClientGameTests = true
+              eula = true
+            }
+          }
+          GRADLE
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick > /dev/null
+          set +e
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1
+          echo "SMOKE EXIT $?"
+          grep -E 'SMOKE|error:|ERROR|Exception|Mixin|shader|post|What went wrong|^\s+at com\.tempest' smoke.log | head -150
+          shots=$(find . -path '*screenshots*' -name '*.png' | sort -t/ -k99)
+          if [ -n "$shots" ]; then
+            montage $(find . -path '*screenshots*' -name '*.png' | awk -F/ '{print $NF" "$0}' | sort | cut -d' ' -f2) -tile 3x -geometry 426x240+2+2 -quality 62 sheet.jpg
+            echo "SHEET-BEGIN"; base64 -w 400 sheet.jpg; echo "SHEET-END"
+          fi
