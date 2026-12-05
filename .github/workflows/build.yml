@@ -185,6 +185,6 @@ jobs:
           grep -m1 -A20 'AssertionError' smoke.log | head -30
           shots=$(find . -path '*screenshots*' -name '*.png' | sort -t/ -k99)
           if [ -n "$shots" ]; then
-            montage $(find . -path '*screenshots*' -name '*.png' | awk -F/ '{print $NF" "$0}' | sort | cut -d' ' -f2) -tile 3x -geometry 426x240+2+2 -quality 62 sheet.jpg
+            montage $(find . -path '*screenshots*' -name '*.png' | awk -F/ '{print $NF" "$0}' | sort | cut -d' ' -f2) -tile 3x -geometry 480x270+2+2 -quality 62 sheet.jpg
             echo "SHEET-BEGIN"; base64 -w 400 sheet.jpg; echo "SHEET-END"
           fi

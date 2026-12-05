@@ -78,7 +78,7 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.waitTicks(20);
 
             wings(ctx, server);
-            blur(ctx);
+            blur(ctx, server);
             bots(ctx, server);
             say("DONE");
         }
@@ -87,54 +87,95 @@ public class SmokeTest implements FabricClientGameTest {
     private void wings(ClientGameTestContext ctx, TestServerContext server) {
         server.runCommand("item replace entity @a armor.chest with elytra");
         ctx.runOnClient(mc -> {
+            mc.options.hudHidden = true;
             mc.options.setPerspective(Perspective.THIRD_PERSON_BACK);
             mc.player.setYaw(0f);
             mc.player.setPitch(5f);
             WingConfig.enabled = true;
             WingConfig.wingsActive = true;
             WingConfig.motionBlur = false;
+            WingConfig.style = com.tempestwings.WingStyle.ANGEL;
         });
         ctx.waitTicks(60);
-        for (int i = 0; i < 4; i++) {
-            ctx.takeScreenshot("a" + i + "_wings_open");
-            ctx.waitTicks(7);
+        for (int i = 0; i < 3; i++) {
+            ctx.takeScreenshot("a" + i + "_idle");
+            ctx.waitTicks(9);
         }
         ctx.getInput().holdKey(o -> o.sneakKey);
-        ctx.waitTicks(4);
-        ctx.takeScreenshot("b0_wings_folding");
-        ctx.waitTicks(30);
-        ctx.takeScreenshot("b1_wings_folded");
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("b0_folding");
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("b1_folding");
         ctx.getInput().releaseKey(o -> o.sneakKey);
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("b2_opening");
+        ctx.waitTicks(40);
+        ctx.getInput().holdKey(o -> o.forwardKey);
+        ctx.waitTicks(15);
+        ctx.takeScreenshot("b3_walking");
+        ctx.getInput().releaseKey(o -> o.forwardKey);
+        server.runCommand("execute as @a at @s run tp @s ~ ~60 ~");
+        ctx.waitTicks(6);
+        ctx.takeScreenshot("c0_falling");
+        ctx.getInput().holdKey(o -> o.jumpKey);
+        ctx.waitTicks(2);
+        ctx.getInput().releaseKey(o -> o.jumpKey);
+        ctx.waitTicks(12);
+        ctx.takeScreenshot("c1_gliding");
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("c2_gliding");
+        server.runCommand("effect give @a slow_falling 30 0");
+        server.runCommand("execute as @a at @s run tp @s ~ -60 ~");
+        ctx.waitTicks(60);
+        ctx.runOnClient(mc -> mc.options.setPerspective(Perspective.THIRD_PERSON_FRONT));
+        ctx.takeScreenshot("c3_front");
+        ctx.runOnClient(mc -> mc.options.setPerspective(Perspective.THIRD_PERSON_BACK));
         server.runCommand("execute at @a run fill ~-12 ~-1 ~-12 ~12 ~-1 ~12 water");
         server.runCommand("execute at @a run setblock ~ ~-1 ~ barrier");
         ctx.waitTicks(40);
-        ctx.takeScreenshot("c0_wings_over_water");
+        ctx.takeScreenshot("c4_over_water");
         server.runCommand("execute at @a run fill ~-12 ~-1 ~-12 ~12 ~-1 ~12 grass_block");
         server.runCommand("item replace entity @a armor.chest with air");
+        server.runCommand("effect clear @a");
         ctx.runOnClient(mc -> WingConfig.wingsActive = false);
         ctx.waitTicks(40);
     }
 
-    private void blur(ClientGameTestContext ctx) {
+    private void turn(ClientGameTestContext ctx, boolean blur) {
         ctx.runOnClient(mc -> {
-            mc.options.setPerspective(Perspective.FIRST_PERSON);
-            mc.player.setPitch(10f);
-            WingConfig.motionBlur = true;
-            WingConfig.blurStrength = 1f;
+            WingConfig.motionBlur = blur;
+            mc.player.setYaw(-64f);
         });
         ctx.waitTicks(20);
-        check(ctx.computeOnClient(mc -> mc.getShaderLoader().loadPostEffect(
-                net.minecraft.util.Identifier.of("tempestwings", "motion_blur_5"),
-                net.minecraft.client.render.DefaultFramebufferSet.MAIN_ONLY) != null), "blur post effect loads");
-        ctx.takeScreenshot("d0_blur_still");
         for (int i = 0; i < 8; i++) {
             ctx.runOnClient(mc -> mc.player.setYaw(mc.player.getYaw() + 8f));
             ctx.waitTick();
         }
-        ctx.takeScreenshot("d1_blur_turning");
+    }
+
+    private void blur(ClientGameTestContext ctx, TestServerContext server) {
+        for (int x = -12; x <= 12; x += 4) {
+            server.runCommand("execute at @a run fill ~" + x + " ~ ~14 ~" + x + " ~7 ~14 black_concrete");
+        }
+        ctx.runOnClient(mc -> {
+            mc.options.setPerspective(Perspective.FIRST_PERSON);
+            mc.player.setPitch(-5f);
+            WingConfig.blurStrength = 1f;
+        });
+        turn(ctx, false);
+        ctx.takeScreenshot("d0_turn_blur_off");
+        turn(ctx, true);
+        ctx.takeScreenshot("d1_turn_blur_on");
         ctx.waitTicks(40);
-        ctx.takeScreenshot("d2_blur_stopped");
-        ctx.runOnClient(mc -> WingConfig.motionBlur = false);
+        ctx.takeScreenshot("d2_stopped_blur_on");
+        check(ctx.computeOnClient(mc -> mc.getShaderLoader().loadPostEffect(
+                net.minecraft.util.Identifier.of("tempestwings", "motion_blur_5"),
+                net.minecraft.client.render.DefaultFramebufferSet.MAIN_ONLY) != null), "blur post effect loads");
+        ctx.runOnClient(mc -> {
+            WingConfig.motionBlur = false;
+            mc.options.hudHidden = false;
+        });
+        server.runCommand("execute at @a run fill ~-12 ~ ~14 ~12 ~7 ~14 air");
     }
 
     private void summon(ClientGameTestContext ctx, TestServerContext server, int level, int mode, boolean moves) {
@@ -195,9 +236,6 @@ public class SmokeTest implements FabricClientGameTest {
                 moved = Math.max(moved, Math.hypot(now[0] - start[0], now[2] - start[2]));
                 lost += now[3];
                 sawCrystal |= now[4] > 0;
-                if (t == 5) {
-                    ctx.takeScreenshot("e" + mode + "_bot_" + mode);
-                }
             }
             say(String.format("fight %s: moved=%.1f maxRise=%.1f damageTaken=%.1f crystal=%b", name, moved, maxY, lost,
                     sawCrystal));
@@ -227,6 +265,7 @@ public class SmokeTest implements FabricClientGameTest {
 
         summon(ctx, server, 1, BotCommand.CRYSTAL, false);
         ctx.waitTicks(20);
+        ctx.takeScreenshot("f_bot_closeup");
         double[] still = server.computeOnServer(s -> new double[] {bot(s).getX(), bot(s).getZ(), bot(s).getHealth()});
         ctx.waitTicks(40);
         check(server.computeOnServer(s -> Math.hypot(bot(s).getX() - still[0], bot(s).getZ() - still[1]) < 0.05),
