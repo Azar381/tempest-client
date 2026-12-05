@@ -82,9 +82,10 @@ public class SmokeTest implements FabricClientGameTest {
         }
     }
 
-    private void menu(ClientGameTestContext ctx) {
+    private void menu(ClientGameTestContext ctx) throws RuntimeException {
         ctx.setScreen(() -> new com.tempestwings.WingsScreen());
         ctx.runOnClient(mc -> {
+          try {
             var f = com.tempestwings.WingsScreen.class.getDeclaredField("page");
             f.setAccessible(true);
             for (Object value : f.getType().getEnumConstants()) {
@@ -92,6 +93,9 @@ public class SmokeTest implements FabricClientGameTest {
                     f.set(mc.currentScreen, value);
                 }
             }
+          } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+          }
         });
         ctx.getInput().setCursorPos(500, 260);
         ctx.waitTicks(5);
