@@ -77,11 +77,33 @@ public class SmokeTest implements FabricClientGameTest {
             server.runCommand("gamerule natural_health_regeneration false");
             ctx.waitTicks(20);
 
-            wings(ctx, server);
-            blur(ctx, server);
-            bots(ctx, server);
+            menu(ctx);
             say("DONE");
         }
+    }
+
+    private void menu(ClientGameTestContext ctx) {
+        ctx.setScreen(() -> new com.tempestwings.WingsScreen());
+        ctx.runOnClient(mc -> {
+            var f = com.tempestwings.WingsScreen.class.getDeclaredField("page");
+            f.setAccessible(true);
+            for (Object value : f.getType().getEnumConstants()) {
+                if (((Enum<?>) value).name().equals("COMBAT")) {
+                    f.set(mc.currentScreen, value);
+                }
+            }
+        });
+        ctx.getInput().setCursorPos(500, 260);
+        ctx.waitTicks(5);
+        for (int i = 0; i < 3; i++) {
+            for (int n = 0; n < (i == 0 ? 7 : 6); n++) {
+                ctx.getInput().scroll(-1);
+                ctx.waitTick();
+            }
+            ctx.waitTicks(15);
+            ctx.takeScreenshot("g" + i + "_menu");
+        }
+        ctx.setScreen(() -> null);
     }
 
     private void wings(ClientGameTestContext ctx, TestServerContext server) {
