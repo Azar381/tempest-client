@@ -77,6 +77,9 @@ public class SmokeTest implements FabricClientGameTest {
             server.runCommand("gamerule natural_health_regeneration false");
             ctx.waitTicks(20);
 
+            wings(ctx, server);
+            blur(ctx, server);
+            bots(ctx, server);
             menu(ctx);
             say("DONE");
         }
