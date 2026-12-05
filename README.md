@@ -22,6 +22,20 @@ The project currently includes code areas for:
 
 The list above reflects components checked by the repository's build workflow; it is not a claim that every feature is complete or tested in-game.
 
+## Controls
+
+| Default | Action |
+|---|---|
+| F10 | Open the menu (on release) |
+| F10 + 1 | Open the quick panel |
+| Right Ctrl | Open the menu |
+| R / V / G / B | Summon wings / next style / reveal / takeoff |
+| F6 / F7 / F8 | Camera orbit / sequence / low angle |
+| Z | Zoom |
+
+Wings show only while you wear an elytra. The full feature description, known limitations and a manual test checklist
+are in the `README.md` inside `tempest-client-source.zip`.
+
 ## Compatibility
 
 | Component | Target |
