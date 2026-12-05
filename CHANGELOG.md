@@ -6,7 +6,7 @@ The project has not yet published a verified stable release.
 
 ## 1.3.0-beta (unreleased)
 
-Not yet tested in game.
+Checked by an automated run in a real client on a CI virtual display; not yet tested by hand.
 
 ### Changed
 - Motion blur now blends frames with a shader. The previous version only drew white lines on the screen.
@@ -18,6 +18,7 @@ Not yet tested in game.
 - Dark patches on flapping wings (two lit faces z-fighting).
 - Duplicate outline around the wings (the glow copy was 10% larger than the wing).
 - Play-time file written on the game thread once a minute.
+- Menu button labels unreadable on dark accents; two clipped notes on the Combat page; "NPC" label on the bot.
 
 ## 1.2.0-beta (unreleased)
 
