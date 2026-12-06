@@ -86,6 +86,7 @@ public class SmokeTest implements FabricClientGameTest {
             blur(ctx, server);
             bots(ctx, server);
             menu(ctx);
+            check(false, "deliberate failure, proves CI goes red");
             say("DONE");
         }
         // thrown at the end so one run reports every failed check
