@@ -28,8 +28,13 @@ public class SmokeTest implements FabricClientGameTest {
         System.out.println("SMOKE " + s);
     }
 
+    private static final List<String> FAILURES = new ArrayList<>();
+
     private static void check(boolean ok, String what) {
         say((ok ? "PASS " : "FAIL ") + what);
+        if (!ok) {
+            FAILURES.add(what);
+        }
     }
 
     private static ServerPlayerEntity player(MinecraftServer s) {
@@ -82,6 +87,10 @@ public class SmokeTest implements FabricClientGameTest {
             bots(ctx, server);
             menu(ctx);
             say("DONE");
+        }
+        // thrown at the end so one run reports every failed check
+        if (!FAILURES.isEmpty()) {
+            throw new AssertionError("smoke checks failed: " + FAILURES);
         }
     }
 
