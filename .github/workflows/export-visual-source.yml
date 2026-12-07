@@ -41,7 +41,7 @@ jobs:
               "worldfx", "playstats",
               "cameramixin", "elytrafeaturerenderermixin",
               "gamerenderermixin", "worldmixin",
-              "posteffectprocessoraccessor",
+              "posteffectprocessoraccessor", "featherwing", "membranewing", "stripwing",
           }
 
           def safe_path(parts):
@@ -89,7 +89,7 @@ jobs:
                           "src", "main", "java", "com", "tempestwings"
                       ):
                           stem = PurePosixPath(name).stem
-                          if stem in allow_classes:
+                          if stem in allow_classes or stem.startswith("wing"):
                               include = True
                           elif "screen" in stem and not any(
                               term in stem for term in banned
