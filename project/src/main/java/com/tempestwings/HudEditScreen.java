@@ -46,7 +46,7 @@ public class HudEditScreen extends Screen {
             if (!WingConfig.hudOn[i]) {
                 int x = HudOverlay.x(mc, i);
                 int y = HudOverlay.y(mc, i);
-                ctx.fill(x, y, x + HudOverlay.width(mc, i), y + HudOverlay.height(), 0xC00B0B0F);
+                ctx.fill(x, y, x + HudOverlay.width(mc, i), y + HudOverlay.height(mc, i), 0xC00B0B0F);
             }
         }
         // name the element under the mouse (or being dragged)
@@ -88,7 +88,7 @@ public class HudEditScreen extends Screen {
         for (int i = HudOverlay.NAMES.length - 1; i >= 0; i--) {
             int x = HudOverlay.x(mc, i);
             int y = HudOverlay.y(mc, i);
-            if (mx >= x && mx < x + HudOverlay.width(mc, i) && my >= y && my < y + HudOverlay.height()) {
+            if (mx >= x && mx < x + HudOverlay.width(mc, i) && my >= y && my < y + HudOverlay.height(mc, i)) {
                 return i;
             }
         }
@@ -122,7 +122,7 @@ public class HudEditScreen extends Screen {
         if (dragging >= 0) {
             MinecraftClient mc = MinecraftClient.getInstance();
             int maxX = Math.max(0, width - HudOverlay.width(mc, dragging));
-            int maxY = Math.max(0, height - HudOverlay.height());
+            int maxY = Math.max(0, height - HudOverlay.height(mc, i));
             WingConfig.hudX[dragging] = Math.max(0, Math.min(maxX, (int) click.x() - dx));
             WingConfig.hudY[dragging] = Math.max(0, Math.min(maxY, (int) click.y() - dy));
             return true;
