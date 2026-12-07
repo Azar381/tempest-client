@@ -36,6 +36,10 @@ public class SelfCheck {
         must(BlurMath.level(0f, 1f / 60f) == 0, "blur off");
         must(BlurMath.level(0.7f, 1f / 15f) < BlurMath.level(0.7f, 1f / 60f), "blur fps");
         must(BlurMath.level(1f, 1f / 500f) == BlurMath.LEVELS, "blur cap");
+        must(BlurMath.level(0.4f, 1f / 60f, 5) == 5, "blur level remains stable near boundary");
+        must(BlurMath.level(0.4f, 1f / 60f, 4) == 5, "blur level changes after leaving hysteresis band");
+        must(BlurMath.level(0.4f, 1f / 60f, 6) == 5, "blur level falls after leaving hysteresis band");
+        must(BlurMath.level(0.4f, Float.NaN, 5) == 5, "blur handles invalid frame time");
 
         // the two wings mirror each other exactly through a flap
         for (WingModels.Def d : WingModels.all()) {
