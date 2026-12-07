@@ -134,3 +134,11 @@ jobs:
           path: visual-source-audit.zip
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload complete 1.3.0-beta source archive for inspection
+        uses: actions/upload-artifact@v7
+        with:
+          name: tempest-1.3.0-complete-source
+          path: tempest-client-source.zip
+          if-no-files-found: error
+          retention-days: 7
