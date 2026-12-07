@@ -1,0 +1,141 @@
+name: Export Tempest visual source audit
+
+on:
+  push:
+    branches:
+      - work/1.3.0-visual-fixes
+
+permissions:
+  contents: read
+
+jobs:
+  export-visual-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out 1.3.0-beta baseline
+        uses: actions/checkout@v7
+
+      - name: Extract only visual, HUD, camera and client configuration sources
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import json
+
+          root = Path.cwd()
+          source_zip = root / "tempest-client-source.zip"
+          if not source_zip.is_file():
+              raise SystemExit("Source archive is missing.")
+
+          banned = {
+              "bot", "pvp", "combat", "weapon", "sword", "axe",
+              "mace", "spear", "crystal", "kit", "practice",
+          }
+          allow_classes = {
+              "wingconfig", "winganimator", "wingsscreen",
+              "hudoverlay", "hudeditscreen",
+              "camerapath", "cinematiccamera",
+              "motionblur", "visualfx", "zoom", "crosshairhud",
+              "worldfx", "playstats",
+              "cameramixin", "elytrafeaturerenderermixin",
+              "gamerenderermixin", "worldmixin",
+          }
+
+          def safe_path(parts):
+              return not any(
+                  any(term in part.lower() for term in banned)
+                  for part in parts
+              )
+
+          with ZipFile(source_zip) as src:
+              entries = [i for i in src.infolist() if not i.is_dir()]
+              if not entries:
+                  raise SystemExit("Source archive is empty.")
+
+              raw_parts = [PurePosixPath(i.filename).parts for i in entries]
+              roots = {p[0] for p in raw_parts if p}
+              strip_root = None
+              if len(roots) == 1:
+                  candidate = next(iter(roots))
+                  if any(len(p) > 1 and p[1] == "src" for p in raw_parts):
+                      strip_root = candidate
+
+              included = []
+              output = root / "visual-source-audit.zip"
+              with ZipFile(output, "w", ZIP_DEFLATED) as dst:
+                  for info, original_parts in zip(entries, raw_parts):
+                      parts = original_parts
+                      if strip_root and parts and parts[0] == strip_root:
+                          parts = parts[1:]
+                      if not parts or not safe_path(parts):
+                          continue
+
+                      rel = PurePosixPath(*parts)
+                      name = rel.name.lower()
+                      parts_lower = [p.lower() for p in parts]
+                      include = False
+
+                      # Project/build metadata needed to understand the client.
+                      if rel.as_posix() in {
+                          "README.md", "build.gradle", "settings.gradle",
+                          "gradle.properties",
+                          "gradle/wrapper/gradle-wrapper.properties",
+                          "fabric.mod.json", "tempestwings.mixins.json",
+                      }:
+                          include = True
+
+                      # Only visual, HUD, camera and general non-combat screen code.
+                      if len(parts) >= 6 and parts[:5] == (
+                          "src", "main", "java", "com", "tempestwings"
+                      ):
+                          stem = PurePosixPath(name).stem
+                          if stem in allow_classes:
+                              include = True
+                          elif "screen" in stem and not any(
+                              term in stem for term in banned
+                          ):
+                              include = True
+                          elif any(term in stem for term in (
+                              "theme", "palette", "color", "font", "style", "layout"
+                          )):
+                              include = True
+
+                      # Motion/wing shaders and wing textures only.
+                      path_text = rel.as_posix().lower()
+                      if "shader" in path_text or "post_effect" in path_text:
+                          if rel.suffix.lower() in {".json", ".fsh", ".vsh", ".glsl"}:
+                              include = True
+                      if "wing" in path_text and rel.suffix.lower() in {
+                          ".png", ".jpg", ".jpeg", ".json"
+                      }:
+                          include = True
+
+                      if include:
+                          dst.writestr(rel.as_posix(), src.read(info))
+                          included.append(rel.as_posix())
+
+                  manifest = {
+                      "baseline_branch": "test/blur-wings-bot",
+                      "baseline_release": "1.3.0-beta",
+                      "scope": "visual, HUD, camera, wings, shaders, general UI",
+                      "excluded": "combat and PvP-bot implementation",
+                      "files": sorted(included),
+                  }
+                  dst.writestr(
+                      "AUDIT-MANIFEST.json",
+                      json.dumps(manifest, indent=2),
+                  )
+
+          print(f"Exported {len(included)} safe-scope project files.")
+          for item in sorted(included):
+              print(item)
+          PY
+
+      - name: Upload visual source audit
+        uses: actions/upload-artifact@v7
+        with:
+          name: tempest-1.3.0-visual-source-audit
+          path: visual-source-audit.zip
+          if-no-files-found: error
+          retention-days: 7
