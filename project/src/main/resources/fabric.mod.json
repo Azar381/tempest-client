@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "tempestwings",
+  "version": "${version}",
+  "name": "TEMPEST CLIENT",
+  "description": "Client customization and PvP practice: animated wings, a dashboard menu with modules, HUD boxes with a drag editor, settings profiles, a Style Library of texture packs, and a singleplayer sparring bot. F10 or Right Ctrl opens the menu, F10 + 1 the quick panel; R summons the wings while you wear an elytra.",
+  "authors": [],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.tempestwings.TempestWingsClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "mixins": [
+    {
+      "config": "tempestwings.mixins.json",
+      "environment": "client"
+    }
+  ]
+}

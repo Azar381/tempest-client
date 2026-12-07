@@ -1,0 +1,134 @@
+package com.tempestwings;
+
+import java.util.concurrent.ThreadLocalRandom;
+
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
+import net.minecraft.particle.DustParticleEffect;
+import net.minecraft.particle.ParticleEffect;
+import net.minecraft.particle.ParticleTypes;
+
+/**
+ * Hit effect, kill effect, jump circle and drift. All of it is vanilla particles spawned on your own
+ * client, so nothing is sent to a server. Only the Dust style takes a colour; the other styles use
+ * their vanilla look.
+ */
+public final class VisualFx {
+    private VisualFx() {}
+
+    public static final String[] COLORS = {"Crimson", "Violet", "Cyan", "Gold", "Mint", "White", "Rose"};
+    private static final int[] RGB = {0xC1121F, 0x8B7CFF, 0x5CC8FF, 0xFFD166, 0x3DDC97, 0xFFFFFF, 0xFF6B9A};
+    public static final String[] STYLES = {"Dust (colored)", "Crit", "Magic hit", "Flame", "Soul fire", "End rod"};
+
+    /** How long after a swing a death still counts as your kill. */
+    private static final int KILL_WINDOW_TICKS = 40;
+
+    private static Entity target;
+    private static int targetTicks;
+    private static ClientWorld targetWorld;
+    private static boolean wasOnGround = true;
+    private static int driftClock;
+
+    public static int rgb(int color) {
+        return RGB[Math.max(0, Math.min(RGB.length - 1, color))];
+    }
+
+    private static ParticleEffect effect(int style, int color) {
+        return switch (style) {
+            case 1 -> ParticleTypes.CRIT;
+            case 2 -> ParticleTypes.ENCHANTED_HIT;
+            case 3 -> ParticleTypes.FLAME;
+            case 4 -> ParticleTypes.SOUL_FIRE_FLAME;
+            case 5 -> ParticleTypes.END_ROD;
+            default -> new DustParticleEffect(rgb(color), 1.0f);
+        };
+    }
+
+    /** Called when you swing at an entity (Fabric AttackEntityCallback, client side only). */
+    public static void onAttack(Entity entity) {
+        if (!(entity instanceof LivingEntity)) {
+            return;
+        }
+        target = entity;
+        targetWorld = MinecraftClient.getInstance().world;
+        targetTicks = KILL_WINDOW_TICKS;
+        if (WingConfig.hitFx) {
+            burst(entity, effect(WingConfig.hitStyle, WingConfig.hitColor), WingConfig.hitAmount, 0.12);
+        }
+    }
+
+    public static void tick(MinecraftClient mc) {
+        ClientWorld world = mc.world;
+        ClientPlayerEntity me = mc.player;
+        if (world == null || me == null) {
+            target = null;
+            targetWorld = null;
+            return;
+        }
+        if (target != null && targetWorld != world) {
+            target = null; // changed dimension or world: that fight is over
+        }
+        if (target != null) {
+            // isDead (no health left), not !isAlive: a mob that merely despawned or unloaded is not a kill
+            if (target instanceof LivingEntity living && living.isDead()) {
+                if (WingConfig.killFx) {
+                    burst(target, effect(WingConfig.killStyle, WingConfig.killColor), WingConfig.killAmount, 0.22);
+                }
+                target = null;
+            } else if (--targetTicks <= 0) {
+                target = null;
+            }
+        }
+
+        boolean ground = me.isOnGround();
+        if (WingConfig.jumpFx && wasOnGround && !ground && me.getVelocity().y > 0.1) {
+            ring(world, me.getX(), me.getY() + 0.05, me.getZ(), effect(0, WingConfig.jumpColor), WingConfig.jumpSize);
+        }
+        wasOnGround = ground;
+
+        if (WingConfig.driftFx && (++driftClock & 1) == 0) {
+            drift(world, me);
+        }
+    }
+
+    private static void burst(Entity e, ParticleEffect fx, int amount, double speed) {
+        ClientWorld world = MinecraftClient.getInstance().world;
+        if (world == null) {
+            return;
+        }
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        double x = e.getX();
+        double y = e.getBodyY(0.5);
+        double z = e.getZ();
+        for (int i = 0; i < amount; i++) {
+            world.addParticleClient(fx, x + r.nextDouble(-0.3, 0.3), y + r.nextDouble(-0.3, 0.3), z + r.nextDouble(-0.3, 0.3),
+                    r.nextDouble(-speed, speed), r.nextDouble(0, speed), r.nextDouble(-speed, speed));
+        }
+    }
+
+    /** A flat ring on the ground that spreads out a little. */
+    private static void ring(ClientWorld world, double x, double y, double z, ParticleEffect fx, float radius) {
+        int n = 28;
+        for (int i = 0; i < n; i++) {
+            double a = Math.PI * 2.0 * i / n;
+            double cos = Math.cos(a);
+            double sin = Math.sin(a);
+            world.addParticleClient(fx, x + cos * radius, y, z + sin * radius, cos * 0.04, 0.0, sin * 0.04);
+        }
+    }
+
+    /** Slow particles floating around you. */
+    private static void drift(ClientWorld world, ClientPlayerEntity me) {
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        ParticleEffect fx = effect(0, WingConfig.driftColor);
+        for (int i = 0; i < WingConfig.driftAmount; i++) {
+            double a = r.nextDouble(Math.PI * 2.0);
+            double d = r.nextDouble(0.7, 1.4);
+            world.addParticleClient(fx, me.getX() + Math.cos(a) * d, me.getY() + r.nextDouble(0.0, 1.9),
+                    me.getZ() + Math.sin(a) * d, -Math.sin(a) * 0.01, r.nextDouble(0.0, 0.02), Math.cos(a) * 0.01);
+        }
+    }
+}

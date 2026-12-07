@@ -1,0 +1,70 @@
+package com.tempestwings;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+/** Every on/off module, grouped by category. The Home page and the quick panel list these. */
+public final class Modules {
+    private Modules() {}
+
+    public record Mod(String name, String category, String about, BooleanSupplier on, Consumer<Boolean> set) {}
+
+    public static final String[] CATEGORIES = {"Wings", "Combat", "Movement", "Player", "Visuals", "World", "HUD"};
+    public static final List<Mod> ALL = new ArrayList<>();
+
+    private static final String[] HUD_ABOUT = {"Frames per second", "Your block position", "Horizontal speed",
+            "Latency to the server", "Left and right clicks per second", "Real clock time", "Movement keys held",
+            "Attack and use buttons held"};
+
+    static {
+        add("Wings", "Wings", "Animated wings while you wear an elytra",
+                () -> WingConfig.enabled, v -> WingConfig.enabled = v);
+        add("Hit effect", "Combat", "Particles on what you swing at",
+                () -> WingConfig.hitFx, v -> WingConfig.hitFx = v);
+        add("Kill effect", "Combat", "Particles when your target dies",
+                () -> WingConfig.killFx, v -> WingConfig.killFx = v);
+        add("Jump circle", "Movement", "A ring of dust when you jump",
+                () -> WingConfig.jumpFx, v -> WingConfig.jumpFx = v);
+        add("Drift", "Movement", "Dust floating around you",
+                () -> WingConfig.driftFx, v -> WingConfig.driftFx = v);
+        add("Zoom", "Player", "Hold or toggle the zoom key",
+                () -> WingConfig.zoomOn, v -> WingConfig.zoomOn = v);
+        add("Custom crosshair", "Player", "Your own first-person crosshair",
+                () -> WingConfig.xhOn, v -> WingConfig.xhOn = v);
+        add("Motion blur", "Visuals", "Blends each frame with the last one",
+                () -> WingConfig.motionBlur, v -> WingConfig.motionBlur = v);
+        add("Hide weather", "World", "No rain, snow or thunder on your screen",
+                () -> WingConfig.hideWeather, v -> WingConfig.hideWeather = v);
+        for (int i = 0; i < HudOverlay.NAMES.length; i++) {
+            int n = i;
+            add("HUD: " + HudOverlay.NAMES[i], "HUD", HUD_ABOUT[i],
+                    () -> WingConfig.hudOn[n], v -> WingConfig.hudOn[n] = v);
+        }
+    }
+
+    private static void add(String name, String category, String about, BooleanSupplier on, Consumer<Boolean> set) {
+        ALL.add(new Mod(name, category, about, on, set));
+    }
+
+    /** The description for a setting title, or null if that setting is not a module. */
+    public static String about(String name) {
+        for (Mod m : ALL) {
+            if (m.name().equals(name)) {
+                return m.about();
+            }
+        }
+        return null;
+    }
+
+    public static int enabled() {
+        int n = 0;
+        for (Mod m : ALL) {
+            if (m.on().getAsBoolean()) {
+                n++;
+            }
+        }
+        return n;
+    }
+}

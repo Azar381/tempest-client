@@ -1,0 +1,13 @@
+{
+  "key.category.tempestwings.main": "TEMPEST CLIENT",
+  "key.tempestwings.menu": "Open menu (+1: quick panel)",
+  "key.tempestwings.gui": "Open menu (second key)",
+  "key.tempestwings.wings": "Summon / dismiss wings",
+  "key.tempestwings.cycle": "Next wing style",
+  "key.tempestwings.reveal": "Replay the reveal",
+  "key.tempestwings.takeoff": "Wing takeoff animation",
+  "key.tempestwings.orbit": "Camera: toggle orbit",
+  "key.tempestwings.sequence": "Camera: play cinematic sequence",
+  "key.tempestwings.lowangle": "Camera: toggle low-angle shot",
+  "key.tempestwings.zoom": "Zoom"
+}
