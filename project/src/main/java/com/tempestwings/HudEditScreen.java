@@ -122,7 +122,7 @@ public class HudEditScreen extends Screen {
         if (dragging >= 0) {
             MinecraftClient mc = MinecraftClient.getInstance();
             int maxX = Math.max(0, width - HudOverlay.width(mc, dragging));
-            int maxY = Math.max(0, height - HudOverlay.height(mc, i));
+            int maxY = Math.max(0, height - HudOverlay.height(mc, dragging));
             WingConfig.hudX[dragging] = Math.max(0, Math.min(maxX, (int) click.x() - dx));
             WingConfig.hudY[dragging] = Math.max(0, Math.min(maxY, (int) click.y() - dy));
             return true;
