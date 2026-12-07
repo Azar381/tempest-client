@@ -28,125 +28,85 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Extract uploaded source ZIP
+      - name: Prepare project source
         shell: bash
         run: |
+          set -euo pipefail
           python3 - <<'PY'
+          import shutil
           from pathlib import Path, PurePosixPath
           from zipfile import ZipFile
 
           root = Path.cwd().resolve()
-          archives = sorted(
-              p for p in root.glob("*.zip") if p.is_file()
-          )
+          extracted = root / "project"
 
-          if len(archives) != 1:
-              raise SystemExit(
-                  f"ERROR: Expected exactly one source ZIP "
-                  f"in repository root, found: {[p.name for p in archives]}"
+          def validate_project(folder: Path) -> bool:
+              return (
+                  (folder / "gradlew").is_file()
+                  and ((folder / "build.gradle").is_file() or (folder / "build.gradle.kts").is_file())
+                  and (folder / "src").is_dir()
+                  and any((folder / "src").rglob("*.java"))
               )
 
-          source_zip = archives[0]
-          print(f"Extracting: {source_zip.name}")
-
-          with ZipFile(source_zip) as archive:
-              members = []
-
-              for info in archive.infolist():
-                  if info.is_dir():
+          if extracted.is_dir() and validate_project(extracted):
+              print("Using the reviewed source tree in project/.")
+              for item in extracted.iterdir():
+                  if item.name in {".git", ".github", ".gradle", "build", "__MACOSX", "README.md"}:
                       continue
-
-                  path = PurePosixPath(info.filename)
-
-                  if path.is_absolute() or ".." in path.parts:
-                      raise SystemExit(
-                          f"ERROR: Unsafe ZIP entry: {info.filename}"
-                      )
-
-                  members.append((info, path.parts))
-
-              if not members:
-                  raise SystemExit("ERROR: Source ZIP is empty.")
-
-              # Handle ZIPs containing one enclosing project folder.
-              roots = {parts[0] for _, parts in members if parts}
-
-              strip_root = None
-
-              if len(roots) == 1:
-                  candidate = next(iter(roots))
-
-                  if candidate not in {
-                      "src", "gradle", ".github"
-                  }:
-                      stripped = [
-                          parts[1:]
-                          for _, parts in members
-                          if parts[0] == candidate and len(parts) > 1
-                      ]
-
-                      if any(
-                          parts and parts[0] == "src"
-                          for parts in stripped
-                      ):
-                          strip_root = candidate
-
-              extracted = 0
-
-              for info, parts in members:
-                  if strip_root and parts[0] == strip_root:
-                      parts = parts[1:]
-
-                  if not parts:
-                      continue
-
-                  # Preserve the workflow and exclude build caches.
-                  if parts[0] in {
-                      ".github", ".git", ".gradle",
-                      "build", "__MACOSX"
-                  }:
-                      continue
-
-                  destination = root.joinpath(*parts)
-
-                  if not destination.resolve().is_relative_to(root):
-                      raise SystemExit(
-                          f"ERROR: Unsafe extraction path: {info.filename}"
-                      )
-
-                  destination.parent.mkdir(
-                      parents=True, exist_ok=True
+                  target = root / item.name
+                  if item.is_dir():
+                      if target.exists() and not target.is_dir():
+                          raise SystemExit(f"Refusing to replace non-directory: {target}")
+                      shutil.copytree(item, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(
+                          ".git", ".gradle", "build", "__pycache__", "*.pyc"
+                      ))
+                  else:
+                      shutil.copy2(item, target)
+          else:
+              archives = sorted(p for p in root.glob("*.zip") if p.is_file())
+              if len(archives) != 1:
+                  raise SystemExit(
+                      "No reviewed project/ source tree was found and exactly one source ZIP is required; "
+                      f"found: {[p.name for p in archives]}"
                   )
+              source_zip = archives[0]
+              print(f"Extracting fallback archive: {source_zip.name}")
+              with ZipFile(source_zip) as archive:
+                  entries = []
+                  for info in archive.infolist():
+                      if info.is_dir():
+                          continue
+                      parts = PurePosixPath(info.filename).parts
+                      if not parts or PurePosixPath(info.filename).is_absolute() or ".." in parts:
+                          raise SystemExit(f"Unsafe ZIP entry: {info.filename}")
+                      entries.append((info, parts))
+                  if not entries:
+                      raise SystemExit("Source ZIP is empty.")
+                  roots = {parts[0] for _, parts in entries}
+                  strip_root = None
+                  if len(roots) == 1:
+                      candidate = next(iter(roots))
+                      stripped = [parts[1:] for _, parts in entries if parts[0] == candidate and len(parts) > 1]
+                      if any(parts and parts[0] == "src" for parts in stripped):
+                          strip_root = candidate
+                  for info, original_parts in entries:
+                      parts = original_parts[1:] if strip_root else original_parts
+                      if not parts or parts[0] in {".git", ".github", ".gradle", "build", "__MACOSX"}:
+                          continue
+                      target = root.joinpath(*parts)
+                      if not target.resolve().is_relative_to(root):
+                          raise SystemExit(f"Unsafe extraction path: {info.filename}")
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with archive.open(info) as source:
+                          target.write_bytes(source.read())
 
-                  with archive.open(info) as source:
-                      destination.write_bytes(source.read())
-
-                  extracted += 1
-
-          java_sources = list((root / "src").rglob("*.java"))
-
-          if not java_sources:
-              raise SystemExit(
-                  "ERROR: No Java source files found under src/. "
-                  "Check the ZIP folder structure."
-              )
-
-          if not (root / "gradlew").is_file():
-              raise SystemExit(
-                  "ERROR: gradlew is missing from the project."
-              )
-
+          if not validate_project(root):
+              raise SystemExit("Project validation failed: gradlew, Gradle build file, and Java sources are required.")
           wrapper_jar = root / "gradle/wrapper/gradle-wrapper.jar"
           wrapper_properties = root / "gradle/wrapper/gradle-wrapper.properties"
-
           if not wrapper_jar.is_file() or not wrapper_properties.is_file():
-              raise SystemExit(
-                  "ERROR: Gradle wrapper files are missing from the source ZIP."
-              )
-
-          print(f"Successfully extracted {extracted} files.")
-          print(f"Found {len(java_sources)} Java source files.")
-          print("Gradle wrapper files found.")
+              raise SystemExit("Gradle wrapper files are missing.")
+          print(f"Prepared {len(list((root / 'src').rglob('*.java')))} Java source files.")
           PY
 
       - name: Validate Gradle wrapper
