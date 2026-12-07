@@ -8,8 +8,8 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.network.PlayerListEntry;
 
 /**
- * The small info boxes. Slots 0-2 keep their original meaning so saved positions survive updates.
- * Positions, visibility and the shared scale live in {@link WingConfig}; {@link HudEditScreen} moves them.
+ * Compact HUD widgets. Text boxes retain their original layout, while WASD and mouse buttons
+ * use individual keycaps so pressed states are easier to read at a glance.
  */
 public final class HudOverlay {
     private HudOverlay() {}
@@ -17,6 +17,10 @@ public final class HudOverlay {
     public static final String[] NAMES = {"FPS", "Coordinates", "Speed", "Ping", "CPS", "Game time", "WASD keys",
             "Mouse buttons"};
     private static final int BASE_HEIGHT = 14;
+    private static final int WASD_WIDTH = 54;
+    private static final int WASD_HEIGHT = 34;
+    private static final int MOUSE_WIDTH = 76;
+    private static final int MOUSE_HEIGHT = 18;
 
     // click timestamps (ms) in fixed ring buffers, no allocation per frame
     private static final long[] LEFT = new long[32];
@@ -72,7 +76,6 @@ public final class HudOverlay {
             case 3: {
                 PlayerListEntry e = p == null || mc.getNetworkHandler() == null ? null
                         : mc.getNetworkHandler().getPlayerListEntry(p.getUuid());
-                // the integrated server reports 0, which is the honest answer in singleplayer
                 return (e == null ? 0 : e.getLatency()) + " ms";
             }
             case 4:
@@ -96,17 +99,31 @@ public final class HudOverlay {
     }
 
     public static int width(MinecraftClient mc, int i) {
-        return Math.round((mc.textRenderer.getWidth(text(mc, i)) + 10) * scale());
+        int base = switch (i) {
+            case 6 -> WASD_WIDTH;
+            case 7 -> MOUSE_WIDTH;
+            default -> mc.textRenderer.getWidth(text(mc, i)) + 10;
+        };
+        return Math.round(base * scale());
     }
 
     public static int height() {
         return Math.round(BASE_HEIGHT * scale());
     }
 
+    public static int height(MinecraftClient mc, int i) {
+        int base = switch (i) {
+            case 6 -> WASD_HEIGHT;
+            case 7 -> MOUSE_HEIGHT;
+            default -> BASE_HEIGHT;
+        };
+        return Math.round(base * scale());
+    }
+
     public static void render(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null || mc.currentScreen instanceof HudEditScreen) {
-            return; // the editor draws the boxes itself
+            return;
         }
         if (WingConfig.hudOn[4]) {
             sampleClicks(mc);
@@ -124,14 +141,17 @@ public final class HudOverlay {
     }
 
     public static int y(MinecraftClient mc, int i) {
-        return Math.max(0, Math.min(mc.getWindow().getScaledHeight() - height(), WingConfig.hudY[i]));
+        return Math.max(0, Math.min(mc.getWindow().getScaledHeight() - height(mc, i), WingConfig.hudY[i]));
     }
 
-    /** Stacked starting layout that does not overlap at any box size. */
+    /** Stacked starting layout with enough room for the two-row keycap cluster. */
     public static void resetPositions() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        int y = 6;
         for (int i = 0; i < NAMES.length; i++) {
             WingConfig.hudX[i] = 6;
-            WingConfig.hudY[i] = 6 + (height() + 1) * i;
+            WingConfig.hudY[i] = y;
+            y += height(mc, i) + 2;
         }
     }
 
@@ -139,19 +159,79 @@ public final class HudOverlay {
         int x = x(mc, i);
         int y = y(mc, i);
         int w = width(mc, i);
-        int h = height();
+        int h = height(mc, i);
         if (highlight) {
             ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xFFFFFFFF);
         }
-        String text = text(mc, i);
-        int unscaledW = mc.textRenderer.getWidth(text) + 10;
-        var m = ctx.getMatrices();
-        m.pushMatrix();
-        m.translate(x, y);
-        m.scale(scale(), scale());
+        if (i == 6) {
+            drawWasd(ctx, mc, x, y);
+            return;
+        }
+        if (i == 7) {
+            drawMouse(ctx, mc, x, y);
+            return;
+        }
+
+        String value = text(mc, i);
+        int unscaledW = mc.textRenderer.getWidth(value) + 10;
+        var matrices = ctx.getMatrices();
+        matrices.pushMatrix();
+        matrices.translate(x, y);
+        matrices.scale(scale(), scale());
         ctx.fill(0, 0, unscaledW, BASE_HEIGHT, 0x99101014);
         ctx.fill(0, 0, 2, BASE_HEIGHT, 0xFFE3263A);
-        ctx.drawText(mc.textRenderer, text, 6, 3, 0xFFF2F2F6, true);
-        m.popMatrix();
+        ctx.drawText(mc.textRenderer, value, 6, 3, 0xFFF2F2F6, true);
+        matrices.popMatrix();
+    }
+
+    private static void drawWasd(DrawContext ctx, MinecraftClient mc, int x, int y) {
+        var matrices = ctx.getMatrices();
+        matrices.pushMatrix();
+        matrices.translate(x, y);
+        matrices.scale(scale(), scale());
+
+        ctx.fill(0, 0, WASD_WIDTH, WASD_HEIGHT, 0xD20B0B10);
+        ctx.fill(0, 0, WASD_WIDTH, 1, 0x664A4A56);
+        ctx.fill(0, WASD_HEIGHT - 1, WASD_WIDTH, WASD_HEIGHT, 0xFFE3263A);
+
+        var options = mc.options;
+        drawKey(ctx, mc, 20, 3, "W", options.forwardKey.isPressed());
+        drawKey(ctx, mc, 3, 18, "A", options.leftKey.isPressed());
+        drawKey(ctx, mc, 20, 18, "S", options.backKey.isPressed());
+        drawKey(ctx, mc, 37, 18, "D", options.rightKey.isPressed());
+        matrices.popMatrix();
+    }
+
+    private static void drawKey(DrawContext ctx, MinecraftClient mc, int x, int y, String label, boolean pressed) {
+        int fill = pressed ? 0xFFE3263A : 0xFF25252F;
+        int edge = pressed ? 0xFFFF8290 : 0xFF484853;
+        ctx.fill(x, y, x + 14, y + 14, edge);
+        ctx.fill(x + 1, y + 1, x + 13, y + 13, fill);
+        int text = pressed ? 0xFFFFFFFF : 0xFFB9B9C4;
+        ctx.drawText(mc.textRenderer, label, x + 7 - mc.textRenderer.getWidth(label) / 2, y + 3, text, false);
+    }
+
+    private static void drawMouse(DrawContext ctx, MinecraftClient mc, int x, int y) {
+        var matrices = ctx.getMatrices();
+        matrices.pushMatrix();
+        matrices.translate(x, y);
+        matrices.scale(scale(), scale());
+
+        ctx.fill(0, 0, MOUSE_WIDTH, MOUSE_HEIGHT, 0xD20B0B10);
+        ctx.fill(0, 0, MOUSE_WIDTH, 1, 0x664A4A56);
+        ctx.fill(0, MOUSE_HEIGHT - 1, MOUSE_WIDTH, MOUSE_HEIGHT, 0xFFE3263A);
+        drawMouseButton(ctx, mc, 3, 2, "LMB", mc.options.attackKey.isPressed());
+        drawMouseButton(ctx, mc, 39, 2, "RMB", mc.options.useKey.isPressed());
+        matrices.popMatrix();
+    }
+
+    private static void drawMouseButton(DrawContext ctx, MinecraftClient mc, int x, int y, String label,
+                                        boolean pressed) {
+        int fill = pressed ? 0xFFE3263A : 0xFF25252F;
+        int edge = pressed ? 0xFFFF8290 : 0xFF484853;
+        ctx.fill(x, y, x + 34, y + 14, edge);
+        ctx.fill(x + 1, y + 1, x + 33, y + 13, fill);
+        int text = pressed ? 0xFFFFFFFF : 0xFFB9B9C4;
+        ctx.drawText(mc.textRenderer, label, x + 17 - mc.textRenderer.getWidth(label) / 2, y + 3, text, false);
     }
 }
