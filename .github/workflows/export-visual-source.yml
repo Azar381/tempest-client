@@ -33,13 +33,15 @@ jobs:
               "mace", "spear", "crystal", "kit", "practice",
           }
           allow_classes = {
-              "wingconfig", "winganimator", "wingsscreen",
+              "wingconfig", "winganimator", "wingsscreen", "winggeometry",
+              "wingmodel", "wingmodels", "wingvisibility",
               "hudoverlay", "hudeditscreen",
               "camerapath", "cinematiccamera",
-              "motionblur", "visualfx", "zoom", "crosshairhud",
+              "motionblur", "blurmath", "visualfx", "zoom", "crosshairhud",
               "worldfx", "playstats",
               "cameramixin", "elytrafeaturerenderermixin",
               "gamerenderermixin", "worldmixin",
+              "posteffectprocessoraccessor",
           }
 
           def safe_path(parts):
@@ -73,10 +75,8 @@ jobs:
 
                       rel = PurePosixPath(*parts)
                       name = rel.name.lower()
-                      parts_lower = [p.lower() for p in parts]
                       include = False
 
-                      # Project/build metadata needed to understand the client.
                       if rel.as_posix() in {
                           "README.md", "build.gradle", "settings.gradle",
                           "gradle.properties",
@@ -85,7 +85,6 @@ jobs:
                       }:
                           include = True
 
-                      # Only visual, HUD, camera and general non-combat screen code.
                       if len(parts) >= 6 and parts[:5] == (
                           "src", "main", "java", "com", "tempestwings"
                       ):
@@ -101,7 +100,6 @@ jobs:
                           )):
                               include = True
 
-                      # Motion/wing shaders and wing textures only.
                       path_text = rel.as_posix().lower()
                       if "shader" in path_text or "post_effect" in path_text:
                           if rel.suffix.lower() in {".json", ".fsh", ".vsh", ".glsl"}:
@@ -122,10 +120,7 @@ jobs:
                       "excluded": "combat and PvP-bot implementation",
                       "files": sorted(included),
                   }
-                  dst.writestr(
-                      "AUDIT-MANIFEST.json",
-                      json.dumps(manifest, indent=2),
-                  )
+                  dst.writestr("AUDIT-MANIFEST.json", json.dumps(manifest, indent=2))
 
           print(f"Exported {len(included)} safe-scope project files.")
           for item in sorted(included):
