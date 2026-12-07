@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import net.minecraft.client.MinecraftClient;
+
 /** Every on/off module, grouped by category. The Home page and the quick panel list these. */
 public final class Modules {
     private Modules() {}
@@ -19,8 +21,10 @@ public final class Modules {
             "Attack and use buttons held"};
 
     static {
-        add("Wings", "Wings", "Animated wings while you wear an elytra",
+        add("Wings", "Wings", "Enable or disable the animated wing feature",
                 () -> WingConfig.enabled, v -> WingConfig.enabled = v);
+        add("Wings out", "Wings", "Summon or dismiss your equipped elytra wings",
+                () -> WingConfig.wingsActive, v -> TempestWingsClient.setWings(MinecraftClient.getInstance(), v));
         add("Hit effect", "Combat", "Particles on what you swing at",
                 () -> WingConfig.hitFx, v -> WingConfig.hitFx = v);
         add("Kill effect", "Combat", "Particles when your target dies",
