@@ -37,12 +37,14 @@ public final class MotionBlur {
 
     public static void render(MinecraftClient mc, ObjectAllocator allocator) {
         long now = System.nanoTime();
-        float dt = Math.min(0.1f, (now - lastNanos) / 1.0e9f);
+        float dt = lastNanos == 0L
+                ? 1f / 60f
+                : Math.max(0f, Math.min(0.1f, (now - lastNanos) / 1.0e9f));
         lastNanos = now;
         frameSeconds += (dt - frameSeconds) * 0.1f;
 
         int level = WingConfig.motionBlur && mc.world != null
-                ? BlurMath.level(WingConfig.blurStrength, frameSeconds) : 0;
+                ? BlurMath.level(WingConfig.blurStrength, frameSeconds, lastLevel) : 0;
         PostEffectProcessor processor = level == 0 ? null : load(mc, level);
         if (processor == null) {
             historyValid = false;
