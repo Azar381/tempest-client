@@ -26,6 +26,7 @@ public class QuickPanelScreen extends Screen {
     private int ph;
     private int rows;
     private int tileWidth;
+    private boolean compact;
 
     public QuickPanelScreen() {
         super(Text.literal("TEMPEST quick panel"));
@@ -43,11 +44,15 @@ public class QuickPanelScreen extends Screen {
 
     private void layout() {
         rows = (Modules.ALL.size() + 1) / 2;
+        compact = height < 340;
         int usableWidth = Math.min(PANEL_W, Math.max(280, width - 16));
         tileWidth = (usableWidth - 24) / 2;
-        ph = 34 + rows * GRID_STEP + 32 + 36 + 10;
+        int header = compact ? 25 : 34;
+        int step = compact ? 17 : GRID_STEP;
+        int footer = compact ? 59 : 76;
+        ph = header + rows * step + footer;
         px = (width - usableWidth) / 2;
-        py = Math.max(4, (height - ph) / 2);
+        py = Math.max(2, (height - ph) / 2);
     }
 
     private int panelWidth() {
@@ -59,11 +64,11 @@ public class QuickPanelScreen extends Screen {
     }
 
     private int moduleY(int i) {
-        return py + 34 + (i % rows) * GRID_STEP;
+        return py + (compact ? 25 : 34) + (i % rows) * (compact ? 17 : GRID_STEP);
     }
 
     private int gridBottom() {
-        return py + 34 + rows * GRID_STEP;
+        return py + (compact ? 25 : 34) + rows * (compact ? 17 : GRID_STEP);
     }
 
     private int actionWidth() {
@@ -75,7 +80,7 @@ public class QuickPanelScreen extends Screen {
     }
 
     private int actionY(int i) {
-        return gridBottom() + 32 + (i / ACTIONS_PER_ROW) * 18;
+        return gridBottom() + (compact ? 23 : 34) + (i / ACTIONS_PER_ROW) * (compact ? 15 : 18);
     }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {
@@ -109,8 +114,8 @@ public class QuickPanelScreen extends Screen {
         ctx.fill(px, py + 2, px + 1, py + ph - 2, 0xFF34343F);
         ctx.fill(right - 1, py + 2, right, py + ph - 2, 0xFF34343F);
 
-        ctx.drawText(textRenderer, "TEMPEST", px + 10, py + 8, TEXT, true);
-        ctx.drawText(textRenderer, "MODULE DOCK", px + 76, py + 9, ACCENT, false);
+        ctx.drawText(textRenderer, "TEMPEST", px + 10, py + (compact ? 5 : 8), TEXT, true);
+        ctx.drawText(textRenderer, "MODULE DOCK", px + 76, py + (compact ? 6 : 9), ACCENT, false);
         String count = Modules.enabled() + " / " + Modules.ALL.size() + " ACTIVE";
         ctx.drawText(textRenderer, count, right - 10 - textRenderer.getWidth(count), py + 9, SUB, false);
 
@@ -119,26 +124,27 @@ public class QuickPanelScreen extends Screen {
             Modules.Mod m = Modules.ALL.get(i);
             int x = moduleX(i);
             int y = moduleY(i);
-            boolean hover = inside(mouseX, mouseY, x, y, tileWidth, TILE_H);
+            int tileHeight = compact ? 15 : TILE_H;
+            boolean hover = inside(mouseX, mouseY, x, y, tileWidth, tileHeight);
             boolean on = m.on().getAsBoolean();
 
             int fill = hover ? 0xFF292934 : PANEL;
             int edge = on ? ACCENT : 0xFF3A3A46;
-            ctx.fill(x, y, x + tileWidth, y + TILE_H, fill);
-            ctx.fill(x, y, x + 2, y + TILE_H, edge);
-            ctx.fill(x + 5, y + 5, x + 8, y + 8, on ? ACCENT : SUB);
+            ctx.fill(x, y, x + tileWidth, y + tileHeight, fill);
+            ctx.fill(x, y, x + 2, y + tileHeight, edge);
+            ctx.fill(x + 5, y + (compact ? 4 : 5), x + 8, y + (compact ? 7 : 8), on ? ACCENT : SUB);
 
             String name = fit(m.name(), tileWidth - 48);
-            ctx.drawText(textRenderer, name, x + 12, y + 6, on ? TEXT : SUB, false);
+            ctx.drawText(textRenderer, name, x + 12, y + (compact ? 4 : 6), on ? TEXT : SUB, false);
 
             int pillW = 29;
             int pillX = x + tileWidth - pillW - 4;
             int pillColor = on ? 0x663E1720 : 0x553A3A45;
-            ctx.fill(pillX, y + 3, pillX + pillW, y + TILE_H - 3, pillColor);
+            ctx.fill(pillX, y + (compact ? 2 : 3), pillX + pillW, y + tileHeight - (compact ? 2 : 3), pillColor);
             String state = on ? "ON" : "OFF";
             int stateColor = on ? 0xFFFF7D8A : 0xFF9696A3;
-            ctx.drawText(textRenderer, state, pillX + (pillW - textRenderer.getWidth(state)) / 2, y + 6,
-                    stateColor, false);
+            ctx.drawText(textRenderer, state, pillX + (pillW - textRenderer.getWidth(state)) / 2,
+                    y + (compact ? 4 : 6), stateColor, false);
             if (hover) {
                 about = m.about();
             }
@@ -147,20 +153,22 @@ public class QuickPanelScreen extends Screen {
         int bottom = gridBottom();
         ctx.fill(px + 8, bottom + 3, right - 8, bottom + 4, 0xFF33333D);
         String fittedAbout = fit(about, panelWidth() - 20);
-        ctx.drawText(textRenderer, fittedAbout, px + 10, bottom + 9, SUB, false);
+        ctx.drawText(textRenderer, fittedAbout, px + 10, bottom + (compact ? 2 : 9), SUB, false);
 
-        ctx.drawText(textRenderer, "QUICK ACTIONS", px + 10, bottom + 23, SUB, false);
+        ctx.drawText(textRenderer, "QUICK ACTIONS", px + 10, bottom + (compact ? 13 : 23), SUB, false);
         for (int i = 0; i < ACTIONS.length; i++) {
             int x = actionX(i);
             int y = actionY(i);
             int w = actionWidth();
-            boolean hover = inside(mouseX, mouseY, x, y, w, 16);
+            int actionHeight = compact ? 13 : 16;
+            boolean hover = inside(mouseX, mouseY, x, y, w, actionHeight);
             int fill = hover ? 0xFF8F1C2B : 0xFF22222C;
-            ctx.fill(x, y, x + w, y + 16, fill);
-            ctx.fill(x, y + 15, x + w, y + 16, hover ? 0xFFFF8290 : 0xFF383843);
+            ctx.fill(x, y, x + w, y + actionHeight, fill);
+            ctx.fill(x, y + actionHeight - 1, x + w, y + actionHeight,
+                    hover ? 0xFFFF8290 : 0xFF383843);
             String label = fit(ACTIONS[i], w - 10);
-            ctx.drawText(textRenderer, label, x + (w - textRenderer.getWidth(label)) / 2, y + 5,
-                    TEXT, false);
+            ctx.drawText(textRenderer, label, x + (w - textRenderer.getWidth(label)) / 2,
+                    y + (compact ? 3 : 5), TEXT, false);
         }
         matrices.popMatrix();
     }
@@ -171,7 +179,7 @@ public class QuickPanelScreen extends Screen {
         double mx = click.x();
         double my = click.y();
         for (int i = 0; i < Modules.ALL.size(); i++) {
-            if (inside(mx, my, moduleX(i), moduleY(i), tileWidth, TILE_H)) {
+            if (inside(mx, my, moduleX(i), moduleY(i), tileWidth, compact ? 15 : TILE_H)) {
                 Modules.Mod m = Modules.ALL.get(i);
                 m.set().accept(!m.on().getAsBoolean());
                 WingConfig.save();
@@ -179,7 +187,7 @@ public class QuickPanelScreen extends Screen {
             }
         }
         for (int i = 0; i < ACTIONS.length; i++) {
-            if (inside(mx, my, actionX(i), actionY(i), actionWidth(), 16)) {
+            if (inside(mx, my, actionX(i), actionY(i), actionWidth(), compact ? 13 : 16)) {
                 run(i);
                 return true;
             }
