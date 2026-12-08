@@ -97,8 +97,20 @@ for the element name. Positions are saved and kept on screen if the window gets 
 because there is no network latency to report.
 
 ## Style Library
-27 built-in resource packs, one chosen per category (melee, food, armor, crystal, anchor, totem, fire), also listed in
-Options > Resource Packs. The number shown is the number actually bundled.
+23 built-in resource packs, one chosen per category (melee, food, crystal, anchor, totem, fire), also listed in
+Options > Resource Packs.
+
+### Armor (not bundled)
+No armor textures ship with the mod. Armor looks come from packs made by their creators, which you install yourself.
+Checked on 2026-12-08, not tested with this mod:
+
+| Pack | Licence | Minecraft | Link |
+|---|---|---|---|
+| Chuzume's Unobstructive Armors (smaller armor, skin stays visible) | MIT | 1.21.9 to 1.21.11 | <https://modrinth.com/resourcepack/chuzumes-unobstructive-armors> |
+
+Install: download the zip from the link, open Style Library > Armor > Resource packs, press "Open Pack Folder", drop
+the zip in, move it to the selected list and press Done. The pack stays under its creator's licence. Before any pack
+is ever bundled here, its licence must allow redistribution and its notice must be shipped with it.
 
 ## PvP practice (Combat page)
 A vanilla zombie in armour summoned with the game's own `/summon`. Difficulty: Easy, Normal, Hard, Hacker. Modes:

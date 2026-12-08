@@ -196,9 +196,9 @@ jobs:
                   and len(PurePosixPath(name).parts) > 2
               }
 
-              if len(packs) != 27:
+              if len(packs) != 23:
                   raise SystemExit(
-                      f"ERROR: Expected 27 built-in resource packs, "
+                      f"ERROR: Expected 23 built-in resource packs, "
                       f"found {len(packs)}."
                   )
 

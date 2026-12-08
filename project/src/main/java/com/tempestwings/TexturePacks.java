@@ -15,6 +15,7 @@ import net.minecraft.util.Identifier;
  * The texture packs that ship inside the mod jar (src/main/resources/resourcepacks/&lt;pack&gt;). Each one is
  * registered with Fabric API as a normal resource pack, so it also shows up in the vanilla Resource Packs
  * screen. The menu (Resources page) picks at most one pack per category, so e.g. two totem styles never fight.
+ * ARMOR has no bundled styles: armor comes from creator packs the player installs (see the README).
  */
 public final class TexturePacks {
     private TexturePacks() {}
@@ -46,11 +47,6 @@ public final class TexturePacks {
             new Option(Category.FOOD, "tw_food_juicy", "Juicy Shine"),
             new Option(Category.FOOD, "tw_food_pastel", "Pastel Cute"),
             new Option(Category.FOOD, "tw_food_retro", "Retro Bite"),
-
-            new Option(Category.ARMOR, "tw_armor_knight", "Knight"),
-            new Option(Category.ARMOR, "tw_armor_samurai", "Samurai"),
-            new Option(Category.ARMOR, "tw_armor_neon", "Neon Tech"),
-            new Option(Category.ARMOR, "tw_armor_shadow", "Shadow"),
 
             new Option(Category.CRYSTAL, "tw_crystal_amethyst", "Amethyst"),
             new Option(Category.CRYSTAL, "tw_crystal_ruby", "Ruby"),

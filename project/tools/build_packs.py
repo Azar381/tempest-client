@@ -11,13 +11,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, 'tex'))
 
 from PIL import Image, ImageDraw  # noqa: E402
-import armor, blocks, food, melee, totems  # noqa: E402
+import blocks, food, melee, totems  # noqa: E402
 from common import Canvas, rgb, mix  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(HERE, '..', 'src', 'main', 'resources', 'resourcepacks'))
 # resource pack format of 1.21.11 is 75; the range is wide on purpose so a pack never shows up as "incompatible"
 MCMETA = {"pack": {"description": "", "min_format": 69, "max_format": 99}}
-ICON_COLORS = {'melee': '#6FD3FF', 'food': '#FFB84D', 'armor': '#B9A7FF', 'crystal': '#FF6B9A', 'anchor': '#8B5CF6',
+ICON_COLORS = {'melee': '#6FD3FF', 'food': '#FFB84D', 'crystal': '#FF6B9A', 'anchor': '#8B5CF6',
                'totem': '#FFD23A', 'fire': '#FF7A1A'}
 PACK_NAMES = {}
 
@@ -72,17 +72,6 @@ for style, label in (('juicy', 'Juicy Shine'), ('pastel', 'Pastel Cute'), ('retr
     r = pack_dir(f'tw_food_{style}', f'TEMPEST CLIENT - foods: {label}')
     for name, cv in food.make(style).items():
         put(r, f'item/{name}.png', cv)
-
-# ---------------------------------------------------------------- armor
-for look, label in (('knight', 'Knight'), ('samurai', 'Samurai'), ('neon', 'Neon Tech'), ('shadow', 'Shadow')):
-    r = pack_dir(f'tw_armor_{look}', f'TEMPEST CLIENT - armor: {label}')
-    for mat in armor.ARMOR_MATS:
-        for slot in ('helmet', 'chestplate', 'leggings', 'boots'):
-            put(r, f'item/{mat}_{slot}.png', armor.icon(slot, mat, look))
-        outer, inner = armor.layers(mat, look)
-        lname = armor.LAYER_NAME.get(mat, mat)
-        put(r, f'entity/equipment/humanoid/{lname}.png', outer)
-        put(r, f'entity/equipment/humanoid_leggings/{lname}.png', inner)
 
 # ---------------------------------------------------------------- end crystal
 for kind, label in (('amethyst', 'Amethyst'), ('ruby', 'Ruby'), ('aqua', 'Aqua Prism')):
