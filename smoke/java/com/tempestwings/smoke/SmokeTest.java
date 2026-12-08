@@ -82,6 +82,7 @@ public class SmokeTest implements FabricClientGameTest {
             server.runCommand("gamerule natural_health_regeneration false");
             ctx.waitTicks(20);
 
+            hud(ctx);
             wings(ctx, server);
             blur(ctx, server);
             bots(ctx, server);
@@ -92,6 +93,69 @@ public class SmokeTest implements FabricClientGameTest {
         if (!FAILURES.isEmpty()) {
             throw new AssertionError("smoke checks failed: " + FAILURES);
         }
+    }
+
+    private static boolean hudClean(net.minecraft.client.MinecraftClient mc) {
+        int n = com.tempestwings.HudOverlay.NAMES.length;
+        int[][] r = new int[n][];
+        for (int i = 0; i < n; i++) {
+            r[i] = new int[] {com.tempestwings.HudOverlay.x(mc, i), com.tempestwings.HudOverlay.y(mc, i),
+                    com.tempestwings.HudOverlay.width(mc, i), com.tempestwings.HudOverlay.height(mc, i)};
+            for (int j = 0; j < i; j++) {
+                if (r[i][0] < r[j][0] + r[j][2] && r[j][0] < r[i][0] + r[i][2]
+                        && r[i][1] < r[j][1] + r[j][3] && r[j][1] < r[i][1] + r[i][3]) {
+                    say("overlap " + com.tempestwings.HudOverlay.NAMES[j] + " / " + com.tempestwings.HudOverlay.NAMES[i]);
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private void hud(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> java.util.Arrays.fill(WingConfig.hudOn, true));
+        ctx.getInput().holdKey(o -> o.forwardKey);
+        ctx.getInput().holdKey(o -> o.attackKey);
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("h0_hud_default");
+        ctx.getInput().releaseKey(o -> o.forwardKey);
+        ctx.getInput().releaseKey(o -> o.attackKey);
+        check(ctx.computeOnClient(SmokeTest::hudClean), "default HUD boxes do not overlap");
+
+        ctx.setScreen(() -> new com.tempestwings.HudEditScreen(null));
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("h1_hud_editor");
+        ctx.setScreen(() -> null);
+
+        ctx.runOnClient(mc -> {
+            WingConfig.hudScalePct = 200;
+            com.tempestwings.HudOverlay.resetPositions();
+        });
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("h2_hud_reset_200");
+        check(ctx.computeOnClient(SmokeTest::hudClean), "reset HUD boxes at 200% do not overlap");
+        ctx.runOnClient(mc -> {
+            WingConfig.hudScalePct = 100;
+            com.tempestwings.HudOverlay.resetPositions();
+            java.util.Arrays.fill(WingConfig.hudOn, false);
+            WingConfig.hudOn[0] = true;
+        });
+
+        ctx.setScreen(() -> new com.tempestwings.QuickPanelScreen());
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("h3_quick_compact");
+        int scale = ctx.computeOnClient(mc -> mc.options.getGuiScale().getValue());
+        ctx.runOnClient(mc -> {
+            mc.options.getGuiScale().setValue(1);
+            mc.onResolutionChanged();
+        });
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("h4_quick_full");
+        ctx.runOnClient(mc -> {
+            mc.options.getGuiScale().setValue(scale);
+            mc.onResolutionChanged();
+        });
+        ctx.setScreen(() -> null);
     }
 
     private void menu(ClientGameTestContext ctx) throws RuntimeException {
