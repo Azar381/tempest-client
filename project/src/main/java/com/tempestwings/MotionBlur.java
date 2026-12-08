@@ -48,6 +48,7 @@ public final class MotionBlur {
         PostEffectProcessor processor = level == 0 ? null : load(mc, level);
         if (processor == null) {
             historyValid = false;
+            lastLevel = 0; // no hysteresis carried over from before the blur was off
             return;
         }
 

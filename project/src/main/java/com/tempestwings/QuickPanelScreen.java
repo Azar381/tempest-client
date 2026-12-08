@@ -117,7 +117,7 @@ public class QuickPanelScreen extends Screen {
         ctx.drawText(textRenderer, "TEMPEST", px + 10, py + (compact ? 5 : 8), TEXT, true);
         ctx.drawText(textRenderer, "MODULE DOCK", px + 76, py + (compact ? 6 : 9), ACCENT, false);
         String count = Modules.enabled() + " / " + Modules.ALL.size() + " ACTIVE";
-        ctx.drawText(textRenderer, count, right - 10 - textRenderer.getWidth(count), py + 9, SUB, false);
+        ctx.drawText(textRenderer, count, right - 10 - textRenderer.getWidth(count), py + (compact ? 6 : 9), SUB, false);
 
         String about = "Hover a module to inspect it";
         for (int i = 0; i < Modules.ALL.size(); i++) {
@@ -151,7 +151,8 @@ public class QuickPanelScreen extends Screen {
         }
 
         int bottom = gridBottom();
-        ctx.fill(px + 8, bottom + 3, right - 8, bottom + 4, 0xFF33333D);
+        int rule = bottom + (compact ? -1 : 3); // compact text starts at +2
+        ctx.fill(px + 8, rule, right - 8, rule + 1, 0xFF33333D);
         String fittedAbout = fit(about, panelWidth() - 20);
         ctx.drawText(textRenderer, fittedAbout, px + 10, bottom + (compact ? 2 : 9), SUB, false);
 

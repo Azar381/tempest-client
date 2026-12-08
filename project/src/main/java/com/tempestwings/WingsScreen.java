@@ -331,8 +331,6 @@ public class WingsScreen extends Screen {
         home.add(new Info("Saved profiles", WingsScreen::profileCount));
         home.add(new Note("Times count how long this client has been open. The game has no friends API, so none is shown."));
         home.add(new Header("Quick actions"));
-        home.add(new Toggle("Wings out", () -> WingConfig.wingsActive,
-                v -> TempestWingsClient.setWings(MinecraftClient.getInstance(), v)));
         home.add(new Action("Practice bot", "Summon bot", () -> PvpBot.summon(MinecraftClient.getInstance())));
         home.add(new Action("Wings", "Play reveal", () -> {
             MinecraftClient mc = MinecraftClient.getInstance();

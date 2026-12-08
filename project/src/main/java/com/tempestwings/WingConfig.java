@@ -69,7 +69,7 @@ public final class WingConfig {
     // ---- HUD (FPS, coordinates, speed): on/off and position in GUI-scaled pixels ----
     public static final boolean[] hudOn = new boolean[8];
     public static final int[] hudX = {6, 6, 6, 6, 6, 6, 6, 6};
-    public static final int[] hudY = {6, 20, 34, 48, 62, 76, 90, 104};
+    public static final int[] hudY = {6, 20, 34, 48, 62, 76, 90, 126};
     /** Size of every HUD box in percent. */
     public static int hudScalePct = 100;
 
@@ -270,7 +270,7 @@ public final class WingConfig {
         for (int i = 0; i < hudOn.length; i++) {
             hudOn[i] = bool(p, "hudOn" + i, i == 0);
             hudX[i] = num(p, "hudX" + i, 6, 0, 10000);
-            hudY[i] = num(p, "hudY" + i, 6 + 14 * i, 0, 10000);
+            hudY[i] = num(p, "hudY" + i, defaultHudY(i), 0, 10000);
         }
     }
 
@@ -349,9 +349,14 @@ public final class WingConfig {
         for (int i = 0; i < hudOn.length; i++) {
             hudOn[i] = i == 0;
             hudX[i] = 6;
-            hudY[i] = 6 + 14 * i;
+            hudY[i] = defaultHudY(i);
         }
         save();
+    }
+
+    // slot 6 (WASD keycaps) is 34 high, so slot 7 starts below it
+    private static int defaultHudY(int i) {
+        return i == 7 ? 126 : 6 + 14 * i;
     }
 
     private static boolean bool(Properties p, String key, boolean def) {

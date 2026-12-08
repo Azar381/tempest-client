@@ -107,10 +107,6 @@ public final class HudOverlay {
         return Math.round(base * scale());
     }
 
-    public static int height() {
-        return Math.round(BASE_HEIGHT * scale());
-    }
-
     public static int height(MinecraftClient mc, int i) {
         int base = switch (i) {
             case 6 -> WASD_HEIGHT;
@@ -144,13 +140,21 @@ public final class HudOverlay {
         return Math.max(0, Math.min(mc.getWindow().getScaledHeight() - height(mc, i), WingConfig.hudY[i]));
     }
 
-    /** Stacked starting layout with enough room for the two-row keycap cluster. */
+    /** Stacked starting layout; wraps to a new column when the screen is too short. */
     public static void resetPositions() {
         MinecraftClient mc = MinecraftClient.getInstance();
+        int x = 6;
         int y = 6;
+        int column = 0;
         for (int i = 0; i < NAMES.length; i++) {
-            WingConfig.hudX[i] = 6;
+            if (y + height(mc, i) > mc.getWindow().getScaledHeight()) {
+                x += column + 2;
+                y = 6;
+                column = 0;
+            }
+            WingConfig.hudX[i] = x;
             WingConfig.hudY[i] = y;
+            column = Math.max(column, width(mc, i));
             y += height(mc, i) + 2;
         }
     }
