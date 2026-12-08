@@ -1351,8 +1351,7 @@ public class WingsScreen extends Screen {
             int i = (int) ((mx - p.x()) / (cw + gap));
             int idx = s.first + Math.max(0, Math.min(2, i));
             if (idx < WingStyle.values().length) {
-                WingConfig.style = WingStyle.values()[idx];
-                WingConfig.save();
+                TempestWingsClient.switchStyle(client, WingStyle.values()[idx]);
             }
         }
     }

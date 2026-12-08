@@ -128,8 +128,7 @@ public class TempestWingsClient implements ClientModInitializer {
                 CinematicCamera.toggleLowAngle(client);
             }
             while (cycleKey.wasPressed()) {
-                WingConfig.style = WingConfig.style.next();
-                WingConfig.save();
+                switchStyle(client, WingConfig.style.next());
                 if (client.player != null) {
                     client.player.sendMessage(Text.literal("Wings: " + WingConfig.style.displayName), true);
                 }
@@ -181,15 +180,31 @@ public class TempestWingsClient implements ClientModInitializer {
         }
     }
 
-    /** Summons or dismisses the wings (the reveal plays when they come out). */
+    /** Changes the wing style; wings that are out answer with a flap (the animator drops it otherwise). */
+    public static void switchStyle(MinecraftClient client, WingStyle style) {
+        if (style == WingConfig.style) {
+            return;
+        }
+        WingConfig.style = style;
+        WingConfig.save();
+        if (client.player != null) {
+            WingAnimator.INSTANCE.takeoff(client.player.getId());
+        }
+    }
+
+    /** Summons or dismisses the wings (the reveal plays when they come out, or one flap with the reveal off). */
     public static void setWings(MinecraftClient client, boolean on) {
         if (client.player == null) {
             return;
         }
         WingConfig.wingsActive = on;
         boolean elytra = WingVisibility.localHasElytra();
-        if (on && elytra && WingConfig.reveal) {
-            WingAnimator.INSTANCE.trigger(client.player.getId());
+        if (on && elytra) {
+            if (WingConfig.reveal) {
+                WingAnimator.INSTANCE.trigger(client.player.getId());
+            } else {
+                WingAnimator.INSTANCE.takeoff(client.player.getId());
+            }
         }
         String message = !on ? "Wings dismissed" : elytra ? "Wings summoned" : "Wings ready: put on an elytra";
         client.player.sendMessage(Text.literal(message), true);

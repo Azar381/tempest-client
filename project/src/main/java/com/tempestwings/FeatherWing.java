@@ -96,18 +96,19 @@ public final class FeatherWing implements WingModel {
         for (int i = 0; i < sp.prim; i++) {
             float f = i / (float) (sp.prim - 1);
             list.add(new Feather(WingGeometry.lerp(PRIM_T0, 1f, f), primAng(f), primGlide(f), primLen(f),
-                    -sp.bend * (0.25f + 0.75f * f), z++ * 0.0022f, sp.width, true));
+                    -sp.bend * (0.25f + 0.75f * f), z++ * 0.0012f, sp.width, true));
         }
         for (int j = 0; j < sp.sec; j++) {
             float f = j / (float) (sp.sec - 1);
             list.add(new Feather(WingGeometry.lerp(SEC_T0, PRIM_T0, f), secAng(f), -93f, secLen(f),
-                    -0.06f, z++ * 0.0022f, sp.width * 1.05f, true));
+                    -0.06f, z++ * 0.0012f, sp.width * 1.05f, true));
         }
         for (int r = 0; r < sp.cov.length; r++) {
             int n = sp.cov[r];
             for (int k = 0; k < n; k++) {
                 float f = k / (float) (n - 1);
-                float t = WingGeometry.lerp(0.14f, 0.98f, f);
+                // from the very shoulder: no bare gap between the back and the first feather
+                float t = WingGeometry.lerp(0.01f, 0.98f, f);
                 float ang;
                 float under;
                 float glide;
@@ -123,7 +124,7 @@ public final class FeatherWing implements WingModel {
                     under = secLen(sf);
                 }
                 list.add(new Feather(t, ang, glide, under * COV_FRAC[Math.min(r, 2)], -0.10f,
-                        z++ * 0.0022f, sp.width * 1.15f, false));
+                        z++ * 0.0012f, sp.width * 1.15f, false));
             }
         }
         feathers = list.toArray(new Feather[0]);

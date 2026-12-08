@@ -6,6 +6,7 @@ package com.tempestwings;
  * wing slides out through the back.
  */
 final class WingFrame {
+    private static final float HINGE = 0.28f;
     private final int side;
     private final float ox;
     private final float oy;
@@ -44,7 +45,8 @@ final class WingFrame {
         if (dih < 1e-4f) {
             return 0f;
         }
-        d = Math.abs(d);
+        // the first stretch from the shoulder does not beat, so the wing stays on the back
+        d = Math.max(0f, Math.abs(d) - HINGE);
         float a = dih * (0.25f + 0.9f * (float) Math.sin(phase - 0.45f * d));
         return d * (float) Math.sin(a);
     }

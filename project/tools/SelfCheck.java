@@ -95,6 +95,34 @@ public class SelfCheck {
                 }
             }
         }
+        // gliding wings stay on the back (torso back face: |x| <= .25, y 0..0.75, z .125) through the whole beat
+        for (WingModels.Def d : WingModels.all()) {
+            for (int p = 0; p < 24; p++) {
+                float[] gap = {99f};
+                WingGeometry.Pose pose = new WingGeometry.Pose(1f, 1f, p * 0.2618f, 0.1f, 1f, 0.52f);
+                for (WingModel.Part part : WingModel.Part.values()) {
+                    d.model().build(pose, WingGeometry.Layer.MAIN, 1, 1f, 1f, part, (q, uv, sd) -> {
+                        for (int k = 0; k < 4; k++) {
+                            float dx = Math.max(0, Math.abs(q[k * 3]) - 0.25f);
+                            float dy = Math.max(0, Math.max(-q[k * 3 + 1], q[k * 3 + 1] - 0.75f));
+                            float dz = Math.max(0, q[k * 3 + 2] - 0.125f);
+                            gap[0] = Math.min(gap[0], (float) Math.sqrt(dx * dx + dy * dy + dz * dz));
+                        }
+                    });
+                }
+                must(gap[0] < 0.1f, d.id() + " floats " + gap[0] + " off the back at beat " + p);
+            }
+        }
+
+        // the manual flap (also used on summon and style switch) only plays with the wings out
+        for (boolean wearing : new boolean[]{true, false}) {
+            WingAnimator a = WingAnimator.INSTANCE;
+            a.remove(1);
+            a.update(1, 0f, in(wearing, false, true));
+            a.takeoff(1);
+            WingAnimator.State s = a.update(1, 1f, in(wearing, false, true));
+            must((s.stage == WingAnimator.STAGE_TAKEOFF) == wearing, "manual flap " + wearing);
+        }
         System.out.println("SELF-CHECK OK");
     }
 
