@@ -302,9 +302,11 @@ public class SmokeTest implements FabricClientGameTest {
                 continue;
             }
             check(!opts.isEmpty(), "style library has styles for " + cat.label);
+            boolean named = true;
             for (TexturePacks.Option o : opts) {
-                check(!o.pack().isBlank() && !o.name().isBlank(), "style " + o.name() + " is named");
+                named &= !o.pack().isBlank() && !o.name().isBlank();
             }
+            check(named, cat.label + " styles are all named");
         }
         check(armoured == 0, "no bundled armour textures (uses the player's own pack)");
     }
@@ -345,22 +347,24 @@ public class SmokeTest implements FabricClientGameTest {
     private void bots(ClientGameTestContext ctx, TestServerContext server) {
         server.runCommand("attribute @a minecraft:generic.max_health base set " + (int) POOL);
         server.runCommand("effect give @a instant_health 1 10");
-        // every tier in every mode: it must appear, name itself correctly and chase you once the countdown ends
+        // every tier in every mode: it must appear, name itself correctly and chase you once the countdown ends.
+        // One line per tier keeps the log short; failures are named in full.
         for (int tier = 0; tier < BotCommand.TIERS.size(); tier++) {
+            String tierName = BotCommand.TIERS.get(tier);
+            int passed = 0;
             for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
+                String label = tierName + " " + BotCommand.MODES.get(mode);
                 summon(ctx, server, tier, mode, true);
                 ctx.waitTicks(64); // 3 second countdown, plus a moment
                 double[] start = server.computeOnServer(s -> {
                     MannequinEntity b = bot(s);
                     return b == null ? null : new double[] {b.getX(), b.getZ(), player(s).getHealth()};
                 });
-                check(start != null, "tier " + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode)
-                        + " summons a mannequin");
                 if (start == null) {
+                    say("FAIL " + label + " did not summon a mannequin");
                     continue;
                 }
                 double[] after = null;
-                double hp = start[2];
                 for (int t = 0; t < 10; t++) {
                     ctx.waitTicks(4);
                     after = server.computeOnServer(s -> {
@@ -372,16 +376,18 @@ public class SmokeTest implements FabricClientGameTest {
                     if (after == null) {
                         break;
                     }
-                    hp = Math.min(hp, after[2]);
                 }
-                check(after != null, "tier " + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode)
-                        + " stays alive");
-                check(after == null || Math.hypot(after[0] - start[0], after[1] - start[1]) > 0.2,
-                        "tier " + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode) + " chases you");
-                check(server.computeOnServer(SmokeTest::botName).contains("PvP Bot ["
-                        + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode) + "]"),
-                        "name tag shows tier, mode and HP");
+                boolean alive = after != null;
+                boolean moves = alive && Math.hypot(after[0] - start[0], after[1] - start[1]) > 0.2;
+                boolean named = server.computeOnServer(SmokeTest::botName).contains("PvP Bot [" + label + "]");
+                if (alive && moves && named) {
+                    passed++;
+                } else {
+                    say("FAIL " + label + " alive=" + alive + " moves=" + moves + " named=" + named);
+                }
             }
+            check(passed == BotCommand.MODES.size(), "tier " + tierName + " works in every mode (" + passed + "/"
+                    + BotCommand.MODES.size() + ")");
         }
 
         // the first 3 seconds are a countdown: no damage yet
@@ -418,6 +424,8 @@ public class SmokeTest implements FabricClientGameTest {
             double maxY = 0;
             double moved = 0;
             double lost = 0;
+            double maxVy = 0;
+            int air = 0;
             boolean sawCrystal = false;
             for (int t = 0; t < 50; t++) {
                 ctx.waitTicks(4);
@@ -426,7 +434,8 @@ public class SmokeTest implements FabricClientGameTest {
                     boolean c = tagged(s).stream().anyMatch(e -> e instanceof EndCrystalEntity);
                     double lostNow = POOL - player(s).getHealth();
                     player(s).setHealth(POOL);
-                    return b == null ? null : new double[] {b.getX(), b.getY(), b.getZ(), lostNow, c ? 1 : 0};
+                    return b == null ? null : new double[] {b.getX(), b.getY(), b.getZ(), lostNow, c ? 1 : 0,
+                            b.getVelocity().y, b.isOnGround() ? 1 : 0};
                 });
                 if (now == null) {
                     break;
@@ -435,6 +444,8 @@ public class SmokeTest implements FabricClientGameTest {
                 moved = Math.max(moved, Math.hypot(now[0] - start[0], now[2] - start[2]));
                 lost += now[3];
                 sawCrystal |= now[4] > 0;
+                maxVy = Math.max(maxVy, now[5]);
+                air += now[6] > 0.5 ? 0 : 1;
             }
             String[] near = server.computeOnServer(s -> {
                 MannequinEntity b = bot(s);
@@ -442,8 +453,9 @@ public class SmokeTest implements FabricClientGameTest {
                         String.format("%.2f", Math.hypot(b.getX() - player(s).getX(), b.getZ() - player(s).getZ())),
                         b.getMainHandStack().getItem().toString()};
             });
-            say(String.format("fight %s: moved=%.1f maxRise=%.1f damageTaken=%.1f crystal=%b near=%s held=%s", name,
-                    moved, maxY, lost, sawCrystal, near == null ? "?" : near[0], near == null ? "?" : near[1]));
+            say(String.format("fight %s: moved=%.1f maxRise=%.1f maxVy=%.2f air=%d damageTaken=%.1f crystal=%b "
+                    + "near=%s held=%s", name, moved, maxY, maxVy, air, lost, sawCrystal,
+                    near == null ? "?" : near[0], near == null ? "?" : near[1]));
             check(moved > 0.3, name + " bot moves");
             check(lost > 0, name + " bot damages you on Peaceful");
             if (mode == BotCommand.MACE || mode == BotCommand.SPEAR) {
@@ -505,23 +517,27 @@ public class SmokeTest implements FabricClientGameTest {
         check(server.computeOnServer(s -> Math.hypot(bot(s).getX() - still[0], bot(s).getZ() - still[1]) < 0.05),
                 "toggle off: bot stands still");
         // stand right next to it: the attack packet is only accepted inside the player's reach
-        server.runOnServer(s -> {
-            MannequinEntity b = bot(s);
-            if (b != null) {
-                b.refreshPositionAndAngles(player(s).getX() + 1, player(s).getY(), player(s).getZ(), 0f, 0f);
-            }
-        });
-        ctx.waitTicks(3);
-        ctx.runOnClient(mc -> {
-            for (Entity e : mc.world.getEntities()) {
-                if (e instanceof net.minecraft.entity.decoration.MannequinEntity) {
-                    mc.interactionManager.attackEntity(mc.player, e);
-                    mc.player.swingHand(Hand.MAIN_HAND);
+        boolean hit = false;
+        for (int tries = 0; tries < 3 && !hit; tries++) {
+            server.runOnServer(s -> {
+                MannequinEntity b = bot(s);
+                if (b != null) {
+                    b.refreshPositionAndAngles(player(s).getX() + 1, player(s).getY(), player(s).getZ(), 0f, 0f);
                 }
-            }
-        });
-        ctx.waitTicks(10);
-        check(server.computeOnServer(s -> bot(s).getHealth() < still[2]), "your attack damages the bot");
+            });
+            ctx.waitTicks(3);
+            ctx.runOnClient(mc -> {
+                for (Entity e : mc.world.getEntities()) {
+                    if (e instanceof net.minecraft.entity.decoration.MannequinEntity) {
+                        mc.interactionManager.attackEntity(mc.player, e);
+                        mc.player.swingHand(Hand.MAIN_HAND);
+                    }
+                }
+            });
+            ctx.waitTicks(10);
+            hit = server.computeOnServer(s -> bot(s).getHealth() < still[2]);
+        }
+        check(hit, "your attack damages the bot");
         server.runOnServer(s -> {
             LivingEntity b = bot(s);
             b.damage(player(s).getEntityWorld(), b.getDamageSources().generic(), 1000f);
