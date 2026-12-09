@@ -78,7 +78,7 @@ public final class BotCommand {
     public static String weapon(int mode, String material) {
         return switch (clamp(mode, MODES)) {
             case AXE -> material + "_axe";
-            case MACE -> material + "_mace";
+            case MACE -> "mace"; // the mace has no material variants
             case SPEAR -> material + "_spear";
             default -> material + "_sword";
         };

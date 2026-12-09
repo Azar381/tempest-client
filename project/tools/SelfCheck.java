@@ -38,9 +38,13 @@ public class SelfCheck {
         for (int m = 0; m < BotCommand.MODES.size(); m++) {
             must(!BotCommand.kit(m).isEmpty(), "kit " + m);
             for (String line : BotCommand.kit(m)) must(line.startsWith("give @s minecraft:"), "kit command " + line);
-            must(BotCommand.weaponTicks(m) > 0 && BotCommand.weapon(m, "diamond").contains("diamond"), "weapon " + m);
+            String hand = BotCommand.weapon(m, BotCommand.material(m, 0));
+            must(!hand.contains("mace") || hand.equals("mace"), "mace has no material variants: " + hand);
+            must(BotCommand.weaponTicks(m) > 0 && hand.matches("[a-z_]+"), "weapon " + m);
             must(BotCommand.meleeDamage(m, "netherite") >= BotCommand.meleeDamage(m, "iron"), "damage " + m);
         }
+        must(BotCommand.weapon(BotCommand.MACE, "netherite").equals("mace"), "the mace bot holds a mace");
+        must(BotCommand.weapon(BotCommand.SPEAR, "diamond").equals("diamond_spear"), "the spear bot holds a spear");
         must(BotCommand.MY_KITS.size() == BotCommand.MODES.size() + 1, "player kits");
         must(BotCommand.GEARS.size() == 6, "gear options");
         must(BotCommand.material(1, 0).equals("iron") && BotCommand.material(3, 0).equals("netherite"), "gear material");

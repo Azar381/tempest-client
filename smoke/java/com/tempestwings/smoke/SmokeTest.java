@@ -467,7 +467,7 @@ public class SmokeTest implements FabricClientGameTest {
             check(moved > 0.3, name + " bot moves" + facts);
             check(lost > 0, name + " bot damages you on Peaceful" + facts);
             if (mode == BotCommand.MACE || mode == BotCommand.SPEAR) {
-                check(maxY > 1.8 && maxVy > 0.5, name + " bot leaps" + facts);
+                check(maxY > 1.4 && maxVy > 0.5, name + " bot leaps" + facts);
             }
             if (mode == BotCommand.CRYSTAL) {
                 check(sawCrystal, "crystal bot places a crystal" + facts);

@@ -545,7 +545,7 @@ final class PracticeBot {
 
     private void startLeap(double fx, double fz, double dist) {
         double push = Math.min(0.6, dist / 16);
-        // a real mace jump: about two and a half blocks up, so the fall bonus is worth it
+        // a real mace jump: high enough that the way down is worth the smash bonus
         bot.setVelocity(fx * push, 0.62, fz * push);
         apexY = bot.getY();
     }
