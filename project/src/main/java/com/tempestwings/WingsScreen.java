@@ -1525,12 +1525,21 @@ public class WingsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (inside(mouseX, mouseY, px, py, pw, ph)) {
-            scroll -= (float) verticalAmount * 26f;
-            scroll = Math.max(0f, Math.min(maxScroll(visibleRows()), scroll));
+        // Recompute bounds here instead of relying on the last render's cached panel position.
+        // Only the content viewport should move; scrolling over the navigation rail or header
+        // must not unexpectedly jump the settings list.
+        layout();
+        boolean overPanel = inside(mouseX, mouseY, px, py, pw, ph);
+        boolean overContent = inside(mouseX, mouseY, contentLeft, contentTop, contentWidth,
+                contentBottom - contentTop);
+        if (overContent) {
+            if (verticalAmount != 0.0) {
+                scroll -= (float) verticalAmount * 22f;
+                scroll = Math.max(0f, Math.min(maxScroll(visibleRows()), scroll));
+            }
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        return overPanel || super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
