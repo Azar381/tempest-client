@@ -84,6 +84,8 @@ final class PracticeBot {
     private int countdown = COUNTDOWN_TICKS;
     private int respawn;
     private int announce;
+    private int totems;
+    private int totemWait;
     /** You died and came back: the next round starts with a fresh countdown. */
     private boolean playerDown;
     private String label = "";
@@ -101,6 +103,7 @@ final class PracticeBot {
         this.material = material;
         this.tier = BotCommand.tier(tierIndex);
         this.brain = new BotBrain(random, tier);
+        this.totems = tier.totems();
     }
 
     static void summon(MinecraftServer server, ServerPlayerEntity player, int tier, int mode, int gear, float health) {
@@ -256,6 +259,7 @@ final class PracticeBot {
     }
 
     private void think(ServerWorld world, ServerPlayerEntity target) {
+        refillTotem();
         if (crystal != null) {
             tickCrystal(world);
         }
@@ -329,6 +333,17 @@ final class PracticeBot {
         return new BotBrain.Options(mode, tier, WingConfig.botReachBlocks(), WingConfig.botReactionTicks(),
                 WingConfig.botAttack, WingConfig.botShield, WingConfig.botStrafe, WingConfig.botCrits,
                 WingConfig.botWtap, WingConfig.botJumpReset, WingConfig.botApples);
+    }
+
+    /** Puts the next totem in the empty off hand after the tier's delay; the count comes from the tier. */
+    private void refillTotem() {
+        if (!usesTotems() || totems <= 1 || !bot.getOffHandStack().isEmpty()) {
+            totemWait = 0;
+        } else if (++totemWait >= tier.totemDelay()) {
+            totems--;
+            totemWait = 0;
+            bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
+        }
     }
 
     private boolean hasShield() {

@@ -332,7 +332,19 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(3);
     }
 
+    /** A big health pool: one mace smash must not end the run and leave every later check on the death screen. */
+    private static final float POOL = 100f;
+
+    private void keepAlive(TestServerContext server, ClientGameTestContext ctx, int ticks) {
+        for (int t = 0; t < ticks; t += 4) {
+            ctx.waitTicks(4);
+            server.runOnServer(s -> player(s).setHealth(POOL));
+        }
+    }
+
     private void bots(ClientGameTestContext ctx, TestServerContext server) {
+        server.runCommand("attribute @a minecraft:generic.max_health base set " + (int) POOL);
+        server.runCommand("effect give @a instant_health 1 10");
         // every tier in every mode: it must appear, name itself correctly and chase you once the countdown ends
         for (int tier = 0; tier < BotCommand.TIERS.size(); tier++) {
             for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
@@ -354,7 +366,7 @@ public class SmokeTest implements FabricClientGameTest {
                     after = server.computeOnServer(s -> {
                         MannequinEntity b = bot(s);
                         double now = player(s).getHealth();
-                        player(s).setHealth(20f);
+                        player(s).setHealth(POOL);
                         return b == null ? null : new double[] {b.getX(), b.getZ(), now};
                     });
                     if (after == null) {
@@ -377,7 +389,8 @@ public class SmokeTest implements FabricClientGameTest {
         double[] before = server.computeOnServer(s -> new double[] {player(s).getHealth()});
         ctx.waitTicks(40);
         check(server.computeOnServer(s -> player(s).getHealth()) >= before[0], "no damage during the countdown");
-        ctx.waitTicks(100);
+        keepAlive(server, ctx, 100);
+        check(server.computeOnServer(s -> player(s).isAlive()), "the real client stays alive through a fight");
         ctx.takeScreenshot("f0_bot_fight");
 
         // every mode at one tier: it must move, hit you on Peaceful, leap and place crystals where it should
@@ -411,8 +424,8 @@ public class SmokeTest implements FabricClientGameTest {
                 double[] now = server.computeOnServer(s -> {
                     MannequinEntity b = bot(s);
                     boolean c = tagged(s).stream().anyMatch(e -> e instanceof EndCrystalEntity);
-                    double lostNow = 20 - player(s).getHealth();
-                    player(s).setHealth(20f);
+                    double lostNow = POOL - player(s).getHealth();
+                    player(s).setHealth(POOL);
                     return b == null ? null : new double[] {b.getX(), b.getY(), b.getZ(), lostNow, c ? 1 : 0};
                 });
                 if (now == null) {
@@ -423,8 +436,14 @@ public class SmokeTest implements FabricClientGameTest {
                 lost += now[3];
                 sawCrystal |= now[4] > 0;
             }
-            say(String.format("fight %s: moved=%.1f maxRise=%.1f damageTaken=%.1f crystal=%b", name, moved, maxY, lost,
-                    sawCrystal));
+            String[] near = server.computeOnServer(s -> {
+                MannequinEntity b = bot(s);
+                return b == null ? null : new String[] {
+                        String.format("%.2f", Math.hypot(b.getX() - player(s).getX(), b.getZ() - player(s).getZ())),
+                        b.getMainHandStack().getItem().toString()};
+            });
+            say(String.format("fight %s: moved=%.1f maxRise=%.1f damageTaken=%.1f crystal=%b near=%s held=%s", name,
+                    moved, maxY, lost, sawCrystal, near == null ? "?" : near[0], near == null ? "?" : near[1]));
             check(moved > 0.3, name + " bot moves");
             check(lost > 0, name + " bot damages you on Peaceful");
             if (mode == BotCommand.MACE || mode == BotCommand.SPEAR) {
@@ -462,7 +481,7 @@ public class SmokeTest implements FabricClientGameTest {
         // nobody dies: the bot cannot finish you, and a lethal hit on the bot is taken back
         summon(ctx, server, 9, BotCommand.SWORD, true);
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = true);
-        double lowest = 20;
+        double lowest = POOL;
         for (int t = 0; t < 30; t++) {
             ctx.waitTicks(8);
             double hp = server.computeOnServer(s -> player(s).getHealth());
@@ -484,6 +503,9 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(40);
         check(server.computeOnServer(s -> Math.hypot(bot(s).getX() - still[0], bot(s).getZ() - still[1]) < 0.05),
                 "toggle off: bot stands still");
+        // stand right next to it: the attack packet is only accepted inside the player's reach
+        server.runCommand("execute as @e[type=minecraft:mannequin,limit=1] at @s run tp @a ~ ~ ~1.5");
+        ctx.waitTicks(3);
         ctx.runOnClient(mc -> {
             for (Entity e : mc.world.getEntities()) {
                 if (e instanceof net.minecraft.entity.decoration.MannequinEntity) {
@@ -501,7 +523,7 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(2);
         check(server.computeOnServer(s -> bot(s) != null && bot(s).isAlive() && bot(s).getOffHandStack().isEmpty()),
                 "totem pops and bot survives");
-        ctx.waitTicks(40);
+        ctx.waitTicks(60);
         check(server.computeOnServer(s -> !bot(s).getOffHandStack().isEmpty()), "totem refills");
 
         summon(ctx, server, 3, BotCommand.CRYSTAL, true);
