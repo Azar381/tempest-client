@@ -399,7 +399,9 @@ public class SmokeTest implements FabricClientGameTest {
         check(server.computeOnServer(s -> player(s).isAlive()), "the real client stays alive through a fight");
         ctx.takeScreenshot("f0_bot_fight");
 
-        // every mode at one tier: it must move, hit you on Peaceful, leap and place crystals where it should
+        // every mode at one tier: it must move, hit you on Peaceful, leap and place crystals where it should.
+        // Nobody dies keeps the test player on their feet, so one mode cannot poison the next.
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = true);
         for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
             String name = BotCommand.MODES.get(mode);
             summon(ctx, server, 4, mode, true);
@@ -427,8 +429,8 @@ public class SmokeTest implements FabricClientGameTest {
             double maxVy = 0;
             int air = 0;
             boolean sawCrystal = false;
-            for (int t = 0; t < 50; t++) {
-                ctx.waitTicks(4);
+            for (int t = 0; t < 160; t++) {
+                ctx.waitTicks(1);
                 double[] now = server.computeOnServer(s -> {
                     MannequinEntity b = bot(s);
                     boolean c = tagged(s).stream().anyMatch(e -> e instanceof EndCrystalEntity);
@@ -461,12 +463,13 @@ public class SmokeTest implements FabricClientGameTest {
             check(moved > 0.3, name + " bot moves" + facts);
             check(lost > 0, name + " bot damages you on Peaceful" + facts);
             if (mode == BotCommand.MACE || mode == BotCommand.SPEAR) {
-                check(maxY > 2, name + " bot leaps" + facts);
+                check(maxY > 1.8 && maxVy > 0.5, name + " bot leaps" + facts);
             }
             if (mode == BotCommand.CRYSTAL) {
                 check(sawCrystal, "crystal bot places a crystal" + facts);
             }
         }
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
         // gear options
         server.runCommand("item replace entity @a armor.head with diamond_helmet");
