@@ -17,6 +17,7 @@ import net.minecraft.client.option.Perspective;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
 import net.minecraft.server.MinecraftServer;
@@ -345,7 +346,11 @@ public class SmokeTest implements FabricClientGameTest {
     }
 
     private void bots(ClientGameTestContext ctx, TestServerContext server) {
-        server.runCommand("attribute @a minecraft:generic.max_health base set " + (int) POOL);
+        // in code, not by command: the attribute id changed between versions and a bad command fails silently
+        server.runOnServer(s -> {
+            player(s).getAttributeInstance(EntityAttributes.MAX_HEALTH).setBaseValue(POOL);
+            player(s).setHealth(POOL); // so the first sample of a fight is not a fake 80 HP loss
+        });
         server.runCommand("effect give @a instant_health 1 10");
         // every tier in every mode: it must appear, name itself correctly and chase you once the countdown ends.
         // One line per tier keeps the log short; failures are named in full.

@@ -550,15 +550,31 @@ final class PracticeBot {
         apexY = bot.getY();
     }
 
-    /** Obsidian plus crystal between you and the bot, only where there is empty air on solid ground. */
+    /**
+     * Where the next obsidian goes: in front of you, then beside you, then behind you, on solid ground with room
+     * for the crystal and nobody standing in it. The bot fights at melee range, so the first spot is often taken.
+     */
+    private BlockPos crystalSpot(ServerWorld world, ServerPlayerEntity target, double fx, double fz) {
+        double[][] tries = {{1.6, 0}, {2.4, 0}, {1.2, 1.3}, {1.2, -1.3}, {-1.6, 0}};
+        for (double[] t : tries) {
+            BlockPos p = BlockPos.ofFloored(target.getX() - fx * t[0] - fz * t[1], target.getY(),
+                    target.getZ() - fz * t[0] + fx * t[1]);
+            if (world.getBlockState(p).isAir() && world.getBlockState(p.up()).isAir()
+                    && !world.getBlockState(p.down()).isAir()
+                    && bot.getEyePos().squaredDistanceTo(Vec3d.ofCenter(p)) <= 30
+                    && world.getOtherEntities(null, new Box(p).stretch(0, 1, 0)).isEmpty()) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /** Obsidian plus crystal near you; the same obsidian is reused for every crystal after the first. */
     private void placeCrystal(ServerWorld world, ServerPlayerEntity target, double fx, double fz) {
         BlockPos base = obsidian;
         if (base == null || !world.getBlockState(base).isOf(Blocks.OBSIDIAN)) {
-            base = BlockPos.ofFloored(target.getX() - fx * 1.6, target.getY(), target.getZ() - fz * 1.6);
-            if (!world.getBlockState(base).isAir() || !world.getBlockState(base.up()).isAir()
-                    || world.getBlockState(base.down()).isAir()
-                    || bot.getEyePos().squaredDistanceTo(Vec3d.ofCenter(base)) > 30
-                    || !world.getOtherEntities(null, new Box(base)).isEmpty()) {
+            base = crystalSpot(world, target, fx, fz);
+            if (base == null) {
                 brain.crystalGone();
                 return;
             }
