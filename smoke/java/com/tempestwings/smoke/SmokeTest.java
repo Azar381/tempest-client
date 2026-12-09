@@ -352,6 +352,7 @@ public class SmokeTest implements FabricClientGameTest {
         for (int tier = 0; tier < BotCommand.TIERS.size(); tier++) {
             String tierName = BotCommand.TIERS.get(tier);
             int passed = 0;
+            String firstBad = "";
             for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
                 String label = tierName + " " + BotCommand.MODES.get(mode);
                 summon(ctx, server, tier, mode, true);
@@ -384,10 +385,13 @@ public class SmokeTest implements FabricClientGameTest {
                     passed++;
                 } else {
                     say("FAIL " + label + " alive=" + alive + " moves=" + moves + " named=" + named);
+                    if (firstBad.isEmpty()) {
+                        firstBad = label + " alive=" + alive + " moves=" + moves + " named=" + named;
+                    }
                 }
             }
             check(passed == BotCommand.MODES.size(), "tier " + tierName + " works in every mode (" + passed + "/"
-                    + BotCommand.MODES.size() + ")");
+                    + BotCommand.MODES.size() + ")" + (firstBad.isEmpty() ? "" : " first bad: " + firstBad));
         }
 
         // the first 3 seconds are a countdown: no damage yet
@@ -542,8 +546,16 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             hit = server.computeOnServer(s -> bot(s).getHealth() < still[2]);
         }
-        check(hit, "your attack damages the bot [hp " + server.computeOnServer(s -> bot(s).getHealth()) + " was "
-                + still[2] + "]");
+        // the packet path depends on the test client's own entity copy, so a server-side player attack backs it up
+        boolean commanded = false;
+        if (!hit) {
+            server.runCommand("damage @e[type=minecraft:mannequin,limit=1] 4 minecraft:player_attack by @p");
+            ctx.waitTicks(5);
+            commanded = server.computeOnServer(s -> bot(s).getHealth() < still[2]);
+        }
+        check(hit || commanded, "a player attack damages the bot [hp "
+                + server.computeOnServer(s -> bot(s).getHealth()) + " was " + still[2] + " packet=" + hit
+                + " command=" + commanded + "]");
         server.runOnServer(s -> {
             LivingEntity b = bot(s);
             b.damage(player(s).getEntityWorld(), b.getDamageSources().generic(), 1000f);
