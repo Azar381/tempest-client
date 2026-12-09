@@ -43,7 +43,7 @@ public class WingsScreen extends Screen {
 
     // ---------------------------------------------------------------- pages
     private enum Page {
-        HOME("Home"), WINGS("Wings"), EFFECTS("Effects"), CAMERA("Camera"), COMBAT("Combat"), MOVEMENT("Movement"),
+        HOME("Home"), WINGS("Wings"), EFFECTS("Effects"), CAMERA("Camera"), COMBAT("Combat"), TRAINING("Training"), MOVEMENT("Movement"),
         VISUALS("Visuals"), PLAYER("Player"), WORLD("World"), HUD("HUD"), RESOURCES("Style Library"),
         KEYBINDS("Keybinds"), INTERFACE("Interface");
 
@@ -59,7 +59,8 @@ public class WingsScreen extends Screen {
                 case WINGS -> "Style, size and flap speed";
                 case EFFECTS -> "Glow, particles and wing behaviour";
                 case CAMERA -> "Orbit, low angle and cinematic sequences";
-                case COMBAT -> "Hit effects and the practice bot";
+                case COMBAT -> "Hit effects and practice tools";
+                case TRAINING -> "Server connection and training sessions";
                 case MOVEMENT -> "Jump circle and drift";
                 case VISUALS -> "Blur, fire and held items";
                 case PLAYER -> "Zoom and custom crosshair";
@@ -76,6 +77,7 @@ public class WingsScreen extends Screen {
                 case HOME -> new String[]{"...#...", "..###..", ".#####.", "#######", ".#...#.", ".#.#.#.", ".#####."};
                 case HUD -> new String[]{"##...##", "#.....#", ".......", "...#...", ".......", "#.....#", "##...##"};
                 case COMBAT -> new String[]{"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
+                case TRAINING -> new String[]{"#######", "#.....#", "#.###.#", "#.#.#.#", "#.###.#", "#.....#", "#######"};
                 case CAMERA -> new String[]{"..###..", ".#####.", "#######", "#.###.#", "#.###.#", "#######", "......."};
                 case WINGS -> new String[]{"#.....#", "##...##", "###.###", ".#####.", "..###..", "...#...", "......."};
                 case EFFECTS -> new String[]{"...#...", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "...#..."};
@@ -518,6 +520,23 @@ public class WingsScreen extends Screen {
         combat.add(new Action("My kit", "Give kit", () -> PvpBot.giveKit(MinecraftClient.getInstance())));
         combat.add(new Note("Give kit needs cheats on. A crystal you hit yourself breaks blocks."));
         pages.put(Page.COMBAT, combat);
+
+        List<Row> training = new ArrayList<>();
+        training.add(new Section("Training hub"));
+        training.add(new Info("Environment", WingsScreen::worldName));
+        training.add(new Info("Participants", WingsScreen::onlineCount));
+        training.add(new Info("Session time", () -> PlayStats.fmt(PlayStats.session())));
+        training.add(new Info("Connection", () -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (mc.world == null) return "Not connected";
+            return mc.isInSingleplayer() ? "Local world" : "Multiplayer server";
+        }));
+        training.add(new Section("Server integration"));
+        training.add(new Note("This is the client-side training hub foundation. A server-side module is required for persistent, shared training sessions."));
+        training.add(new Note("No remote training service is active yet. Hosting can be added later without requiring this client to stay open."));
+        training.add(new Section("Planned session controls"));
+        training.add(new Note("Session selection, access permissions, player statistics and service connection will be connected when the server module is available."));
+        pages.put(Page.TRAINING, training);
 
         List<Row> move = new ArrayList<>();
         move.add(new Section("Jump circle"));
