@@ -29,9 +29,6 @@ public final class MotionBlur {
 
     private static PostEffectProcessor last;
     private static int lastLevel;
-    private static Object lastWorld;
-    /** False whenever the history is older than the previous frame, so it must not be blended. */
-    private static boolean historyValid;
     private static long lastNanos;
     private static float frameSeconds = 1f / 60f;
 
@@ -53,23 +50,23 @@ public final class MotionBlur {
         }
 
         Map<Identifier, Framebuffer> history = history(processor);
-        if (!historyValid || lastWorld != mc.world) {
-            history.values().forEach(Framebuffer::delete);
-            history.clear(); // recreated, cleared, by the next render
-        } else if (processor != last && load(mc, lastLevel) == last) {
-            // another strength level is another processor: move the history across to it
-            // (the load() check skips processors that a resource reload has already closed)
-            history.values().forEach(Framebuffer::delete);
-            history.clear();
-            history.putAll(history(last));
-            history(last).clear();
+        if (processor != last && last != null && lastLevel > 0 && load(mc, lastLevel) == last) {
+            // A strength change selects another post-effect processor. Transfer the existing
+            // persistent targets instead of deleting them: clearing this internal map leaves
+            // the post-effect graph with missing targets and can corrupt the main framebuffer.
+            Map<Identifier, Framebuffer> previous = history(last);
+            for (Map.Entry<Identifier, Framebuffer> entry : previous.entrySet()) {
+                Framebuffer replaced = history.put(entry.getKey(), entry.getValue());
+                if (replaced != null && replaced != entry.getValue()) {
+                    replaced.delete();
+                }
+            }
+            previous.clear();
         }
         processor.render(mc.getFramebuffer(), allocator);
 
         last = processor;
         lastLevel = level;
-        lastWorld = mc.world;
-        historyValid = true;
     }
 
     private static PostEffectProcessor load(MinecraftClient mc, int level) {
