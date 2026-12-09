@@ -44,7 +44,6 @@ public final class MotionBlur {
                 ? BlurMath.level(WingConfig.blurStrength, frameSeconds, lastLevel) : 0;
         PostEffectProcessor processor = level == 0 ? null : load(mc, level);
         if (processor == null) {
-            historyValid = false;
             lastLevel = 0; // no hysteresis carried over from before the blur was off
             return;
         }
