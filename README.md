@@ -18,6 +18,7 @@ The project currently includes code areas for:
 - **PvP practice** — PvP bot and command components.
 - **Visual effects** — crosshair, zoom, world effects, and visual FX.
 - **Statistics and modules** — play statistics and module organization.
+- **Training hub foundation** — client-side connection and session status panel, prepared for a future server-side training service.
 - **Built-in resource packs** — bundled visual resources.
 
 The list above reflects components checked by the repository's build workflow; it is not a claim that every feature is complete or tested in-game.
