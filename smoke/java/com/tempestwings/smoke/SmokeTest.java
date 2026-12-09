@@ -371,6 +371,7 @@ public class SmokeTest implements FabricClientGameTest {
                     continue;
                 }
                 double[] after = null;
+                double away = 0; // the furthest it got from where it started: strafing may bring it back by the end
                 for (int t = 0; t < 10; t++) {
                     ctx.waitTicks(4);
                     after = server.computeOnServer(s -> {
@@ -382,9 +383,10 @@ public class SmokeTest implements FabricClientGameTest {
                     if (after == null) {
                         break;
                     }
+                    away = Math.max(away, Math.hypot(after[0] - start[0], after[1] - start[1]));
                 }
                 boolean alive = after != null;
-                boolean moves = alive && Math.hypot(after[0] - start[0], after[1] - start[1]) > 0.2;
+                boolean moves = alive && away > 0.2;
                 boolean named = server.computeOnServer(SmokeTest::botName).contains("PvP Bot [" + label + "]");
                 if (alive && moves && named) {
                     passed++;
