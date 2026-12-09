@@ -18,6 +18,7 @@ import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
+import net.minecraft.item.AxeItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
@@ -41,55 +42,110 @@ import net.minecraft.world.World;
  * The sparring partner: a vanilla mannequin (player model, equipment, health, knockback, totems) that this class
  * steers once per server tick. Mannequins have no AI of their own, so nothing fights the steering. Server thread only.
  *
+ * <p>Decisions come from {@link BotBrain}, which is Minecraft-free and covered by the offline self-check; this class
+ * only looks at the world, feeds the brain what the bot sees and turns the answer into movement, swings and items.
+ *
  * <p>Its hits use the player-attack damage type with a position and no attacker: your armour, shield and knockback
  * apply as usual, and the world difficulty (including Peaceful) does not scale or cancel them.
  */
 final class PracticeBot {
+    /** Ticks of "3, 2, 1" before the bot starts to fight. */
+    static final int COUNTDOWN_TICKS = 60;
+    private static final int RESPAWN_TICKS = 40;
+    private static final int STATS_EVERY = 20;
+
     private static PracticeBot current;
+    private static Setup setup;
+
+    /** What the round was started with, so a reset can start the same fight again. */
+    private record Setup(UUID owner, int tier, int mode, int gear, float health) {}
+
+    // ---- round stats (shown in the action bar, and by PvpBot.stats) ----
+    static int round = 1;
+    /** Hits the bot landed on you. */
+    static int hits;
+    /** Hits the bot took from you. */
+    static int hitsTaken;
+    /** Damage the bot dealt to you. */
+    static float dealt;
+    /** Damage the bot took. */
+    static float taken;
+    static String result = "";
 
     private final MannequinEntity bot;
     private final UUID owner;
+    private final int tierIndex;
     private final int mode;
-    private final BotCommand.Level tune;
     private final String material;
+    private final BotCommand.Tier tier;
+    private final BotBrain brain;
+    private final ThreadLocalRandom random = ThreadLocalRandom.current();
 
-    private int attackCooldown;
-    private int leapCooldown;
-    private int leapAge = -1; // -1 = not leaping
-    private double apexY;
-    private int strafeDir = 1;
-    private int strafeTicks;
-    private int retreatTicks;
+    private int countdown = COUNTDOWN_TICKS;
+    private int respawn;
+    private int announce;
+    /** You died and came back: the next round starts with a fresh countdown. */
+    private boolean playerDown;
+    private String label = "";
     private boolean eating;
-    private int apples;
-    private int totems;
-    private int totemWait;
+    private boolean blocking;
+    private double apexY;
     private EndCrystalEntity crystal;
     private BlockPos obsidian;
-    private int fuse;
-    private int crystalCooldown;
 
-    private PracticeBot(MannequinEntity bot, UUID owner, int level, int mode, String material) {
+    private PracticeBot(MannequinEntity bot, Setup setup, int mode, String material) {
         this.bot = bot;
-        this.owner = owner;
+        this.owner = setup.owner();
+        this.tierIndex = BotCommand.clamp(setup.tier(), BotCommand.TIERS);
         this.mode = mode;
         this.material = material;
-        this.tune = BotCommand.level(level);
-        this.apples = tune.apples();
-        this.totems = tune.totems();
-        this.leapCooldown = tune.leapTicks();
+        this.tier = BotCommand.tier(tierIndex);
+        this.brain = new BotBrain(random, tier);
     }
 
-    static void summon(MinecraftServer server, ServerPlayerEntity player, int level, int mode, int gear,
-                       float health) {
+    static void summon(MinecraftServer server, ServerPlayerEntity player, int tier, int mode, int gear, float health) {
         removeAll(server);
+        setup = new Setup(player.getUuid(), tier, mode, gear, health);
+        round = 1;
+        hits = 0;
+        hitsTaken = 0;
+        dealt = 0f;
+        taken = 0f;
+        result = "";
+        spawn(server, player);
+        player.sendMessage(Text.literal("Practice bot ready"), true);
+    }
+
+    /** Starts the same fight again: same tier, mode, gear and health, round counter plus one. */
+    static void resetRound(MinecraftServer server) {
+        Setup s = setup;
+        if (s == null) {
+            return;
+        }
+        ServerPlayerEntity player = server.getPlayerManager().getPlayer(s.owner());
+        if (player == null) {
+            return;
+        }
+        removeAll(server);
+        round++;
+        hits = 0;
+        hitsTaken = 0;
+        dealt = 0f;
+        taken = 0f;
+        result = "";
+        spawn(server, player);
+        player.sendMessage(Text.literal("Round " + round), true);
+    }
+
+    private static void spawn(MinecraftServer server, ServerPlayerEntity player) {
+        Setup s = setup;
         ServerWorld world = (ServerWorld) player.getEntityWorld();
         MannequinEntity bot = (MannequinEntity) EntityType.MANNEQUIN.create(world, SpawnReason.COMMAND);
         if (bot == null) {
             return;
         }
-        int m = BotCommand.clamp(mode, BotCommand.MODES);
-        String material = BotCommand.material(gear, level);
+        int m = BotCommand.clamp(s.mode(), BotCommand.MODES);
+        String material = BotCommand.material(s.gear(), m);
 
         double yaw = Math.toRadians(player.getYaw());
         bot.refreshPositionAndAngles(player.getX() - Math.sin(yaw) * 3, player.getY(),
@@ -98,26 +154,43 @@ final class PracticeBot {
             bot.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), player.getYaw() + 180f, 0f);
         }
 
-        bot.setCustomName(Text.literal("PvP Bot (" + BotCommand.LEVELS.get(BotCommand.clamp(level, BotCommand.LEVELS))
-                + ", " + BotCommand.MODES.get(m) + ")"));
         bot.setCustomNameVisible(true);
         ((MannequinAccessor) bot).tempest$setHideDescription(true);
         bot.addCommandTag(BotCommand.TAG);
-        bot.getAttributeInstance(EntityAttributes.MAX_HEALTH).setBaseValue(health);
-        bot.setHealth(health);
-        bot.equipStack(EquipmentSlot.HEAD, stack(material + "_helmet"));
-        bot.equipStack(EquipmentSlot.CHEST, stack(material + "_chestplate"));
-        bot.equipStack(EquipmentSlot.LEGS, stack(material + "_leggings"));
-        bot.equipStack(EquipmentSlot.FEET, stack(material + "_boots"));
-        bot.equipStack(EquipmentSlot.MAINHAND, stack(BotCommand.weapon(m, material)));
+        bot.getAttributeInstance(EntityAttributes.MAX_HEALTH).setBaseValue(s.health());
+        bot.setHealth(s.health());
+        dress(bot, player, s, m, material);
 
-        PracticeBot practice = new PracticeBot(bot, player.getUuid(), level, m, material);
+        PracticeBot practice = new PracticeBot(bot, s, m, material);
         if (practice.usesTotems()) {
             bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
+        } else if (m == BotCommand.AXE) {
+            bot.equipStack(EquipmentSlot.OFFHAND, stack("shield"));
         }
         world.spawnEntity(bot);
         current = practice;
-        player.sendMessage(Text.literal("Practice bot ready"), true);
+        practice.updateLabel();
+    }
+
+    /** Armour and weapon for the chosen gear option. "Copy my gear" reads your own equipment once, at summon. */
+    private static void dress(MannequinEntity bot, ServerPlayerEntity player, Setup s, int mode, String material) {
+        EquipmentSlot[] armour = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        if (s.gear() == BotCommand.COPY_GEAR) {
+            for (EquipmentSlot slot : armour) {
+                bot.equipStack(slot, player.getEquippedStack(slot).copy());
+            }
+            ItemStack held = player.getMainHandStack();
+            bot.equipStack(EquipmentSlot.MAINHAND,
+                    held.isEmpty() ? stack(BotCommand.weapon(mode, material)) : held.copy());
+            return;
+        }
+        if (s.gear() != BotCommand.NO_ARMOR) {
+            bot.equipStack(EquipmentSlot.HEAD, stack(material + "_helmet"));
+            bot.equipStack(EquipmentSlot.CHEST, stack(material + "_chestplate"));
+            bot.equipStack(EquipmentSlot.LEGS, stack(material + "_leggings"));
+            bot.equipStack(EquipmentSlot.FEET, stack(material + "_boots"));
+        }
+        bot.equipStack(EquipmentSlot.MAINHAND, stack(BotCommand.weapon(mode, material)));
     }
 
     /** Removes the bot, its crystal and obsidian, and any tagged leftovers (including old zombie bots). */
@@ -143,17 +216,39 @@ final class PracticeBot {
         if (p == null) {
             return;
         }
-        if (p.bot.isRemoved() || !p.bot.isAlive()) {
-            p.clearCrystal();
-            current = null;
-            return;
-        }
         ServerPlayerEntity target = server.getPlayerManager().getPlayer(p.owner);
-        if (target == null || target.getEntityWorld() != p.bot.getEntityWorld()) {
+        if (target == null) {
             p.clearCrystal();
             return;
         }
-        p.think((ServerWorld) p.bot.getEntityWorld(), target);
+        if (target.getEntityWorld() != p.bot.getEntityWorld()) {
+            p.clearCrystal();
+            return;
+        }
+        ServerWorld world = (ServerWorld) p.bot.getEntityWorld();
+        if (p.respawn > 0) {
+            if (--p.respawn == 0) {
+                spawn(server, target);
+            }
+            return;
+        }
+        if (!p.bot.isAlive() || p.bot.isRemoved()) {
+            p.clearCrystal();
+            if (result.isEmpty()) {
+                result = "You won round " + round;
+            }
+            target.sendMessage(Text.literal(result), false);
+            if (WingConfig.botResetOnDeath) {
+                round++;
+                resetCounters();
+                p.respawn = RESPAWN_TICKS;
+                target.sendMessage(Text.literal("Next round in 2 seconds"), true);
+            } else {
+                current = null;
+            }
+            return;
+        }
+        p.think(world, target);
     }
 
     private boolean usesTotems() {
@@ -161,228 +256,335 @@ final class PracticeBot {
     }
 
     private void think(ServerWorld world, ServerPlayerEntity target) {
-        refillTotem();
-        boolean fighting = WingConfig.botMoves && target.isAlive() && !target.isSpectator();
         if (crystal != null) {
-            tickCrystal(world, fighting);
+            tickCrystal(world);
         }
-        if (!fighting) {
-            leapAge = -1;
+        updateLabel();
+        if (!target.isAlive() || target.isSpectator()) {
+            playerDown = true;
+            idle();
             return;
         }
+        if (playerDown) {
+            // you respawned: a fresh round, with the bot back at full health
+            playerDown = false;
+            if (WingConfig.botResetOnDeath) {
+                round++;
+                resetCounters();
+            }
+            countdown = COUNTDOWN_TICKS;
+            brain.reset();
+            clearCrystal();
+            bot.setHealth(bot.getMaxHealth());
+            return;
+        }
+        boolean fighting = WingConfig.botMoves;
+        if (!fighting) {
+            idle();
+            return;
+        }
+        if (countdown > 0) {
+            tickCountdown(target);
+            return;
+        }
+        announceStats(target);
 
         double dx = target.getX() - bot.getX();
         double dz = target.getZ() - bot.getZ();
         double dist = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
-        if (dist > 32) {
+        if (dist > 40) {
             return;
         }
-        double fx = dx / dist;
-        double fz = dz / dist;
-        face(target, fx, fz, dist);
+        // aim where you will be after the tier's delay: bad bots always aim behind you
+        face(target, tier.lead() * 8.0 * (WingConfig.botReactionTicks() / 10.0));
+        // an axe on a raised shield disables it, exactly as it does for a player
+        if (bot.hurtTime == 9 && bot.isBlocking() && target.getMainHandStack().getItem() instanceof AxeItem) {
+            brain.disableShield();
+        }
 
-        attackCooldown = Math.max(0, attackCooldown - 1);
-        leapCooldown = Math.max(0, leapCooldown - 1);
-        crystalCooldown = Math.max(0, crystalCooldown - 1);
-        retreatTicks = Math.max(0, retreatTicks - 1);
+        BotBrain.Action a = brain.tick(senses(target, dist), options());
+        if (brain.leaping()) {
+            apexY = Math.max(apexY, bot.getY());
+            bot.fallDistance = 0; // mace users take no fall damage on a leap
+        }
+        act(world, target, a, dx / dist, dz / dist, dist);
+    }
 
-        if (leapAge >= 0) {
-            tickLeap(world, target, fx, fz, dist);
+    private BotBrain.Senses senses(ServerPlayerEntity target, double dist) {
+        BotBrain.Senses s = new BotBrain.Senses();
+        s.distance = dist;
+        s.canSee = bot.canSee(target);
+        s.onGround = bot.isOnGround();
+        s.falling = bot.getVelocity().y < 0;
+        s.aimed = aimed(target);
+        s.health = bot.getHealth() / Math.max(1f, bot.getMaxHealth());
+        s.justHurt = bot.hurtTime == 9;
+        s.targetCharged = target.isSprinting() || target.handSwingProgress > 0f;
+        s.targetBlocking = target.isBlocking();
+        s.hasShield = hasShield();
+        return s;
+    }
+
+    private BotBrain.Options options() {
+        return new BotBrain.Options(mode, tier, WingConfig.botReachBlocks(), WingConfig.botReactionTicks(),
+                WingConfig.botAttack, WingConfig.botShield, WingConfig.botStrafe, WingConfig.botCrits,
+                WingConfig.botWtap, WingConfig.botJumpReset, WingConfig.botApples);
+    }
+
+    private boolean hasShield() {
+        return bot.getOffHandStack().isOf(Registries.ITEM.get(Identifier.ofVanilla("shield")));
+    }
+
+    private boolean aimed(ServerPlayerEntity target) {
+        float want = (float) Math.toDegrees(Math.atan2(-(target.getX() - bot.getX()), target.getZ() - bot.getZ()));
+        return Math.abs(MathHelper.wrapDegrees(want - bot.getYaw())) < 14f;
+    }
+
+    /** Turns towards the target, but no faster than the tier allows. */
+    private void face(ServerPlayerEntity target, double lead) {
+        Vec3d aim = target.getEntityPos().add(target.getVelocity().multiply(lead));
+        double dx = aim.x - bot.getX();
+        double dz = aim.z - bot.getZ();
+        double dy = target.getEyeY() - bot.getEyeY();
+        double flat = Math.max(0.01, Math.sqrt(dx * dx + dz * dz));
+        float wantYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float wantPitch = (float) -Math.toDegrees(Math.atan2(dy, flat));
+        float turn = Math.max(1f, tier.turn());
+        bot.setYaw(stepAngle(bot.getYaw(), wantYaw, turn));
+        bot.setHeadYaw(bot.getYaw());
+        bot.setBodyYaw(bot.getYaw());
+        bot.setPitch(stepAngle(bot.getPitch(), wantPitch, turn));
+    }
+
+    private static float stepAngle(float from, float to, float maxStep) {
+        float delta = MathHelper.wrapDegrees(to - from);
+        return from + Math.max(-maxStep, Math.min(maxStep, delta));
+    }
+
+    private void tickCountdown(ServerPlayerEntity target) {
+        if (countdown % 20 == 0) {
+            int seconds = countdown / 20;
+            target.sendMessage(Text.literal(seconds > 0 ? "Bot ready in " + seconds : "Fight!"), true);
+        }
+        countdown--;
+    }
+
+    private void announceStats(ServerPlayerEntity target) {
+        if (--announce > 0) {
             return;
         }
-        if (bot.hurtTime == 9) {
-            strafeDir = -strafeDir; // react to being hit: change direction
-        }
-        if (bot.hurtTime > 10 - tune.stagger()) {
-            return; // still reeling: let the knockback play out
-        }
-        tickEating();
-        move(fx, fz, dist);
-        if (eating) {
-            return;
-        }
+        announce = STATS_EVERY;
+        target.sendMessage(Text.literal("Round " + round + "  bot " + Math.round(bot.getHealth()) + "/"
+                + Math.round(bot.getMaxHealth()) + "  hits " + hits + "  taken " + Math.round(taken)), true);
+    }
 
-        boolean mace = mode == BotCommand.MACE || mode == BotCommand.SPEAR;
-        if (mace && leapCooldown == 0 && bot.isOnGround() && dist > 2 && dist < 9) {
+    private void updateLabel() {
+        String text = "PvP Bot [" + BotCommand.TIERS.get(tierIndex) + " " + BotCommand.MODES.get(mode) + "] "
+                + Math.max(0, Math.round(bot.getHealth())) + "/" + Math.round(bot.getMaxHealth());
+        if (!text.equals(label)) {
+            label = text;
+            bot.setCustomName(Text.literal(text));
+        }
+    }
+
+    /** Stops the crystal and the bot when the practice switch is off, so it is a standing target. */
+    private void idle() {
+        clearCrystal();
+        blocking = false;
+        eating = false;
+        bot.setVelocity(0, bot.getVelocity().y, 0);
+    }
+
+    private void act(ServerWorld world, ServerPlayerEntity target, BotBrain.Action a, double fx, double fz, double dist) {
+        if (a.leap) {
             startLeap(fx, fz, dist);
             return;
         }
-        if (mode == BotCommand.CRYSTAL && crystal == null && crystalCooldown == 0 && dist > 2 && dist < 6) {
-            placeCrystal(world, target, fx, fz);
+        if (a.mace) {
+            hold("mace");
+        } else {
+            hold(BotCommand.weapon(mode, material));
         }
-        attack(world, target);
-    }
-
-    private void face(ServerPlayerEntity target, double fx, double fz, double dist) {
-        float yaw = (float) Math.toDegrees(Math.atan2(-fx, fz));
-        float pitch = (float) -Math.toDegrees(Math.atan2(target.getEyeY() - bot.getEyeY(), dist));
-        bot.setYaw(yaw);
-        bot.setHeadYaw(yaw);
-        bot.setBodyYaw(yaw);
-        bot.setPitch(pitch);
-    }
-
-    private void move(double fx, double fz, double dist) {
-        if (!bot.isOnGround()) {
-            return; // keep momentum in the air
-        }
-        double ideal = mode == BotCommand.SPEAR ? 3.5 : mode == BotCommand.CRYSTAL ? 4.0 : 2.2;
-        double forward = dist > ideal + 0.4 ? 1 : dist < ideal - 0.6 ? -0.6 : 0;
-        if (eating || retreatTicks > 0) {
-            forward = -0.8;
-        }
-        if (--strafeTicks <= 0) {
-            strafeTicks = 15 + ThreadLocalRandom.current().nextInt(30);
-            strafeDir = ThreadLocalRandom.current().nextBoolean() ? 1 : -1;
-        }
-        double side = tune.strafes() && dist < 6 ? 0.7 * strafeDir : 0;
-        double x = fx * forward - fz * side;
-        double z = fz * forward + fx * side;
-        double len = Math.sqrt(x * x + z * z);
-        double speed = tune.speed() * (eating ? 0.5 : 1);
-        double k = len > 1 ? speed / len : speed;
-        double vy = bot.horizontalCollision && len > 0 ? 0.42 : bot.getVelocity().y; // hop up one block
-        bot.setVelocity(x * k, vy, z * k);
-    }
-
-    private boolean inReach(ServerPlayerEntity target, double reach) {
-        Vec3d eye = bot.getEyePos();
-        Box box = target.getBoundingBox();
-        double x = MathHelper.clamp(eye.x, box.minX, box.maxX) - eye.x;
-        double y = MathHelper.clamp(eye.y, box.minY, box.maxY) - eye.y;
-        double z = MathHelper.clamp(eye.z, box.minZ, box.maxZ) - eye.z;
-        return x * x + y * y + z * z <= reach * reach && bot.canSee(target);
-    }
-
-    private void attack(ServerWorld world, ServerPlayerEntity target) {
-        double reach = mode == BotCommand.SPEAR ? 4.2 : 3.0;
-        // better bots hop first so the hit lands while falling (a critical hit)
-        if (tune.tactics() && attackCooldown == 4 && bot.isOnGround() && inReach(target, reach)
-                && ThreadLocalRandom.current().nextFloat() < 0.4f) {
+        setBlocking(a.block);
+        setEating(a.eating);
+        if (a.jump && bot.isOnGround()) {
             Vec3d v = bot.getVelocity();
             bot.setVelocity(v.x, 0.42, v.z);
         }
-        if (attackCooldown > 0 || !inReach(target, reach)) {
+        move(a);
+        if (a.eating) {
+            return; // eating: back off, but do not swing
+        }
+        if (a.placeCrystal) {
+            placeCrystal(world, target, fx, fz);
+        }
+        if (a.detonate) {
+            detonate(world, target);
+        }
+        if (a.swing != BotBrain.Swing.NONE) {
+            swing(world, target, a, fx, fz);
+        }
+    }
+
+    private void move(BotBrain.Action a) {
+        if (!bot.isOnGround()) {
+            return; // keep momentum in the air
+        }
+        double yaw = Math.toRadians(bot.getYaw());
+        double fx = -Math.sin(yaw);
+        double fz = Math.cos(yaw);
+        double rx = -fz;
+        double rz = fx;
+        double x = fx * a.forward + rx * a.strafe;
+        double z = fz * a.forward + rz * a.strafe;
+        double len = Math.sqrt(x * x + z * z);
+        double speed = 0.17 * (WingConfig.botSpeedPct() / 100.0);
+        if (a.sprint) {
+            speed *= 1.15;
+        }
+        if (len > 1e-4) {
+            double scale = Math.min(1.0, len) * speed / len;
+            x *= scale;
+            z *= scale;
+        } else {
+            x = 0;
+            z = 0;
+        }
+        double vy = bot.horizontalCollision && len > 0.1 ? 0.42 : bot.getVelocity().y; // hop up one block
+        bot.setVelocity(x, vy, z);
+    }
+
+    private void swing(ServerWorld world, ServerPlayerEntity target, BotBrain.Action a, double fx, double fz) {
+        bot.swingHand(Hand.MAIN_HAND);
+        if (!a.hit) {
             return;
         }
-        attackCooldown = tune.attackTicks() + ThreadLocalRandom.current().nextInt(4);
-        bot.swingHand(Hand.MAIN_HAND);
-        if (ThreadLocalRandom.current().nextFloat() > tune.hitChance()) {
-            return; // a miss: the bot is not meant to be perfect
-        }
-        float damage = BotCommand.meleeDamage(mode, material);
-        if (!bot.isOnGround() && bot.getVelocity().y < 0) {
-            damage *= 1.5f;
+        float damage = switch (a.swing) {
+            case SMASH -> BotCommand.smashDamage(Math.max(0, apexY - bot.getY()));
+            case CHARGE -> BotCommand.meleeDamage(mode, material) * 1.5f;
+            default -> BotCommand.meleeDamage(mode, material);
+        };
+        if (a.swing == BotBrain.Swing.MELEE && !bot.isOnGround() && bot.getVelocity().y < 0) {
+            damage *= 1.5f; // falling hit: a critical
             sound(world, SoundEvents.ENTITY_PLAYER_ATTACK_CRIT);
         }
         if (mode == BotCommand.AXE && target.isBlocking()) {
             target.getItemCooldownManager().set(target.getActiveItem(), 100); // axes disable shields
             target.stopUsingItem();
         }
+        float before = target.getHealth();
+        if (WingConfig.botNobodyDies) {
+            damage = Math.min(damage, Math.max(0f, before - 1f)); // leave you one heart
+        }
+        if (damage <= 0f) {
+            return;
+        }
         target.damage(world, hitSource(world, bot.getEntityPos()), damage);
-        if (tune.tactics()) {
-            retreatTicks = 6;
+        float lost = before - target.getHealth();
+        if (lost > 0f) {
+            hits++;
+            dealt += lost;
+        }
+        if (a.sprintHit) {
+            target.takeKnockback(0.6, fx, fz);
+        }
+        if (a.swing == BotBrain.Swing.SMASH) {
+            sound(world, SoundEvents.ITEM_MACE_SMASH_GROUND);
+        }
+    }
+
+    private void setBlocking(boolean on) {
+        if (on == blocking) {
+            return;
+        }
+        blocking = on;
+        if (on) {
+            bot.setCurrentHand(Hand.OFF_HAND);
+        } else if (bot.isUsingItem() && !eating) {
+            bot.stopUsingItem();
+        }
+    }
+
+    private void setEating(boolean on) {
+        if (on == eating) {
+            return;
+        }
+        eating = on;
+        if (on) {
+            blocking = false;
+            hold("golden_apple");
+            bot.setCurrentHand(Hand.MAIN_HAND); // vanilla eating: animation, time and effects
+        } else if (bot.isUsingItem() && !blocking) {
+            bot.stopUsingItem();
+        }
+        if (!on) {
+            hold(BotCommand.weapon(mode, material));
+        }
+    }
+
+    private void hold(String id) {
+        if (!bot.getMainHandStack().isOf(Registries.ITEM.get(Identifier.ofVanilla(id)))) {
+            bot.equipStack(EquipmentSlot.MAINHAND, stack(id));
         }
     }
 
     private void startLeap(double fx, double fz, double dist) {
         double push = Math.min(0.6, dist / 16);
-        bot.setVelocity(fx * push, tune.leap(), fz * push);
-        if (mode == BotCommand.SPEAR) {
-            bot.equipStack(EquipmentSlot.MAINHAND, stack("mace"));
-        }
-        leapAge = 0;
+        bot.setVelocity(fx * push, 0.42, fz * push);
         apexY = bot.getY();
     }
 
-    private void tickLeap(ServerWorld world, ServerPlayerEntity target, double fx, double fz, double dist) {
-        leapAge++;
-        apexY = Math.max(apexY, bot.getY());
-        bot.fallDistance = 0; // mace users take no fall damage on a leap
-        Vec3d v = bot.getVelocity();
-        double push = Math.min(0.35, dist / 8);
-        bot.setVelocity(fx * push, v.y, fz * push);
-
-        boolean falling = v.y < 0;
-        if (falling && inReach(target, 3.2)) {
-            bot.swingHand(Hand.MAIN_HAND);
-            if (ThreadLocalRandom.current().nextFloat() <= tune.hitChance()) {
-                target.damage(world, hitSource(world, bot.getEntityPos()), BotCommand.smashDamage(apexY - bot.getY()));
-                sound(world, SoundEvents.ITEM_MACE_SMASH_GROUND);
-                bot.setVelocity(-fx * 0.2, 0.4, -fz * 0.2);
-            }
-            endLeap();
-        } else if (leapAge > 5 && bot.isOnGround()) {
-            endLeap();
-        }
-    }
-
-    private void endLeap() {
-        leapAge = -1;
-        leapCooldown = tune.leapTicks();
-        bot.equipStack(EquipmentSlot.MAINHAND, stack(BotCommand.weapon(mode, material)));
-    }
-
-    private void tickEating() {
-        if (eating) {
-            if (!bot.isUsingItem()) {
-                eating = false;
-                bot.equipStack(EquipmentSlot.MAINHAND, stack(BotCommand.weapon(mode, material)));
-            }
-        } else if (apples > 0 && bot.getHealth() < bot.getMaxHealth() * 0.4f) {
-            apples--;
-            eating = true;
-            bot.equipStack(EquipmentSlot.MAINHAND, stack("golden_apple"));
-            bot.setCurrentHand(Hand.MAIN_HAND); // vanilla eating: animation, time and effects
-        }
-    }
-
-    private void refillTotem() {
-        if (!usesTotems() || totems <= 1 || !bot.getOffHandStack().isEmpty()) {
-            totemWait = 0;
-        } else if (++totemWait >= tune.totemDelay()) {
-            totems--;
-            totemWait = 0;
-            bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
-        }
-    }
-
-    /** Obsidian plus crystal between you and the bot, only where there is already empty air on solid ground. */
+    /** Obsidian plus crystal between you and the bot, only where there is empty air on solid ground. */
     private void placeCrystal(ServerWorld world, ServerPlayerEntity target, double fx, double fz) {
-        BlockPos pos = BlockPos.ofFloored(target.getX() - fx * 1.6, target.getY(), target.getZ() - fz * 1.6);
-        if (!world.getBlockState(pos).isAir() || !world.getBlockState(pos.up()).isAir()
-                || world.getBlockState(pos.down()).isAir()
-                || bot.getEyePos().squaredDistanceTo(Vec3d.ofCenter(pos)) > 30
-                || !world.getOtherEntities(null, new Box(pos).stretch(0, 1, 0)).isEmpty()) {
+        BlockPos base = obsidian;
+        if (base == null || !world.getBlockState(base).isOf(Blocks.OBSIDIAN)) {
+            base = BlockPos.ofFloored(target.getX() - fx * 1.6, target.getY(), target.getZ() - fz * 1.6);
+            if (!world.getBlockState(base).isAir() || !world.getBlockState(base.up()).isAir()
+                    || world.getBlockState(base.down()).isAir()
+                    || bot.getEyePos().squaredDistanceTo(Vec3d.ofCenter(base)) > 30
+                    || !world.getOtherEntities(null, new Box(base)).isEmpty()) {
+                brain.crystalGone();
+                return;
+            }
+            world.setBlockState(base, Blocks.OBSIDIAN.getDefaultState());
+            obsidian = base;
+        }
+        if (!world.getOtherEntities(null, new Box(base.up())).isEmpty()) {
+            brain.crystalGone();
             return;
         }
-        world.setBlockState(pos, Blocks.OBSIDIAN.getDefaultState());
-        obsidian = pos;
-        crystal = new EndCrystalEntity(world, pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 0.5);
+        crystal = new EndCrystalEntity(world, base.getX() + 0.5, base.getY() + 1, base.getZ() + 0.5);
         crystal.setShowBottom(false);
         crystal.addCommandTag(BotCommand.TAG);
         world.spawnEntity(crystal);
-        fuse = tune.crystalFuse();
         bot.swingHand(Hand.MAIN_HAND);
     }
 
-    private void tickCrystal(ServerWorld world, boolean fighting) {
-        if (crystal.isRemoved() || !fighting) {
-            clearCrystal(); // you broke it first, or the bot was told to stand still
-            return;
+    private void tickCrystal(ServerWorld world) {
+        if (crystal.isRemoved()) {
+            // you broke it first: keep the obsidian and put a new crystal on it next time
+            crystal = null;
+            brain.crystalGone();
         }
-        if (--fuse > 0) {
+    }
+
+    private void detonate(ServerWorld world, ServerPlayerEntity target) {
+        if (crystal == null) {
             return;
         }
         Vec3d at = crystal.getEntityPos();
         crystal.discard();
+        crystal = null;
         bot.swingHand(Hand.MAIN_HAND);
+        float before = target.getHealth();
         // ExplosionSourceType.NONE: hurts and knocks back, but never breaks your blocks. The bot itself is immune.
         DamageSource source = world.getDifficulty() == Difficulty.PEACEFUL ? hitSource(world, at) : null;
-        world.createExplosion(bot, source, null, at.x, at.y, at.z, tune.crystalPower(), false,
+        world.createExplosion(bot, source, null, at.x, at.y, at.z, tier.crystalPower(), false,
                 World.ExplosionSourceType.NONE);
-        clearCrystal();
-        crystalCooldown = tune.attackTicks() * 3;
+        float lost = before - target.getHealth();
+        if (lost > 0f && !WingConfig.botNobodyDies) {
+            dealt += lost;
+        }
     }
 
     private void clearCrystal() {
@@ -397,6 +599,60 @@ final class PracticeBot {
             }
             obsidian = null;
         }
+    }
+
+    /**
+     * Damage control for the bot itself: it counts the hit, disables its shield when you hit it with an axe, and in
+     * "nobody dies" mode a hit that would end the round is taken back and the bot heals to full.
+     */
+    static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
+        PracticeBot p = current;
+        // nobody dies covers everything that could finish you, explosions included
+        if (WingConfig.botNobodyDies && p != null && entity instanceof ServerPlayerEntity owner
+                && owner.getUuid().equals(p.owner) && amount >= owner.getHealth()) {
+            return false;
+        }
+        if (p == null || entity != p.bot) {
+            return true;
+        }
+        p.taken += amount;
+        if (source.getAttacker() instanceof ServerPlayerEntity attacker
+                && p.bot.isBlocking() && attacker.getMainHandStack().getItem() instanceof AxeItem) {
+            p.brain.disableShield();
+            attacker.sendMessage(Text.literal("Shield disabled"), true);
+        }
+        hitsTaken++;
+        if (WingConfig.botNobodyDies && amount >= p.bot.getHealth()) {
+            p.bot.setHealth(p.bot.getMaxHealth());
+            p.bot.hurtTime = 0;
+            p.clearCrystal();
+            if (source.getAttacker() instanceof ServerPlayerEntity attacker) {
+                attacker.sendMessage(Text.literal("Round saved: nobody dies"), true);
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /** After-death hook: keeps the round result for the stats line. */
+    static void onDeath(LivingEntity entity) {
+        PracticeBot p = current;
+        if (p != null && entity == p.bot) {
+            result = "You won round " + round;
+        }
+    }
+
+    private static void resetCounters() {
+        hits = 0;
+        hitsTaken = 0;
+        dealt = 0f;
+        taken = 0f;
+        result = "";
+    }
+
+    static String statsLine() {
+        return "Round " + round + ": bot " + Math.round(dealt) + " dmg to you, " + Math.round(taken)
+                + " dmg taken, hits " + hits + "/" + hitsTaken;
     }
 
     private static DamageSource hitSource(ServerWorld world, Vec3d from) {

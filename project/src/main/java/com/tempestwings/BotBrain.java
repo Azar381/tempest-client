@@ -51,6 +51,7 @@ public final class BotBrain {
                           boolean strafe, boolean crits, boolean wtap, boolean jumpReset, boolean apples) {}
 
     private final Random random;
+    private final BotCommand.Tier tier;
     private int cooldown;
     private int inRange;
     private int ready;
@@ -83,8 +84,41 @@ public final class BotBrain {
 
     public BotBrain(Random random, BotCommand.Tier tier) {
         this.random = random;
+        this.tier = tier;
         this.apples = tier.apples();
         this.leapCooldown = tier.leapTicks() / 3;
+    }
+
+    /** A fresh round: timers, shield, apples and combo state go back to the start. Settings are read every tick. */
+    public void reset() {
+        cooldown = 0;
+        inRange = 0;
+        ready = 0;
+        crit = false;
+        critRolled = false;
+        threat = 0;
+        threatRolled = false;
+        blockTicks = 0;
+        blockRest = 0;
+        shieldDisabled = 0;
+        eatTicks = 0;
+        eatRest = 0;
+        lowTicks = 0;
+        apples = tier.apples();
+        sprintPause = 0;
+        sprintCharged = true;
+        strafeTicks = 0;
+        spaceTicks = 0;
+        spaceError = 0;
+        retreat = 0;
+        hurtWindow = 0;
+        hurtStreak = 0;
+        leapCooldown = tier.leapTicks() / 3;
+        leapAge = -1;
+        chargeTicks = 0;
+        chargeCooldown = 0;
+        fuse = 0;
+        crystalCooldown = 0;
     }
 
     /** An axe hit the raised shield. */

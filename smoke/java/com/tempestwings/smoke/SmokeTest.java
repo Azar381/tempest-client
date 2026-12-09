@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.tempestwings.BotCommand;
 import com.tempestwings.PvpBot;
+import com.tempestwings.TexturePacks;
 import com.tempestwings.WingConfig;
 
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -60,6 +61,11 @@ public class SmokeTest implements FabricClientGameTest {
         return null;
     }
 
+    private static String botName(MinecraftServer s) {
+        MannequinEntity b = bot(s);
+        return b == null || b.getCustomName() == null ? "" : b.getCustomName().getString();
+    }
+
     private static int obsidian(MinecraftServer s) {
         int n = 0;
         BlockPos at = player(s).getBlockPos();
@@ -85,6 +91,7 @@ public class SmokeTest implements FabricClientGameTest {
             hud(ctx);
             wings(ctx, server);
             blur(ctx, server);
+            styles();
             bots(ctx, server);
             menu(ctx);
             say("DONE");
@@ -203,6 +210,11 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.takeScreenshot("a" + i + "_idle");
             ctx.waitTicks(9);
         }
+        // a style switch answers with one flap (B does the same by hand)
+        ctx.runOnClient(mc -> com.tempestwings.TempestWingsClient.switchStyle(mc, com.tempestwings.WingStyle.PHOENIX));
+        ctx.waitTicks(4);
+        ctx.takeScreenshot("a3_style_flap");
+        ctx.waitTicks(30);
         ctx.getInput().holdKey(o -> o.sneakKey);
         ctx.waitTicks(3);
         ctx.takeScreenshot("b0_folding");
@@ -280,15 +292,39 @@ public class SmokeTest implements FabricClientGameTest {
         server.runCommand("execute at @a run fill ~-12 ~ ~14 ~12 ~7 ~14 air");
     }
 
-    private void summon(ClientGameTestContext ctx, TestServerContext server, int level, int mode, boolean moves) {
+    /** The texture library: every category with a bundled style has one, and the armour category is pack-only. */
+    private void styles() {
+        int armoured = 0;
+        for (TexturePacks.Category cat : TexturePacks.Category.values()) {
+            List<TexturePacks.Option> opts = TexturePacks.of(cat);
+            if (cat == TexturePacks.Category.ARMOR) {
+                armoured = opts.size();
+                continue;
+            }
+            check(!opts.isEmpty(), "style library has styles for " + cat.label);
+            for (TexturePacks.Option o : opts) {
+                check(!o.pack().isBlank() && !o.name().isBlank(), "style " + o.name() + " is named");
+            }
+        }
+        check(armoured == 0, "no bundled armour textures (uses the player's own pack)");
+    }
+
+    private void summon(ClientGameTestContext ctx, TestServerContext server, int tier, int mode, boolean moves) {
         server.runCommand("effect clear @a");
         server.runCommand("effect give @a instant_health 1 10");
         ctx.runOnClient(mc -> {
-            WingConfig.botLevel = level;
+            WingConfig.botTier = tier;
             WingConfig.botMode = mode;
             WingConfig.botMoves = moves;
             WingConfig.botGear = 0;
             WingConfig.botHealth = 40;
+            WingConfig.botReach = -1;
+            WingConfig.botReaction = -1;
+            WingConfig.botSpeed = -1;
+            WingConfig.botNobodyDies = false;
+            WingConfig.botResetOnDeath = true;
+            WingConfig.botAttack = true;
+            WingConfig.botShield = true;
             mc.player.setYaw(0f);
             mc.player.setPitch(0f);
             PvpBot.summon(mc);
@@ -297,9 +333,57 @@ public class SmokeTest implements FabricClientGameTest {
     }
 
     private void bots(ClientGameTestContext ctx, TestServerContext server) {
+        // every tier in every mode: it must appear, name itself correctly and chase you once the countdown ends
+        for (int tier = 0; tier < BotCommand.TIERS.size(); tier++) {
+            for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
+                summon(ctx, server, tier, mode, true);
+                ctx.waitTicks(64); // 3 second countdown, plus a moment
+                double[] start = server.computeOnServer(s -> {
+                    MannequinEntity b = bot(s);
+                    return b == null ? null : new double[] {b.getX(), b.getZ(), player(s).getHealth()};
+                });
+                check(start != null, "tier " + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode)
+                        + " summons a mannequin");
+                if (start == null) {
+                    continue;
+                }
+                double[] after = null;
+                double hp = start[2];
+                for (int t = 0; t < 10; t++) {
+                    ctx.waitTicks(4);
+                    after = server.computeOnServer(s -> {
+                        MannequinEntity b = bot(s);
+                        double now = player(s).getHealth();
+                        player(s).setHealth(20f);
+                        return b == null ? null : new double[] {b.getX(), b.getZ(), now};
+                    });
+                    if (after == null) {
+                        break;
+                    }
+                    hp = Math.min(hp, after[2]);
+                }
+                check(after != null, "tier " + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode)
+                        + " stays alive");
+                check(after == null || Math.hypot(after[0] - start[0], after[1] - start[1]) > 0.2,
+                        "tier " + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode) + " chases you");
+                check(server.computeOnServer(SmokeTest::botName).contains("PvP Bot ["
+                        + BotCommand.TIERS.get(tier) + " " + BotCommand.MODES.get(mode) + "]"),
+                        "name tag shows tier, mode and HP");
+            }
+        }
+
+        // the first 3 seconds are a countdown: no damage yet
+        summon(ctx, server, 4, BotCommand.SWORD, true);
+        double[] before = server.computeOnServer(s -> new double[] {player(s).getHealth()});
+        ctx.waitTicks(40);
+        check(server.computeOnServer(s -> player(s).getHealth()) >= before[0], "no damage during the countdown");
+        ctx.waitTicks(100);
+        ctx.takeScreenshot("f0_bot_fight");
+
+        // every mode at one tier: it must move, hit you on Peaceful, leap and place crystals where it should
         for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
             String name = BotCommand.MODES.get(mode);
-            summon(ctx, server, 2, mode, true);
+            summon(ctx, server, 4, mode, true);
             double[] start = server.computeOnServer(s -> {
                 MannequinEntity b = bot(s);
                 if (b == null) {
@@ -351,23 +435,51 @@ public class SmokeTest implements FabricClientGameTest {
             }
         }
 
-        for (int level : new int[] {0, 3}) {
-            summon(ctx, server, level, BotCommand.SWORD, true);
-            double lost = 0;
-            for (int t = 0; t < 40; t++) {
-                ctx.waitTicks(5);
-                lost += server.computeOnServer(s -> {
-                    double d = 20 - player(s).getHealth();
-                    player(s).setHealth(20f);
-                    return d;
-                });
-            }
-            say(String.format("difficulty %s: damage in 10s=%.1f", BotCommand.LEVELS.get(level), lost));
+        // gear options
+        server.runCommand("item replace entity @a armor.head with diamond_helmet");
+        ctx.runOnClient(mc -> {
+            WingConfig.botGear = BotCommand.NO_ARMOR;
+            PvpBot.summon(mc);
+        });
+        ctx.waitTicks(3);
+        check(server.computeOnServer(s -> bot(s) != null && bot(s).getEquippedStack(EquipmentSlot.HEAD).isEmpty()),
+                "no armour gear leaves the bot unarmoured");
+        ctx.runOnClient(mc -> {
+            WingConfig.botGear = BotCommand.COPY_GEAR;
+            PvpBot.summon(mc);
+        });
+        ctx.waitTicks(3);
+        check(server.computeOnServer(s -> bot(s) != null && bot(s).getEquippedStack(EquipmentSlot.HEAD)
+                .isOf(player(s).getEquippedStack(EquipmentSlot.HEAD).getItem())), "copy my gear copies your helmet");
+
+        // reset round and stats
+        ctx.runOnClient(PvpBot::resetRound);
+        ctx.waitTicks(64);
+        check(server.computeOnServer(s -> bot(s) != null && bot(s).isAlive()), "reset round brings the bot back");
+        check(PvpBot.statsText().contains("Round 2"), "stats count the round");
+        ctx.runOnClient(PvpBot::stats);
+
+        // nobody dies: the bot cannot finish you, and a lethal hit on the bot is taken back
+        summon(ctx, server, 9, BotCommand.SWORD, true);
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = true);
+        double lowest = 20;
+        for (int t = 0; t < 30; t++) {
+            ctx.waitTicks(8);
+            double hp = server.computeOnServer(s -> player(s).getHealth());
+            lowest = Math.min(lowest, hp);
         }
+        check(lowest >= 1, "nobody dies keeps you at one heart (" + lowest + ")");
+        server.runOnServer(s -> {
+            LivingEntity b = bot(s);
+            b.damage(player(s).getEntityWorld(), b.getDamageSources().generic(), 1000f);
+        });
+        ctx.waitTicks(3);
+        check(server.computeOnServer(s -> bot(s) != null && bot(s).isAlive()), "nobody dies saves the bot from a lethal hit");
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
         summon(ctx, server, 1, BotCommand.CRYSTAL, false);
-        ctx.waitTicks(20);
-        ctx.takeScreenshot("f_bot_closeup");
+        ctx.waitTicks(70);
+        ctx.takeScreenshot("f1_bot_closeup");
         double[] still = server.computeOnServer(s -> new double[] {bot(s).getX(), bot(s).getZ(), bot(s).getHealth()});
         ctx.waitTicks(40);
         check(server.computeOnServer(s -> Math.hypot(bot(s).getX() - still[0], bot(s).getZ() - still[1]) < 0.05),

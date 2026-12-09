@@ -4,6 +4,41 @@ Notable project changes are documented here.
 
 The project has not yet published a verified stable release.
 
+## 1.4.0-beta (unreleased)
+
+Not yet tested in game.
+
+### Added
+- Practice bot tiers: LT5 to HT1, weakest first. A tier changes how the bot plays (reaction, aim turn speed, accuracy,
+  technique chances, spacing), not its damage or health.
+- New bot brain, separate from Minecraft classes and covered by the offline self-check: limited turn speed, movement
+  prediction, shield with a reaction delay, W-tap knockback, jump reset, mace smash, spear charge, repeated crystals on
+  the same obsidian, golden apples and combo escapes.
+- Bot rounds: a 3 second countdown, a health name tag, action bar stats, Reset round, auto reset on death and a
+  "Nobody dies" mode. Deaths and axe hits on a raised shield are handled by the server events.
+- Bot technique switches: attack, shield, strafe, crits, W-tap, jump reset, golden apples. Reach, reaction and speed
+  sliders start at the tier's own values and can be put back with "Use tier values".
+- Gear options for the bot: mode kit, iron, diamond, netherite, no armor, copy my gear.
+- New menu look: black and charcoal surfaces with one crimson accent on a 4 px grid, a rail with two groups, section
+  headers, module cards, larger setting rows, smoother hover and page fades. The quick panel and HUD editor use the
+  same style.
+- Style Library is grouped by category, and the armor category has a button that opens the Resource Packs screen.
+- Smoke test now walks every tier in every mode and checks the countdown, name tag, gear, reset round and Nobody dies.
+
+### Changed
+- The practice bot page is split into opponent, techniques, tuning, round and your-kit sections.
+- Settings moved from `botLevel` to `botTier`; an old `botLevel` is migrated (0, 3, 6, 9) on first load.
+- README now documents the practice bot instead of the old zombie bot.
+
+### Fixed
+- Wings stay on the back while gliding (feather root gap and wing beat).
+- Wings flap when the style changes, and on summon when the reveal is off.
+- Bot damage no longer ignores the world difficulty, and the shield is disabled by an axe as it is for a player.
+
+### Removed
+- Built-in armor textures (licence does not allow redistribution). The texture system stays, and the README lists an
+  optional MIT armour pack.
+
 ## 1.3.0-beta (unreleased)
 
 Not yet tested in game.

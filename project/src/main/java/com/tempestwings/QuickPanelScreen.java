@@ -7,16 +7,11 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 
-/** The second interface (F10 + 1): a compact module dock plus quick actions. */
+/** The second interface (F10 + 1): a compact module dock plus quick actions, in the same black and crimson style. */
 public class QuickPanelScreen extends Screen {
-    private static final int BG = 0xF20B0B0F;
-    private static final int PANEL = 0xFF15151C;
-    private static final int ACCENT = 0xFFE3263A;
-    private static final int TEXT = 0xFFF2F2F6;
-    private static final int SUB = 0xFF8B8B98;
-    private static final int PANEL_W = 350;
+    private static final int PANEL_W = 356;
     private static final int TILE_H = 20;
-    private static final int GRID_STEP = 23;
+    private static final int GRID_STEP = 24;
     private static final int ACTIONS_PER_ROW = 3;
     private static final String[] ACTIONS = {"Full menu", "HUD editor", "Summon bot", "Remove bots", "Stop camera"};
 
@@ -44,31 +39,31 @@ public class QuickPanelScreen extends Screen {
 
     private void layout() {
         rows = (Modules.ALL.size() + 1) / 2;
-        compact = height < 340;
-        int usableWidth = Math.min(PANEL_W, Math.max(280, width - 16));
+        compact = height < 350;
+        int usableWidth = Math.min(PANEL_W, Math.max(286, width - 16));
         tileWidth = (usableWidth - 24) / 2;
-        int header = compact ? 25 : 34;
-        int step = compact ? 17 : GRID_STEP;
-        int footer = compact ? 59 : 76;
+        int header = compact ? 26 : 36;
+        int step = compact ? 18 : GRID_STEP;
+        int footer = compact ? 60 : 78;
         ph = header + rows * step + footer;
         px = (width - usableWidth) / 2;
         py = Math.max(2, (height - ph) / 2);
     }
 
     private int panelWidth() {
-        return Math.min(PANEL_W, Math.max(280, width - 16));
+        return Math.min(PANEL_W, Math.max(286, width - 16));
     }
 
     private int moduleX(int i) {
-        return px + 8 + (i / rows) * (tileWidth + 8);
+        return px + 10 + (i / rows) * (tileWidth + 4);
     }
 
     private int moduleY(int i) {
-        return py + (compact ? 25 : 34) + (i % rows) * (compact ? 17 : GRID_STEP);
+        return py + (compact ? 26 : 36) + (i % rows) * (compact ? 18 : GRID_STEP);
     }
 
     private int gridBottom() {
-        return py + (compact ? 25 : 34) + rows * (compact ? 17 : GRID_STEP);
+        return py + (compact ? 26 : 36) + rows * (compact ? 18 : GRID_STEP);
     }
 
     private int actionWidth() {
@@ -76,26 +71,15 @@ public class QuickPanelScreen extends Screen {
     }
 
     private int actionX(int i) {
-        return px + 8 + (i % ACTIONS_PER_ROW) * (actionWidth() + 4);
+        return px + 10 + (i % ACTIONS_PER_ROW) * (actionWidth() + 2);
     }
 
     private int actionY(int i) {
-        return gridBottom() + (compact ? 23 : 34) + (i / ACTIONS_PER_ROW) * (compact ? 15 : 18);
+        return gridBottom() + (compact ? 23 : 34) + (i / ACTIONS_PER_ROW) * (compact ? 16 : 20);
     }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
-    }
-
-    private String fit(String value, int maxWidth) {
-        if (textRenderer.getWidth(value) <= maxWidth) {
-            return value;
-        }
-        String ellipsis = "...";
-        while (!value.isEmpty() && textRenderer.getWidth(value + ellipsis) > maxWidth) {
-            value = value.substring(0, value.length() - 1);
-        }
-        return value.isEmpty() ? ellipsis : value + ellipsis;
     }
 
     @Override
@@ -103,75 +87,65 @@ public class QuickPanelScreen extends Screen {
         layout();
         float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 180f);
         int slide = Math.round((1f - t) * (1f - t) * 10f);
-
-        var matrices = ctx.getMatrices();
-        matrices.pushMatrix();
-        matrices.translate(0, slide);
-
+        int[] th = Ui.theme();
+        int acc = Ui.accent();
         int right = px + panelWidth();
-        ctx.fill(px, py, right, py + ph, BG);
-        ctx.fill(px, py, right, py + 2, ACCENT);
-        ctx.fill(px, py + 2, px + 1, py + ph - 2, 0xFF34343F);
-        ctx.fill(right - 1, py + 2, right, py + ph - 2, 0xFF34343F);
+        py += slide;
 
-        ctx.drawText(textRenderer, "TEMPEST", px + 10, py + (compact ? 5 : 8), TEXT, true);
-        ctx.drawText(textRenderer, "MODULE DOCK", px + 76, py + (compact ? 6 : 9), ACCENT, false);
-        String count = Modules.enabled() + " / " + Modules.ALL.size() + " ACTIVE";
-        ctx.drawText(textRenderer, count, right - 10 - textRenderer.getWidth(count), py + (compact ? 6 : 9), SUB, false);
+        // backdrop: the same soft shadow and rounded panel as the menu
+        for (int i = 5; i >= 1; i--) {
+            Ui.rrect(ctx, px - i, py - i + 3, panelWidth() + 2 * i, ph + 2 * i, 6 + i, 0x0C000000);
+        }
+        Ui.rrect(ctx, px - 1, py - 1, panelWidth() + 2, ph + 2, 7, 0x1EFFFFFF);
+        Ui.rrect(ctx, px, py, panelWidth(), ph, 6, Ui.PANEL);
+        Ui.rrect(ctx, px + 4, py + 4, panelWidth() - 8, compact ? 22 : 30, 4, Ui.RAIL);
+        ctx.fill(px + 10, py + 4, right - 10, py + 6, acc);
+        Ui.text(ctx, textRenderer, "TEMPEST", px + 12, py + (compact ? 8 : 11), Ui.TEXT);
+        Ui.text(ctx, textRenderer, "QUICK PANEL", px + 78, py + (compact ? 9 : 12), Ui.alpha(acc, 0.9f));
+        String count = Modules.enabled() + " / " + Modules.ALL.size() + " ON";
+        Ui.textRight(ctx, textRenderer, count, right - 12, py + (compact ? 9 : 12), th[5]);
 
         String about = "Hover a module to inspect it";
         for (int i = 0; i < Modules.ALL.size(); i++) {
             Modules.Mod m = Modules.ALL.get(i);
             int x = moduleX(i);
             int y = moduleY(i);
-            int tileHeight = compact ? 15 : TILE_H;
+            int tileHeight = compact ? 16 : TILE_H;
             boolean hover = inside(mouseX, mouseY, x, y, tileWidth, tileHeight);
             boolean on = m.on().getAsBoolean();
-
-            int fill = hover ? 0xFF292934 : PANEL;
-            int edge = on ? ACCENT : 0xFF3A3A46;
-            ctx.fill(x, y, x + tileWidth, y + tileHeight, fill);
-            ctx.fill(x, y, x + 2, y + tileHeight, edge);
-            ctx.fill(x + 5, y + (compact ? 4 : 5), x + 8, y + (compact ? 7 : 8), on ? ACCENT : SUB);
-
-            String name = fit(m.name(), tileWidth - 48);
-            ctx.drawText(textRenderer, name, x + 12, y + (compact ? 4 : 6), on ? TEXT : SUB, false);
-
-            int pillW = 29;
-            int pillX = x + tileWidth - pillW - 4;
-            int pillColor = on ? 0x663E1720 : 0x553A3A45;
-            ctx.fill(pillX, y + (compact ? 2 : 3), pillX + pillW, y + tileHeight - (compact ? 2 : 3), pillColor);
+            float light = Ui.hover(m, hover);
+            Ui.rrect(ctx, x, y, tileWidth, tileHeight, 3, Ui.lerp(th[2], th[3], light));
+            if (on) {
+                Ui.rrect(ctx, x, y + 4, 2, tileHeight - 8, 1, acc);
+            }
+            ctx.fill(x + 8, y + (compact ? 6 : 7), x + 11, y + (compact ? 9 : 10),
+                    on ? acc : th[5]);
+            String name = Ui.fit(textRenderer, m.name(), tileWidth - 52);
+            Ui.text(ctx, textRenderer, name, x + 15, y + (compact ? 4 : 6), on ? th[4] : th[5]);
             String state = on ? "ON" : "OFF";
-            int stateColor = on ? 0xFFFF7D8A : 0xFF9696A3;
-            ctx.drawText(textRenderer, state, pillX + (pillW - textRenderer.getWidth(state)) / 2,
-                    y + (compact ? 4 : 6), stateColor, false);
+            Ui.textRight(ctx, textRenderer, state, x + tileWidth - 7, y + (compact ? 4 : 6),
+                    on ? Ui.alpha(acc, 0.95f) : th[5]);
             if (hover) {
                 about = m.about();
             }
         }
 
         int bottom = gridBottom();
-        int rule = bottom + (compact ? -1 : 3); // compact text starts at +2
-        ctx.fill(px + 8, rule, right - 8, rule + 1, 0xFF33333D);
-        String fittedAbout = fit(about, panelWidth() - 20);
-        ctx.drawText(textRenderer, fittedAbout, px + 10, bottom + (compact ? 2 : 9), SUB, false);
+        int rule = bottom + (compact ? -1 : 3);
+        ctx.fill(px + 10, rule, right - 10, rule + 1, Ui.LINE);
+        Ui.text(ctx, textRenderer, Ui.fit(textRenderer, about, panelWidth() - 24), px + 12,
+                bottom + (compact ? 2 : 9), th[5]);
 
-        ctx.drawText(textRenderer, "QUICK ACTIONS", px + 10, bottom + (compact ? 13 : 23), SUB, false);
+        Ui.text(ctx, textRenderer, "QUICK ACTIONS", px + 12, bottom + (compact ? 14 : 24), Ui.alpha(acc, 0.85f));
         for (int i = 0; i < ACTIONS.length; i++) {
             int x = actionX(i);
             int y = actionY(i);
             int w = actionWidth();
-            int actionHeight = compact ? 13 : 16;
+            int actionHeight = compact ? 14 : 18;
             boolean hover = inside(mouseX, mouseY, x, y, w, actionHeight);
-            int fill = hover ? 0xFF8F1C2B : 0xFF22222C;
-            ctx.fill(x, y, x + w, y + actionHeight, fill);
-            ctx.fill(x, y + actionHeight - 1, x + w, y + actionHeight,
-                    hover ? 0xFFFF8290 : 0xFF383843);
-            String label = fit(ACTIONS[i], w - 10);
-            ctx.drawText(textRenderer, label, x + (w - textRenderer.getWidth(label)) / 2,
-                    y + (compact ? 3 : 5), TEXT, false);
+            Ui.button(ctx, textRenderer, ACTIONS[i], x, y, w, actionHeight, hover, false);
         }
-        matrices.popMatrix();
+        py -= slide;
     }
 
     @Override
@@ -179,8 +153,9 @@ public class QuickPanelScreen extends Screen {
         layout();
         double mx = click.x();
         double my = click.y();
+        // render shifted the panel while it animates in; hit boxes use the resting position
         for (int i = 0; i < Modules.ALL.size(); i++) {
-            if (inside(mx, my, moduleX(i), moduleY(i), tileWidth, compact ? 15 : TILE_H)) {
+            if (inside(mx, my, moduleX(i), moduleY(i), tileWidth, compact ? 16 : TILE_H)) {
                 Modules.Mod m = Modules.ALL.get(i);
                 m.set().accept(!m.on().getAsBoolean());
                 WingConfig.save();
@@ -188,7 +163,7 @@ public class QuickPanelScreen extends Screen {
             }
         }
         for (int i = 0; i < ACTIONS.length; i++) {
-            if (inside(mx, my, actionX(i), actionY(i), actionWidth(), compact ? 13 : 16)) {
+            if (inside(mx, my, actionX(i), actionY(i), actionWidth(), compact ? 14 : 18)) {
                 run(i);
                 return true;
             }

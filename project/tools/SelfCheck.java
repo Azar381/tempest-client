@@ -15,22 +15,83 @@ public class SelfCheck {
         must(CameraPath.PRESETS.length == CameraPath.PRESET_NAMES.length, "preset names");
         for (String p : CameraPath.PRESETS) must(CameraPath.valid(p), "preset " + p);
 
-        // practice bot data
-        for (int l = 0; l < BotCommand.LEVELS.size(); l++) {
-            BotCommand.Level t = BotCommand.level(l);
-            must(t.speed() > 0 && t.hitChance() < 1f, "level " + l);
-            if (l > 0) {
-                BotCommand.Level e = BotCommand.level(l - 1);
-                must(t.attackTicks() < e.attackTicks() && t.speed() > e.speed() && t.stagger() < e.stagger(),
-                        "harder than " + (l - 1));
+        // practice bot data: the tier ladder is weakest first and every tier is legal
+        must(BotCommand.TIERS.size() == 10, "ten tiers");
+        must(BotCommand.TIERS.get(0).equals("LT5") && BotCommand.TIERS.get(9).equals("HT1"), "tier ladder ends");
+        for (int t = 0; t < BotCommand.TIERS.size(); t++) {
+            BotCommand.Tier tier = BotCommand.tier(t);
+            must(tier.speed() > 0 && tier.accuracy() < 1f, "tier " + t);
+            must(tier.reach() >= 27 && tier.reach() <= 30, "reach " + t);
+            must(tier.reaction() >= 1 && tier.reaction() <= 12, "reaction " + t);
+            must(tier.leapTicks() > 0 && tier.crystalDelay() > 0 && tier.crystalCycle() > 0, "timers " + t);
+            if (t > 0) {
+                BotCommand.Tier below = BotCommand.tier(t - 1);
+                must(tier.accuracy() > below.accuracy(), "accuracy rises at " + t);
+                must(tier.reaction() <= below.reaction(), "reaction falls at " + t);
+                must(tier.speed() >= below.speed(), "speed rises at " + t);
+                must(tier.turn() >= below.turn(), "turn rises at " + t);
+                must(tier.leapTicks() <= below.leapTicks(), "leap falls at " + t);
             }
         }
-        for (int m = 0; m < BotCommand.MODES.size(); m++) must(!BotCommand.kit(m).isEmpty(), "kit " + m);
+        must(BotCommand.tier(99) == BotCommand.tier(9) && BotCommand.tier(-3) == BotCommand.tier(0), "tier clamped");
+
+        for (int m = 0; m < BotCommand.MODES.size(); m++) {
+            must(!BotCommand.kit(m).isEmpty(), "kit " + m);
+            for (String line : BotCommand.kit(m)) must(line.startsWith("give @s minecraft:"), "kit command " + line);
+            must(BotCommand.weaponTicks(m) > 0 && BotCommand.weapon(m, "diamond").contains("diamond"), "weapon " + m);
+            must(BotCommand.meleeDamage(m, "netherite") >= BotCommand.meleeDamage(m, "iron"), "damage " + m);
+        }
         must(BotCommand.MY_KITS.size() == BotCommand.MODES.size() + 1, "player kits");
-        must(BotCommand.level(99) == BotCommand.level(3), "clamped");
-        must(BotCommand.material(0, 0).equals("iron") && BotCommand.material(3, 0).equals("netherite"), "gear");
+        must(BotCommand.GEARS.size() == 6, "gear options");
+        must(BotCommand.material(1, 0).equals("iron") && BotCommand.material(3, 0).equals("netherite"), "gear material");
+        must(BotCommand.material(0, 0).equals("diamond") && BotCommand.material(4, 0).equals("diamond"), "kit material");
+        must(BotCommand.material(5, 0).equals("diamond"), "copy gear material");
         must(BotCommand.smashDamage(1) == 6f && BotCommand.smashDamage(3) == 18f
                 && BotCommand.smashDamage(8) == 28f && BotCommand.smashDamage(10) == 30f, "smash");
+
+        // the brain: every tier and mode produces actions, and the settings really change behaviour
+        for (int t = 0; t < BotCommand.TIERS.size(); t++) {
+            for (int m = 0; m < BotCommand.MODES.size(); m++) {
+                int[] r = run(m, t, 2.6, 200, opts(m, t, true, true), 7);
+                must(r[0] + r[4] + r[5] > 0, "tier " + t + " mode " + m + " never acts");
+            }
+        }
+        // plain aim and timing only: no crits, W-taps, jump resets or strafing to hide the accuracy difference
+        int weak = run(BotCommand.SWORD, 0, 2.6, 600, plain(BotCommand.SWORD, 0), 11)[0];
+        int strong = run(BotCommand.SWORD, 9, 2.6, 600, plain(BotCommand.SWORD, 9), 11)[0];
+        must(weak > 0 && strong > weak, "HT1 lands more hits than LT5 (" + weak + " vs " + strong + ")");
+        int weakSwings = run(BotCommand.SWORD, 0, 2.6, 600, plain(BotCommand.SWORD, 0), 11)[2];
+        int strongSwings = run(BotCommand.SWORD, 9, 2.6, 600, plain(BotCommand.SWORD, 9), 11)[2];
+        must(strongSwings > weakSwings, "HT1 swings more often (" + weakSwings + " vs " + strongSwings + ")");
+        // crits need a fall; with them on a high tier waits for the drop before it swings
+        must(run(BotCommand.SWORD, 9, 2.6, 300, opts(BotCommand.SWORD, 9, true, true), 11)[2] > 0, "crits still swing");
+
+        int[] noAttack = run(BotCommand.SWORD, 5, 2.6, 300, opts(BotCommand.SWORD, 5, false, true), 3);
+        must(noAttack[2] == 0 && noAttack[0] == 0, "attack off means no swings");
+        must(noAttack[1] > 0, "attack off still moves up to you");
+
+        BotBrain.Options shieldOff = new BotBrain.Options(BotCommand.AXE, BotCommand.tier(5), 3.0, 6, true, false,
+                true, true, true, true, true);
+        must(run(BotCommand.AXE, 5, 2.6, 400, shieldOff, 5)[3] == 0, "shield off means never blocks");
+
+        must(run(BotCommand.MACE, 4, 4.5, 200, opts(BotCommand.MACE, 4, true, true), 9)[4] > 0, "mace leaps");
+        must(run(BotCommand.SPEAR, 4, 10.0, 120, opts(BotCommand.SPEAR, 4, true, true), 9)[5] > 0, "spear charges");
+        int[] crystal = run(BotCommand.CRYSTAL, 4, 3.0, 240, opts(BotCommand.CRYSTAL, 4, true, true), 9);
+        must(crystal[6] > 0 && crystal[7] > 0, "crystal mode places and detonates");
+
+        // reach and reaction sliders override the tier
+        BotBrain.Options far = new BotBrain.Options(BotCommand.SWORD, BotCommand.tier(0), 6.0, 10, true, true, true,
+                false, false, false, false);
+        BotBrain.Options near = new BotBrain.Options(BotCommand.SWORD, BotCommand.tier(0), 1.5, 10, true, true, true,
+                false, false, false, false);
+        must(run(BotCommand.SWORD, 0, 4.0, 300, far, 4)[0] > 0, "reach override reaches further");
+        must(run(BotCommand.SWORD, 0, 4.0, 300, near, 4)[0] == 0, "reach override does not reach");
+
+        // a reset round starts clean
+        BotBrain brain = new BotBrain(new java.util.Random(2), BotCommand.tier(6));
+        for (int i = 0; i < 120; i++) brain.tick(senses(3.0), opts(BotCommand.CRYSTAL, 6, true, true));
+        brain.reset();
+        must(!brain.leaping(), "reset clears the leap");
 
         // motion blur: off at zero, less kept per frame at low FPS, never above the last level
         must(BlurMath.level(0f, 1f / 60f) == 0, "blur off");
@@ -124,6 +185,51 @@ public class SelfCheck {
             must((s.stage == WingAnimator.STAGE_TAKEOFF) == wearing, "manual flap " + wearing);
         }
         System.out.println("SELF-CHECK OK");
+    }
+
+    static BotBrain.Senses senses(double distance) {
+        BotBrain.Senses s = new BotBrain.Senses();
+        s.distance = distance;
+        s.canSee = true;
+        s.onGround = true;
+        s.aimed = true;
+        s.health = 0.6;
+        s.targetCharged = true;
+        s.hasShield = true;
+        return s;
+    }
+
+    /** The tier's aim and timing with every optional technique switched off. */
+    static BotBrain.Options plain(int mode, int tier) {
+        return new BotBrain.Options(mode, BotCommand.tier(tier), BotCommand.tier(tier).reach() / 10.0,
+                BotCommand.tier(tier).reaction(), true, true, false, false, false, false, false);
+    }
+
+    static BotBrain.Options opts(int mode, int tier, boolean attack, boolean shield) {
+        return new BotBrain.Options(mode, BotCommand.tier(tier), BotCommand.tier(tier).reach() / 10.0, 6, attack,
+                shield, true, true, true, true, true);
+    }
+
+    /**
+     * Plays one brain for a while against a target that never dies.
+     * Returns {hits, forward moves, swings, block ticks, leaps, charge ticks, crystal placements, detonations}.
+     */
+    static int[] run(int mode, int tierIndex, double distance, int ticks, BotBrain.Options o, long seed) {
+        BotBrain brain = new BotBrain(new java.util.Random(seed), BotCommand.tier(tierIndex));
+        int[] out = new int[8];
+        for (int i = 0; i < ticks; i++) {
+            BotBrain.Senses s = senses(distance);
+            BotBrain.Action a = brain.tick(s, o);
+            if (a.hit) out[0]++;
+            if (a.forward != 0f || a.strafe != 0f) out[1]++;
+            if (a.swing != BotBrain.Swing.NONE) out[2]++;
+            if (a.block) out[3]++;
+            if (a.leap) out[4]++;
+            if (a.charging) out[5]++;
+            if (a.placeCrystal) out[6]++;
+            if (a.detonate) out[7]++;
+        }
+        return out;
     }
 
     static WingAnimator.Input in(boolean wearing, boolean gliding, boolean autoTakeoff) {

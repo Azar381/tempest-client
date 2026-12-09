@@ -2,6 +2,7 @@ package com.tempestwings;
 
 import java.util.UUID;
 
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.client.MinecraftClient;
@@ -21,6 +22,10 @@ public final class PvpBot {
         ServerTickEvents.END_SERVER_TICK.register(PracticeBot::tick);
         // takes the bot and its obsidian out of the world before it is saved
         ServerLifecycleEvents.SERVER_STOPPING.register(PracticeBot::removeAll);
+        // death and shield hits: the lethal-hit guard also backs "nobody dies"
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
+                PracticeBot.allowDamage(entity, source, amount));
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> PracticeBot.onDeath(entity));
     }
 
     public static void summon(MinecraftClient mc) {
@@ -29,16 +34,37 @@ public final class PvpBot {
         }
         MinecraftServer server = mc.getServer();
         UUID owner = mc.player.getUuid();
-        int level = WingConfig.botLevel;
+        int tier = WingConfig.botTier;
         int mode = WingConfig.botMode;
         int gear = WingConfig.botGear;
         float health = WingConfig.botHealth;
         server.execute(() -> {
             ServerPlayerEntity player = server.getPlayerManager().getPlayer(owner);
             if (player != null) {
-                PracticeBot.summon(server, player, level, mode, gear, health);
+                PracticeBot.summon(server, player, tier, mode, gear, health);
             }
         });
+    }
+
+    /** Starts another round with the same settings, after either side died. */
+    public static void resetRound(MinecraftClient mc) {
+        if (!allowed(mc)) {
+            return;
+        }
+        MinecraftServer server = mc.getServer();
+        server.execute(() -> PracticeBot.resetRound(server));
+    }
+
+    /** Prints this round's numbers in chat. */
+    public static void stats(MinecraftClient mc) {
+        if (mc.player != null) {
+            mc.player.sendMessage(Text.literal(statsText()), false);
+        }
+    }
+
+    /** This round's numbers as one line: rounds, damage both ways and hits. */
+    public static String statsText() {
+        return PracticeBot.statsLine();
     }
 
     /** Adds the items for your chosen kit to your inventory (vanilla /give, so it needs cheats). */

@@ -36,6 +36,46 @@ The list above reflects components checked by the repository's build workflow; i
 Wings show only while you wear an elytra. The full feature description, known limitations and a manual test checklist
 are in the `README.md` inside `tempest-client-source.zip`.
 
+## PvP practice bot
+
+The practice bot is for **singleplayer and private practice only**. It is a player-model mannequin on your own
+integrated server: it uses real player gear, health, knockback and totems, and it needs no cheats. It is not built to
+run against other players, and it does not bypass any anti-cheat. Do not use it on a server you do not host alone.
+
+Open it from the menu: **Combat > Practice bot**.
+
+**Tiers.** LT5, HT5, LT4, HT4, LT3, HT3, LT2, HT2, LT1, HT1, weakest first. A harder tier reacts sooner, aims faster,
+lands more hits, uses more technique and spaces better. Tiers do **not** get bonus damage or health: the fight stays
+fair, only the skill changes. The ladder names come from the community tier list (mctiers.gg); the per-tier numbers
+are our own tuning, because no public source gives them.
+
+**Modes.** Sword, Axe, Mace, Spear + Mace, Crystal. Each mode uses the weapon and kit of that fight:
+
+- Sword: sword, shield, golden apples, strafes and critical hits.
+- Axe: axe plus shield, breaks your raised shield, steps out between hits.
+- Mace: leaps and smashes on the way down.
+- Spear + Mace: charges from range with the spear, then leaps with the mace.
+- Crystal: places obsidian and a crystal, then detonates it. It reuses the same obsidian for the next crystal.
+
+**Techniques.** Per-tier chances for critical hits, strafing, shield use (with a reaction delay), W-tap knockback,
+jump reset and golden apples. Harder tiers also break out of combos, wait out your shield and chain mace hits.
+
+**Gear.** Mode kit, Iron, Diamond, Netherite, No armor, or Copy my gear (your armour and held item are copied once,
+at summon).
+
+**Round.** The bot counts down 3 seconds, then fights. Its name tag shows tier, mode and health, and the action bar
+shows round, health, hits and damage. **Reset round** starts the same fight again and keeps the round number.
+**Nobody dies** stops either side from being finished: your lethal hit is taken back and the bot heals, and its lethal
+hit leaves you on one heart. **Auto reset on death** starts the next round by itself.
+
+**Tuning.** Reach, reaction and speed use the tier's own numbers until you move the sliders. "Use tier values" puts
+them back. Attack, shield, strafe, crits, W-tap, jump reset and golden apples each have a switch.
+
+**Your kit.** Give kit adds the matching kit to your inventory with vanilla `/give`, so cheats must be on. 
+
+Technique references: the Minecraft Wiki "Tutorials/Player versus Player" page. Spear numbers come from a third-party
+guide; the spear is not a ranked tier mode.
+
 ## Compatibility
 
 | Component | Target |
@@ -49,7 +89,8 @@ Use a Minecraft installation and Fabric Loader version compatible with Minecraft
 
 ## Building from source
 
-The repository stores the project source in `tempest-client-source.zip`. The GitHub Actions workflow extracts it and builds the project.
+The reviewed source tree is in `project/`, and the GitHub Actions workflow builds that folder. `tempest-client-source.zip`
+is kept as a fallback for forks that only have the archive.
 
 ### Requirements
 
@@ -60,9 +101,8 @@ The repository stores the project source in `tempest-client-source.zip`. The Git
 ### Local build
 
 1. Clone this repository.
-2. Extract `tempest-client-source.zip` into the repository root.
-3. Open a terminal in the extracted project directory.
-4. Run the Gradle wrapper:
+2. Open a terminal in `project/`.
+3. Run the Gradle wrapper:
 
 **Linux / macOS**
 ```bash

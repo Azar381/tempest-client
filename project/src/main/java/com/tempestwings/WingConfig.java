@@ -93,13 +93,46 @@ public final class WingConfig {
     public static int driftColor = 2;
     public static int driftAmount = 3;
 
-    // ---- practice bot (see BotCommand) ----
-    public static int botLevel = 1;
+    // ---- practice bot (see BotCommand and BotBrain) ----
+    /** Index into {@link BotCommand#TIERS} (LT5 .. HT1). Saved as botTier; an old botLevel is migrated on load. */
+    public static int botTier = 1;
+    /** -1 = follow the tier; any other value is a slider override (tenths of a block / ticks / percent). */
+    public static int botReach = -1;
+    public static int botReaction = -1;
+    public static int botSpeed = -1;
     public static int botMode = 0;
     public static boolean botMoves = true;
     public static int botGear = 0;
     public static int botHealth = 20;
     public static int myKit = 0;
+    public static boolean botAttack = true;
+    public static boolean botShield = true;
+    public static boolean botStrafe = true;
+    public static boolean botCrits = true;
+    public static boolean botWtap = true;
+    public static boolean botJumpReset = true;
+    public static boolean botApples = true;
+    /** Hits that would end the round leave you on one heart and heal the bot instead. */
+    public static boolean botNobodyDies = false;
+    /** Start the next round by itself when either side dies. */
+    public static boolean botResetOnDeath = true;
+
+    /** Slider values with the tier's own numbers filled in when the user has not moved them. */
+    public static int botReachTenths() {
+        return botReach >= 0 ? botReach : BotCommand.tier(botTier).reach();
+    }
+
+    public static int botReactionTicks() {
+        return botReaction >= 0 ? botReaction : BotCommand.tier(botTier).reaction();
+    }
+
+    public static int botSpeedPct() {
+        return botSpeed >= 0 ? botSpeed : BotCommand.tier(botTier).speed();
+    }
+
+    public static float botReachBlocks() {
+        return botReachTenths() / 10f;
+    }
 
     // ---- player: zoom and crosshair ----
     public static boolean zoomOn = true;
@@ -198,12 +231,24 @@ public final class WingConfig {
         ring = bool(p, "ring", true);
         secondPair = bool(p, "secondPair", true);
         autoTakeoff = bool(p, "autoTakeoff", true);
-        botLevel = num(p, "botLevel", 1, 0, BotCommand.LEVELS.size() - 1);
+        botTier = num(p, "botTier", legacyTier(p), 0, BotCommand.TIERS.size() - 1);
+        botReach = num(p, "botReach", -1, -1, 60);
+        botReaction = num(p, "botReaction", -1, -1, 20);
+        botSpeed = num(p, "botSpeed", -1, -1, 130);
         botMode = num(p, "botMode", 0, 0, BotCommand.MODES.size() - 1);
         botMoves = bool(p, "botMoves", true);
         botGear = num(p, "botGear", 0, 0, BotCommand.GEARS.size() - 1);
         botHealth = num(p, "botHealth", 20, 10, 100);
         myKit = num(p, "myKit", 0, 0, BotCommand.MY_KITS.size() - 1);
+        botAttack = bool(p, "botAttack", true);
+        botShield = bool(p, "botShield", true);
+        botStrafe = bool(p, "botStrafe", true);
+        botCrits = bool(p, "botCrits", true);
+        botWtap = bool(p, "botWtap", true);
+        botJumpReset = bool(p, "botJumpReset", true);
+        botApples = bool(p, "botApples", true);
+        botNobodyDies = bool(p, "botNobodyDies", false);
+        botResetOnDeath = bool(p, "botResetOnDeath", true);
         reveal = bool(p, "reveal", true);
         sounds = bool(p, "sounds", true);
         previewInMenu = bool(p, "previewInMenu", true);
@@ -281,12 +326,24 @@ public final class WingConfig {
         ring = true;
         secondPair = true;
         autoTakeoff = true;
-        botLevel = 1;
+        botTier = 1;
+        botReach = -1;
+        botReaction = -1;
+        botSpeed = -1;
         botMode = 0;
         botMoves = true;
         botGear = 0;
         botHealth = 20;
         myKit = 0;
+        botAttack = true;
+        botShield = true;
+        botStrafe = true;
+        botCrits = true;
+        botWtap = true;
+        botJumpReset = true;
+        botApples = true;
+        botNobodyDies = false;
+        botResetOnDeath = true;
         reveal = true;
         sounds = true;
         previewInMenu = true;
@@ -354,6 +411,12 @@ public final class WingConfig {
         save();
     }
 
+    /** The old 0..3 difficulty setting, spread over the ten-tier ladder (0, 3, 6, 9). */
+    private static int legacyTier(Properties p) {
+        int old = num(p, "botLevel", -1, -1, 3);
+        return old < 0 ? 1 : Math.min(BotCommand.TIERS.size() - 1, old * 3);
+    }
+
     // slot 6 (WASD keycaps) is 34 high, so slot 7 starts below it
     private static int defaultHudY(int i) {
         return i == 7 ? 126 : 6 + 14 * i;
@@ -390,12 +453,24 @@ public final class WingConfig {
         p.setProperty("ring", Boolean.toString(ring));
         p.setProperty("secondPair", Boolean.toString(secondPair));
         p.setProperty("autoTakeoff", Boolean.toString(autoTakeoff));
-        p.setProperty("botLevel", Integer.toString(botLevel));
+        p.setProperty("botTier", Integer.toString(botTier));
+        p.setProperty("botReach", Integer.toString(botReach));
+        p.setProperty("botReaction", Integer.toString(botReaction));
+        p.setProperty("botSpeed", Integer.toString(botSpeed));
         p.setProperty("botMode", Integer.toString(botMode));
         p.setProperty("botMoves", Boolean.toString(botMoves));
         p.setProperty("botGear", Integer.toString(botGear));
         p.setProperty("botHealth", Integer.toString(botHealth));
         p.setProperty("myKit", Integer.toString(myKit));
+        p.setProperty("botAttack", Boolean.toString(botAttack));
+        p.setProperty("botShield", Boolean.toString(botShield));
+        p.setProperty("botStrafe", Boolean.toString(botStrafe));
+        p.setProperty("botCrits", Boolean.toString(botCrits));
+        p.setProperty("botWtap", Boolean.toString(botWtap));
+        p.setProperty("botJumpReset", Boolean.toString(botJumpReset));
+        p.setProperty("botApples", Boolean.toString(botApples));
+        p.setProperty("botNobodyDies", Boolean.toString(botNobodyDies));
+        p.setProperty("botResetOnDeath", Boolean.toString(botResetOnDeath));
         p.setProperty("reveal", Boolean.toString(reveal));
         p.setProperty("sounds", Boolean.toString(sounds));
         p.setProperty("previewInMenu", Boolean.toString(previewInMenu));

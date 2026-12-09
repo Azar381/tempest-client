@@ -8,7 +8,8 @@ import net.minecraft.text.Text;
 
 /**
  * HUD editor: drag a box to move it, right-click to show or hide it, scroll to resize all of them. Hidden boxes are
- * drawn faded so they can be placed and switched on here. Esc or Done goes back to the menu.
+ * drawn faded so they can be placed and switched on here. Esc or Done goes back to the menu. Same black, charcoal
+ * and crimson style as the rest of the interface.
  */
 public class HudEditScreen extends Screen {
     private static final String HINT = "Drag: move   Right-click: show / hide   Scroll: size";
@@ -40,37 +41,47 @@ public class HudEditScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        ctx.fill(0, 0, width, height, 0x66000000);
+        int[] th = Ui.theme();
+        int acc = Ui.accent();
+        ctx.fill(0, 0, width, height, 0x70000000);
         for (int i = 0; i < HudOverlay.NAMES.length; i++) {
             HudOverlay.draw(ctx, mc, i, i == dragging);
             if (!WingConfig.hudOn[i]) {
                 int x = HudOverlay.x(mc, i);
                 int y = HudOverlay.y(mc, i);
-                ctx.fill(x, y, x + HudOverlay.width(mc, i), y + HudOverlay.height(mc, i), 0xC00B0B0F);
+                ctx.fill(x, y, x + HudOverlay.width(mc, i), y + HudOverlay.height(mc, i), 0xC0070709);
             }
         }
+
         // name the element under the mouse (or being dragged)
         int focus = dragging >= 0 ? dragging : at(mouseX, mouseY);
         if (focus >= 0) {
             String label = HudOverlay.NAMES[focus] + (WingConfig.hudOn[focus] ? "" : " (hidden)");
-            int w = textRenderer.getWidth(label) + 8;
+            int w = textRenderer.getWidth(label) + 16;
             int x = Math.max(0, Math.min(width - w, mouseX + 10));
-            int y = Math.max(0, Math.min(height - 14, mouseY + 12));
-            ctx.fill(x, y, x + w, y + 14, 0xFF15151C);
-            ctx.fill(x, y + 13, x + w, y + 14, 0xFFE3263A);
-            ctx.drawText(textRenderer, label, x + 4, y + 3, 0xFFF2F2F6, true);
+            int y = Math.max(0, Math.min(height - 20, mouseY + 12));
+            Ui.rrect(ctx, x, y, w, 20, 3, Ui.PANEL);
+            ctx.fill(x, y, x + 2, y + 20, acc);
+            Ui.text(ctx, textRenderer, label, x + 8, y + 6, th[4]);
         }
+
+        // hint bar across the middle, above the Done button
         String hint = HINT + "   (" + WingConfig.hudScalePct + "%)";
-        ctx.drawText(textRenderer, hint, (width - textRenderer.getWidth(hint)) / 2, height / 2 - 4, 0xFFFFFFFF, true);
-        boolean hover = onDone(mouseX, mouseY);
+        int hw = textRenderer.getWidth(hint) + 20;
+        int hx = (width - hw) / 2;
+        int hy = height / 2 - 34;
+        Ui.rrect(ctx, hx, hy, hw, 22, 3, Ui.PANEL);
+        ctx.fill(hx, hy + 21, hx + hw, hy + 22, acc);
+        Ui.text(ctx, textRenderer, hint, hx + 10, hy + 7, th[5]);
+
         int bx = doneX();
-        int by = height / 2 + 12;
-        ctx.fill(bx, by, bx + doneWidth(), by + 18, hover ? 0xFFE3263A : 0xFFA31C2B);
-        ctx.drawText(textRenderer, "Done", bx + 12, by + 5, 0xFFFFFFFF, true);
+        int by = height / 2 + 4;
+        boolean hover = onDone(mouseX, mouseY);
+        Ui.button(ctx, textRenderer, "Done", bx, by, doneWidth(), hover, false);
     }
 
     private int doneWidth() {
-        return textRenderer.getWidth("Done") + 24;
+        return textRenderer.getWidth("Done") + 32;
     }
 
     private int doneX() {
@@ -78,8 +89,8 @@ public class HudEditScreen extends Screen {
     }
 
     private boolean onDone(double mx, double my) {
-        int by = height / 2 + 12;
-        return mx >= doneX() && mx < doneX() + doneWidth() && my >= by && my < by + 18;
+        int by = height / 2 + 4;
+        return mx >= doneX() && mx < doneX() + doneWidth() && my >= by && my < by + 20;
     }
 
     /** The topmost box under the point, or -1. */
