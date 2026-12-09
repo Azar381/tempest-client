@@ -578,6 +578,9 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.runOnClient(PvpBot::remove);
         ctx.waitTicks(5);
         check(server.computeOnServer(s -> tagged(s).isEmpty()), "Remove bots clears bot and crystal");
+        ctx.runOnClient(PvpBot::resetRound);
+        ctx.waitTicks(5);
+        check(server.computeOnServer(s -> tagged(s).isEmpty()), "Reset round after Remove bots starts nothing");
         check(server.computeOnServer(s -> obsidian(s) == 0), "no obsidian left behind");
     }
 }

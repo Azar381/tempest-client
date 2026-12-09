@@ -196,6 +196,16 @@ final class PracticeBot {
         bot.equipStack(EquipmentSlot.MAINHAND, stack(BotCommand.weapon(mode, material)));
     }
 
+    /** Removes the bots and forgets the setup, so Reset round has nothing to restart. */
+    static void clear(MinecraftServer server) {
+        removeAll(server);
+        setup = null;
+    }
+
+    static boolean hasSetup() {
+        return setup != null;
+    }
+
     /** Removes the bot, its crystal and obsidian, and any tagged leftovers (including old zombie bots). */
     static void removeAll(MinecraftServer server) {
         if (current != null) {
@@ -220,6 +230,14 @@ final class PracticeBot {
             return;
         }
         ServerPlayerEntity target = server.getPlayerManager().getPlayer(p.owner);
+        if (server.getPlayerManager().getCurrentPlayerCount() > 1) {
+            // the bot is for practice alone: it goes as soon as anyone else is on the world
+            clear(server);
+            if (target != null) {
+                target.sendMessage(Text.literal("Practice bot removed: another player joined"), true);
+            }
+            return;
+        }
         if (target == null) {
             p.clearCrystal();
             return;
@@ -280,6 +298,11 @@ final class PracticeBot {
             brain.reset();
             clearCrystal();
             bot.setHealth(bot.getMaxHealth());
+            totems = tier.totems();
+            totemWait = 0;
+            if (usesTotems()) {
+                bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
+            }
             return;
         }
         boolean fighting = WingConfig.botMoves;
@@ -411,6 +434,9 @@ final class PracticeBot {
     }
 
     private void act(ServerWorld world, ServerPlayerEntity target, BotBrain.Action a, double fx, double fz, double dist) {
+        if (a.detonate) {
+            detonate(world, target); // the brain fires this once: eating or a leap this tick must not drop it
+        }
         if (a.leap) {
             startLeap(fx, fz, dist);
             return;
@@ -432,9 +458,6 @@ final class PracticeBot {
         }
         if (a.placeCrystal) {
             placeCrystal(world, target, fx, fz);
-        }
-        if (a.detonate) {
-            detonate(world, target);
         }
         if (a.swing != BotBrain.Swing.NONE) {
             swing(world, target, a, fx, fz);
@@ -614,7 +637,8 @@ final class PracticeBot {
         world.createExplosion(bot, source, null, at.x, at.y, at.z, tier.crystalPower(), false,
                 World.ExplosionSourceType.NONE);
         float lost = before - target.getHealth();
-        if (lost > 0f && !WingConfig.botNobodyDies) {
+        if (lost > 0f) {
+            hits++;
             dealt += lost;
         }
     }
@@ -641,7 +665,8 @@ final class PracticeBot {
         PracticeBot p = current;
         // nobody dies covers everything that could finish you, explosions included
         if (WingConfig.botNobodyDies && p != null && entity instanceof ServerPlayerEntity owner
-                && owner.getUuid().equals(p.owner) && amount >= owner.getHealth()) {
+                && owner.getUuid().equals(p.owner) && amount >= owner.getHealth()
+                && !source.isOf(DamageTypes.OUT_OF_WORLD) && !source.isOf(DamageTypes.GENERIC_KILL)) {
             return false;
         }
         if (p == null || entity != p.bot) {

@@ -21,7 +21,7 @@ public final class PvpBot {
     public static void init() {
         ServerTickEvents.END_SERVER_TICK.register(PracticeBot::tick);
         // takes the bot and its obsidian out of the world before it is saved
-        ServerLifecycleEvents.SERVER_STOPPING.register(PracticeBot::removeAll);
+        ServerLifecycleEvents.SERVER_STOPPING.register(PracticeBot::clear);
         // death and shield hits: the lethal-hit guard also backs "nobody dies"
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
                 PracticeBot.allowDamage(entity, source, amount));
@@ -49,6 +49,10 @@ public final class PvpBot {
     /** Starts another round with the same settings, after either side died. */
     public static void resetRound(MinecraftClient mc) {
         if (!allowed(mc)) {
+            return;
+        }
+        if (!PracticeBot.hasSetup()) {
+            tell(mc, "No practice bot yet: summon one first");
             return;
         }
         MinecraftServer server = mc.getServer();
@@ -82,7 +86,7 @@ public final class PvpBot {
     public static void remove(MinecraftClient mc) {
         if (allowed(mc)) {
             MinecraftServer server = mc.getServer();
-            server.execute(() -> PracticeBot.removeAll(server));
+            server.execute(() -> PracticeBot.clear(server));
             tell(mc, "Removing practice bots");
         }
     }
@@ -97,6 +101,10 @@ public final class PvpBot {
         }
         if (!mc.isInSingleplayer() || mc.getServer() == null) {
             tell(mc, "Practice bot works in singleplayer only");
+            return false;
+        }
+        if (mc.getServer().getPlayerManager().getCurrentPlayerCount() > 1) {
+            tell(mc, "Practice bot needs the world to yourself");
             return false;
         }
         return true;

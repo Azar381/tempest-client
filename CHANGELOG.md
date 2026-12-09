@@ -34,6 +34,11 @@ Not yet tested in game.
 - Wings stay on the back while gliding (feather root gap and wing beat).
 - Wings flap when the style changes, and on summon when the reveal is off.
 - Bot damage no longer ignores the world difficulty, and the shield is disabled by an axe as it is for a player.
+- Crystal bot: the fuse is no longer lost when the bot is eating or leaping, and crystal damage counts in the round stats.
+- Nobody dies no longer stops void damage or /kill, and the bot's totems are restored when you respawn.
+- Reset round says so when there is no bot, and Remove bots (or leaving the world) forgets the setup so Reset round
+  cannot bring it back.
+- The practice bot is removed as soon as a second player is on the world.
 
 ### Removed
 - Built-in armor textures (licence does not allow redistribution). The texture system stays, and the README lists an
