@@ -304,7 +304,7 @@ public final class BotBrain {
         int mode = o.mode();
         boolean maceMode = mode == BotCommand.MACE || mode == BotCommand.SPEAR;
         double leapFrom = mode == BotCommand.SPEAR ? 6 : 9;
-        if (maceMode && leapCooldown == 0 && s.onGround && s.canSee && s.distance > 2 && s.distance < leapFrom) {
+        if (maceMode && leapCooldown == 0 && s.onGround && s.canSee && s.distance > 1.2 && s.distance < leapFrom) {
             leapAge = 0;
             chargeTicks = 0;
             a.leap = true;

@@ -496,7 +496,8 @@ public class SmokeTest implements FabricClientGameTest {
         check(server.computeOnServer(s -> bot(s) != null && bot(s).isAlive()), "nobody dies saves the bot from a lethal hit");
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
-        summon(ctx, server, 1, BotCommand.CRYSTAL, false);
+        // tier 4 brings three totems: one in hand and two spares to refill
+        summon(ctx, server, 4, BotCommand.CRYSTAL, false);
         ctx.waitTicks(70);
         ctx.takeScreenshot("f1_bot_closeup");
         double[] still = server.computeOnServer(s -> new double[] {bot(s).getX(), bot(s).getZ(), bot(s).getHealth()});
@@ -504,7 +505,12 @@ public class SmokeTest implements FabricClientGameTest {
         check(server.computeOnServer(s -> Math.hypot(bot(s).getX() - still[0], bot(s).getZ() - still[1]) < 0.05),
                 "toggle off: bot stands still");
         // stand right next to it: the attack packet is only accepted inside the player's reach
-        server.runCommand("execute as @e[type=minecraft:mannequin,limit=1] at @s run tp @a ~ ~ ~1.5");
+        server.runOnServer(s -> {
+            MannequinEntity b = bot(s);
+            if (b != null) {
+                b.refreshPositionAndAngles(player(s).getX() + 1, player(s).getY(), player(s).getZ(), 0f, 0f);
+            }
+        });
         ctx.waitTicks(3);
         ctx.runOnClient(mc -> {
             for (Entity e : mc.world.getEntities()) {
