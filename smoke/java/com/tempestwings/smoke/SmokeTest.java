@@ -456,13 +456,15 @@ public class SmokeTest implements FabricClientGameTest {
             say(String.format("fight %s: moved=%.1f maxRise=%.1f maxVy=%.2f air=%d damageTaken=%.1f crystal=%b "
                     + "near=%s held=%s", name, moved, maxY, maxVy, air, lost, sawCrystal,
                     near == null ? "?" : near[0], near == null ? "?" : near[1]));
-            check(moved > 0.3, name + " bot moves");
-            check(lost > 0, name + " bot damages you on Peaceful");
+            String facts = String.format(" [rise=%.2f vy=%.2f air=%d near=%s held=%s lost=%.1f crystal=%b]",
+                    maxY, maxVy, air, near == null ? "?" : near[0], near == null ? "?" : near[1], lost, sawCrystal);
+            check(moved > 0.3, name + " bot moves" + facts);
+            check(lost > 0, name + " bot damages you on Peaceful" + facts);
             if (mode == BotCommand.MACE || mode == BotCommand.SPEAR) {
-                check(maxY > 2, name + " bot leaps");
+                check(maxY > 2, name + " bot leaps" + facts);
             }
             if (mode == BotCommand.CRYSTAL) {
-                check(sawCrystal, "crystal bot places a crystal");
+                check(sawCrystal, "crystal bot places a crystal" + facts);
             }
         }
 
@@ -537,7 +539,8 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.waitTicks(10);
             hit = server.computeOnServer(s -> bot(s).getHealth() < still[2]);
         }
-        check(hit, "your attack damages the bot");
+        check(hit, "your attack damages the bot [hp " + server.computeOnServer(s -> bot(s).getHealth()) + " was "
+                + still[2] + "]");
         server.runOnServer(s -> {
             LivingEntity b = bot(s);
             b.damage(player(s).getEntityWorld(), b.getDamageSources().generic(), 1000f);
