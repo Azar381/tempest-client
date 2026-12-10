@@ -23,6 +23,7 @@ Not yet tested in game.
   headers, module cards, larger setting rows, smoother hover and page fades. The quick panel and HUD editor use the
   same style.
 - Style Library is grouped by category, and the armor category has a button that opens the Resource Packs screen.
+- Wings flap once when the style changes, and when summoned with the reveal off.
 - Smoke test now walks every tier in every mode and checks the countdown, name tag, gear, reset round and Nobody dies.
 
 ### Changed
@@ -32,13 +33,16 @@ Not yet tested in game.
 
 ### Fixed
 - Wings stay on the back while gliding (feather root gap and wing beat).
-- Wings flap when the style changes, and on summon when the reveal is off.
 - Bot damage no longer ignores the world difficulty, and the shield is disabled by an axe as it is for a player.
 - Crystal bot: the fuse is no longer lost when the bot is eating or leaping, and crystal damage counts in the round stats.
 - Nobody dies no longer stops void damage or /kill, and the bot's totems are restored when you respawn.
 - Reset round says so when there is no bot, and Remove bots (or leaving the world) forgets the setup so Reset round
   cannot bring it back.
 - The practice bot is removed as soon as a second player is on the world.
+- Nobody dies decides "fatal" after armour, so heavy hits such as crystals are no longer cancelled whole, and totems
+  still pop.
+- The round counter no longer advances twice when you and the bot die together, and the countdown now ends in "Fight!".
+- On a small screen the menu and the quick panel no longer run past the edges, and long menu notes wrap.
 
 ### Removed
 - Built-in armor textures (licence does not allow redistribution). The texture system stays, and the README lists an

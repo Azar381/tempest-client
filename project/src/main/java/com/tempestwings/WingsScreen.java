@@ -24,6 +24,8 @@ import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.StringVisitable;
+import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 
 /**
@@ -143,13 +145,24 @@ public class WingsScreen extends Screen {
     }
 
     private static final class Note extends Row {
+        List<String> lines = List.of();
+        private int wrappedFor = -1;
+
         Note(String title) {
             super(title);
         }
 
+        void wrap(net.minecraft.client.font.TextRenderer tr, int width) {
+            if (width != wrappedFor) {
+                wrappedFor = width;
+                lines = tr.getTextHandler().wrapLines(title, width, Style.EMPTY).stream()
+                        .map(StringVisitable::getString).toList();
+            }
+        }
+
         @Override
         int height() {
-            return 14;
+            return 4 + 10 * Math.max(1, lines.size());
         }
 
         @Override
@@ -196,6 +209,17 @@ public class WingsScreen extends Screen {
         final FloatSupplier get;
         final Consumer<Float> set;
         final java.util.function.Function<Float, String> fmt;
+        private float shown;
+        private String label;
+
+        /** The value text, formatted again only when the value changes instead of every frame. */
+        String label(float v) {
+            if (label == null || v != shown) {
+                shown = v;
+                label = fmt.apply(v);
+            }
+            return label;
+        }
 
         Slider(String title, float min, float max, float step, FloatSupplier get, Consumer<Float> set,
                java.util.function.Function<Float, String> fmt) {
@@ -895,7 +919,7 @@ public class WingsScreen extends Screen {
     private void layout() {
         int[] dim = MENU_DIMS[Math.max(0, Math.min(MENU_DIMS.length - 1, WingConfig.menuSize))];
         pw = Math.max(320, Math.min(dim[0], width - 16));
-        ph = Math.max(260, Math.min(dim[1], height - 16));
+        ph = Math.min(height, Math.max(260, Math.min(dim[1], height - 16))); // 240 high is possible
         railW = pw < 400 ? 92 : 108;
         if (px < 0 || WingConfig.guiX < 0 || draggingPanel) {
             if (!draggingPanel) {
@@ -913,7 +937,7 @@ public class WingsScreen extends Screen {
         // rail rows: two groups with a small label above each, steps shrink on short panels
         int labels = 2 * 14;
         int available = ph - 56 - labels;
-        navStep = Math.max(14, Math.min(24, available / Page.values().length));
+        navStep = Math.max(13, Math.min(24, available / Page.values().length));
         int y = py + 40;
         Page[] all = Page.values();
         for (int i = 0; i < all.length; i++) {
@@ -1015,7 +1039,13 @@ public class WingsScreen extends Screen {
         drawHeader(ctx, mouseX, mouseY, th, acc);
 
         List<Row> rows = visibleRows();
-        scroll = Math.max(0f, Math.min(maxScroll(rows), scroll));
+        for (Row r : rows) {
+            if (r instanceof Note n) {
+                n.wrap(textRenderer, contentWidth - 12); // heights depend on this, so before any layout
+            }
+        }
+        float max = maxScroll(rows);
+        scroll = Math.max(0f, Math.min(max, scroll));
         List<Placed> placed = place(rows);
         hint = null;
         ctx.enableScissor(contentLeft - 2, contentTop - 2, contentLeft + contentWidth + 2, contentBottom);
@@ -1033,7 +1063,6 @@ public class WingsScreen extends Screen {
             text(ctx, hint, contentLeft + 6, contentBottom - 11, th[5]);
         }
 
-        float max = maxScroll(rows);
         if (max > 0f) {
             int trackH = contentBottom - contentTop;
             int barH = Math.max(18, Math.round(trackH * trackH / (trackH + max)));
@@ -1218,9 +1247,11 @@ public class WingsScreen extends Screen {
             ctx.fill(lx, y + 10, x + w, y + 11, c(Ui.alpha(0xFFFFFF, 0.06f)));
             return;
         }
-        if (r instanceof Note) {
+        if (r instanceof Note n) {
             ctx.fill(x + 1, y + 5, x + 3, y + 7, c(Ui.alpha(acc, 0.5f)));
-            text(ctx, r.title, x + 9, y + 3, th[5]);
+            for (int i = 0; i < n.lines.size(); i++) {
+                text(ctx, n.lines.get(i), x + 9, y + 3 + 10 * i, th[5]);
+            }
             return;
         }
         if (r instanceof StyleRow s) {
@@ -1269,7 +1300,7 @@ public class WingsScreen extends Screen {
             float v = s.get.get();
             float frac = (v - s.min) / (s.max - s.min);
             Ui.slider(ctx, tr[0], y + h / 2 - 2, tr[1], frac, dragSlider == s);
-            textRight(ctx, s.fmt.apply(v), tr[0] - 8, ty, dragSlider == s ? acc : th[5]);
+            textRight(ctx, s.label(v), tr[0] - 8, ty, dragSlider == s ? acc : th[5]);
         } else if (r instanceof Choice ch) {
             int pwid = pillWidth(p);
             int bx = x + w - 10 - pwid;

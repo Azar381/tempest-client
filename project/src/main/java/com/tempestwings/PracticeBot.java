@@ -20,6 +20,7 @@ import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
@@ -290,7 +291,8 @@ final class PracticeBot {
         if (playerDown) {
             // you respawned: a fresh round, with the bot back at full health
             playerDown = false;
-            if (WingConfig.botResetOnDeath) {
+            // a round still in its countdown is already counted: you and the bot can go down together
+            if (WingConfig.botResetOnDeath && countdown == 0) {
                 round++;
                 resetCounters();
             }
@@ -298,11 +300,7 @@ final class PracticeBot {
             brain.reset();
             clearCrystal();
             bot.setHealth(bot.getMaxHealth());
-            totems = tier.totems();
-            totemWait = 0;
-            if (usesTotems()) {
-                bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
-            }
+            restoreTotems();
             return;
         }
         boolean fighting = WingConfig.botMoves;
@@ -369,6 +367,14 @@ final class PracticeBot {
         }
     }
 
+    private void restoreTotems() {
+        totems = tier.totems();
+        totemWait = 0;
+        if (usesTotems()) {
+            bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
+        }
+    }
+
     private boolean hasShield() {
         return bot.getOffHandStack().isOf(Registries.ITEM.get(Identifier.ofVanilla("shield")));
     }
@@ -401,10 +407,12 @@ final class PracticeBot {
 
     private void tickCountdown(ServerPlayerEntity target) {
         if (countdown % 20 == 0) {
-            int seconds = countdown / 20;
-            target.sendMessage(Text.literal(seconds > 0 ? "Bot ready in " + seconds : "Fight!"), true);
+            target.sendMessage(Text.literal("Bot ready in " + countdown / 20), true);
         }
-        countdown--;
+        if (--countdown == 0) {
+            target.sendMessage(Text.literal("Fight!"), true);
+            announce = STATS_EVERY; // or the stats line replaces it on the next tick
+        }
     }
 
     private void announceStats(ServerPlayerEntity target) {
@@ -511,12 +519,6 @@ final class PracticeBot {
             target.stopUsingItem();
         }
         float before = target.getHealth();
-        if (WingConfig.botNobodyDies) {
-            damage = Math.min(damage, Math.max(0f, before - 1f)); // leave you one heart
-        }
-        if (damage <= 0f) {
-            return;
-        }
         target.damage(world, hitSource(world, bot.getEntityPos()), damage);
         float lost = before - target.getHealth();
         if (lost > 0f) {
@@ -657,18 +659,9 @@ final class PracticeBot {
         }
     }
 
-    /**
-     * Damage control for the bot itself: it counts the hit, disables its shield when you hit it with an axe, and in
-     * "nobody dies" mode a hit that would end the round is taken back and the bot heals to full.
-     */
+    /** Counts a hit on the bot, and disables its shield when you hit it with an axe. Never cancels the damage. */
     static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
         PracticeBot p = current;
-        // nobody dies covers everything that could finish you, explosions included
-        if (WingConfig.botNobodyDies && p != null && entity instanceof ServerPlayerEntity owner
-                && owner.getUuid().equals(p.owner) && amount >= owner.getHealth()
-                && !source.isOf(DamageTypes.OUT_OF_WORLD) && !source.isOf(DamageTypes.GENERIC_KILL)) {
-            return false;
-        }
         if (p == null || entity != p.bot) {
             return true;
         }
@@ -679,16 +672,38 @@ final class PracticeBot {
             attacker.sendMessage(Text.literal("Shield disabled"), true);
         }
         hitsTaken++;
-        if (WingConfig.botNobodyDies && amount >= p.bot.getHealth()) {
+        return true;
+    }
+
+    /**
+     * "Nobody dies". Called only when a hit is still fatal after armour. A held totem pops as usual; without one you
+     * are left on 1 HP, or the bot goes back to full health and totems. Void damage and /kill still work.
+     */
+    static boolean allowDeath(LivingEntity entity, DamageSource source) {
+        PracticeBot p = current;
+        if (p == null || !WingConfig.botNobodyDies || holdsTotem(entity)
+                || source.isOf(DamageTypes.OUT_OF_WORLD) || source.isOf(DamageTypes.GENERIC_KILL)) {
+            return true;
+        }
+        if (entity == p.bot) {
             p.bot.setHealth(p.bot.getMaxHealth());
-            p.bot.hurtTime = 0;
+            p.restoreTotems();
             p.clearCrystal();
             if (source.getAttacker() instanceof ServerPlayerEntity attacker) {
                 attacker.sendMessage(Text.literal("Round saved: nobody dies"), true);
             }
             return false;
         }
+        if (entity instanceof ServerPlayerEntity owner && owner.getUuid().equals(p.owner)) {
+            owner.setHealth(1f);
+            return false;
+        }
         return true;
+    }
+
+    private static boolean holdsTotem(LivingEntity entity) {
+        return entity.getMainHandStack().isOf(Items.TOTEM_OF_UNDYING)
+                || entity.getOffHandStack().isOf(Items.TOTEM_OF_UNDYING);
     }
 
     /** After-death hook: keeps the round result for the stats line. */

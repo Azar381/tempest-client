@@ -112,7 +112,7 @@ public final class WingConfig {
     public static boolean botWtap = true;
     public static boolean botJumpReset = true;
     public static boolean botApples = true;
-    /** Hits that would end the round leave you on one heart and heal the bot instead. */
+    /** A fatal hit leaves you on 1 HP, or heals the bot to full. Totems still pop. */
     public static boolean botNobodyDies = false;
     /** Start the next round by itself when either side dies. */
     public static boolean botResetOnDeath = true;

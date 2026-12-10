@@ -44,7 +44,7 @@ public class QuickPanelScreen extends Screen {
         tileWidth = (usableWidth - 24) / 2;
         int header = compact ? 26 : 36;
         int step = compact ? 18 : GRID_STEP;
-        int footer = compact ? 60 : 78;
+        int footer = compact ? 48 : 78; // compact has to fit a 240 high screen
         ph = header + rows * step + footer;
         px = (width - usableWidth) / 2;
         py = Math.max(2, (height - ph) / 2);
@@ -75,7 +75,7 @@ public class QuickPanelScreen extends Screen {
     }
 
     private int actionY(int i) {
-        return gridBottom() + (compact ? 23 : 34) + (i / ACTIONS_PER_ROW) * (compact ? 16 : 20);
+        return gridBottom() + (compact ? 14 : 34) + (i / ACTIONS_PER_ROW) * (compact ? 16 : 20);
     }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {
@@ -136,7 +136,9 @@ public class QuickPanelScreen extends Screen {
         Ui.text(ctx, textRenderer, Ui.fit(textRenderer, about, panelWidth() - 24), px + 12,
                 bottom + (compact ? 2 : 9), th[5]);
 
-        Ui.text(ctx, textRenderer, "QUICK ACTIONS", px + 12, bottom + (compact ? 14 : 24), Ui.alpha(acc, 0.85f));
+        if (!compact) {
+            Ui.text(ctx, textRenderer, "QUICK ACTIONS", px + 12, bottom + 24, Ui.alpha(acc, 0.85f));
+        }
         for (int i = 0; i < ACTIONS.length; i++) {
             int x = actionX(i);
             int y = actionY(i);

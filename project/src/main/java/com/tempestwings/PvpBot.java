@@ -22,9 +22,12 @@ public final class PvpBot {
         ServerTickEvents.END_SERVER_TICK.register(PracticeBot::tick);
         // takes the bot and its obsidian out of the world before it is saved
         ServerLifecycleEvents.SERVER_STOPPING.register(PracticeBot::clear);
-        // death and shield hits: the lethal-hit guard also backs "nobody dies"
+        // hit stats and shield hits
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) ->
                 PracticeBot.allowDamage(entity, source, amount));
+        // "nobody dies": fires after armour and before totems
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
+                PracticeBot.allowDeath(entity, source));
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> PracticeBot.onDeath(entity));
     }
 

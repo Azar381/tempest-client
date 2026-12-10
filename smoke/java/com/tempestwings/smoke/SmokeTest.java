@@ -20,6 +20,8 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
@@ -515,7 +517,7 @@ public class SmokeTest implements FabricClientGameTest {
             double hp = server.computeOnServer(s -> player(s).getHealth());
             lowest = Math.min(lowest, hp);
         }
-        check(lowest >= 1, "nobody dies keeps you at one heart (" + lowest + ")");
+        check(lowest > 0, "nobody dies keeps you alive (" + lowest + ")");
         server.runOnServer(s -> {
             LivingEntity b = bot(s);
             b.damage(player(s).getEntityWorld(), b.getDamageSources().generic(), 1000f);
@@ -572,6 +574,7 @@ public class SmokeTest implements FabricClientGameTest {
                 "totem pops and bot survives");
         ctx.waitTicks(60);
         check(server.computeOnServer(s -> !bot(s).getOffHandStack().isEmpty()), "totem refills");
+        nobodyDies(ctx, server);
 
         summon(ctx, server, 3, BotCommand.CRYSTAL, true);
         ctx.waitTicks(30);
@@ -582,5 +585,99 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(5);
         check(server.computeOnServer(s -> tagged(s).isEmpty()), "Reset round after Remove bots starts nothing");
         check(server.computeOnServer(s -> obsidian(s) == 0), "no obsidian left behind");
+        rounds(ctx, server);
+    }
+
+    private static void hurtBot(TestServerContext server) {
+        server.runOnServer(s -> {
+            LivingEntity b = bot(s);
+            b.damage(player(s).getEntityWorld(), b.getDamageSources().generic(), 1000f);
+        });
+    }
+
+    private static void hurtPlayer(TestServerContext server) {
+        server.runOnServer(s -> player(s).damage(player(s).getEntityWorld(),
+                player(s).getDamageSources().generic(), 1000f));
+    }
+
+    /** Armour first, then totems, then the save. The bot must already be summoned and standing still. */
+    private void nobodyDies(ClientGameTestContext ctx, TestServerContext server) {
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = true);
+        ctx.waitTicks(20);
+        hurtBot(server);
+        ctx.waitTicks(2);
+        check(server.computeOnServer(s -> bot(s) != null && bot(s).isAlive() && bot(s).getOffHandStack().isEmpty()),
+                "nobody dies: the bot's totem still pops");
+
+        server.runOnServer(s -> {
+            ServerPlayerEntity p = player(s);
+            p.equipStack(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
+            p.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+            p.equipStack(EquipmentSlot.LEGS, new ItemStack(Items.NETHERITE_LEGGINGS));
+            p.equipStack(EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
+            p.equipStack(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        });
+        ctx.waitTicks(20);
+        // 12 raw damage is more than 10 HP, but not after full netherite
+        server.runOnServer(s -> {
+            player(s).setHealth(10f);
+            player(s).damage(player(s).getEntityWorld(), player(s).getDamageSources().cactus(), 12f);
+        });
+        ctx.waitTicks(2);
+        double armoured = server.computeOnServer(s -> (double) player(s).getHealth());
+        check(armoured > 1 && armoured < 10, "nobody dies applies armour before calling a hit fatal (" + armoured + ")");
+
+        ctx.waitTicks(20);
+        hurtPlayer(server);
+        ctx.waitTicks(2);
+        double saved = server.computeOnServer(s -> (double) player(s).getHealth());
+        check(saved > 0 && saved <= 2, "nobody dies leaves you on 1 HP (" + saved + ")");
+
+        ctx.waitTicks(20);
+        server.runOnServer(s -> player(s).equipStack(EquipmentSlot.OFFHAND, new ItemStack(Items.TOTEM_OF_UNDYING)));
+        hurtPlayer(server);
+        ctx.waitTicks(2);
+        check(server.computeOnServer(s -> player(s).isAlive() && player(s).getOffHandStack().isEmpty()),
+                "nobody dies: your totem still pops");
+        server.runOnServer(s -> {
+            for (EquipmentSlot slot : EquipmentSlot.VALUES) {
+                player(s).equipStack(slot, ItemStack.EMPTY);
+            }
+        });
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
+    }
+
+    private static void respawn(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> mc.player.requestRespawn());
+        ctx.waitTicks(20);
+        ctx.setScreen(() -> null);
+    }
+
+    /** Dying mid-fight starts the next round; both sides going down together is still only one. */
+    private void rounds(ClientGameTestContext ctx, TestServerContext server) {
+        summon(ctx, server, 4, BotCommand.SWORD, true);
+        ctx.waitTicks(70);
+        hurtPlayer(server);
+        ctx.waitTicks(10);
+        respawn(ctx);
+        check(PvpBot.statsText().startsWith("Round 2:"), "dying mid-fight starts round 2 (" + PvpBot.statsText() + ")");
+
+        summon(ctx, server, 4, BotCommand.SWORD, false);
+        hurtBot(server);
+        ctx.waitTicks(5);
+        hurtPlayer(server);
+        ctx.waitTicks(60); // the next bot arrives while you are still dead
+        respawn(ctx);
+        check(PvpBot.statsText().startsWith("Round 2:"), "both down counts one round (" + PvpBot.statsText() + ")");
+
+        summon(ctx, server, 4, BotCommand.SWORD, false);
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = true);
+        server.runCommand("kill @p");
+        ctx.waitTicks(10);
+        check(server.computeOnServer(s -> !player(s).isAlive()), "nobody dies lets /kill through");
+        respawn(ctx);
+        ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
+        ctx.runOnClient(PvpBot::remove);
+        ctx.waitTicks(5);
     }
 }

@@ -113,11 +113,8 @@ the zip in, move it to the selected list and press Done. The pack stays under it
 is ever bundled here, its licence must allow redistribution and its notice must be shipped with it.
 
 ## PvP practice (Combat page)
-A vanilla zombie in armour summoned with the game's own `/summon`. Difficulty: Easy, Normal, Hard, Hacker. Modes:
-Sword, Axe, Mace, Spear + Mace, Crystal. "Bot moves and attacks" off gives a standing target. "Give kit" adds the
-items for the mode to your inventory with `/give`. Singleplayer with cheats on only; refused on servers and on
-Peaceful. It is not a custom AI: a zombie cannot mace-smash, charge a spear on purpose or place crystals. Crystal
-mode is a totem-holding target.
+A player-model practice bot for your own singleplayer world, with tiers LT5 to HT1 and five modes. It needs no cheats
+and works on Peaceful. Details are in the [root README](../README.md#pvp-practice-bot).
 
 ## Configuration
 - Main file: `config/tempestclient.properties`. A pre-rename `tempestwings.properties` (and its three profile files) is
@@ -130,18 +127,18 @@ mode is a totem-holding target.
 ## Build
 Java 21 and internet (first build downloads Minecraft and Fabric).
 
-    ./gradlew build        # build/libs/tempest-client-1.2.0-beta.jar
+    ./gradlew build        # build/libs/tempest-client-1.4.0-beta.jar
     ./gradlew runClient
 
 Fabric Loom 1.14.10 with Gradle 9.2.0 (pinned in `gradle/wrapper`). GitHub Actions (`.github/workflows/build.yml`)
-builds the source ZIP, checks for 27 packs and the essential classes, and uploads the jar as `tempest-client-jar`.
+builds `project/`, checks for 23 packs and the essential classes, uploads the jar as `tempest-client-jar`, then runs
+the client smoke test in `smoke/`.
 
 `tools/SelfCheck.java` checks the Minecraft-free logic (camera presets, bot commands, F10 chord, takeoff trigger, wing
 meshes) with plain `javac`; the commands are at the top of the file.
 
 ## Known limitations
-- Version 1.2.0-beta changes have not been compiled against Minecraft or tested in game. The first build may reveal
-  compile errors.
+- Version 1.4.0-beta is built and smoke-tested by CI only. It has not been tested in game by a person.
 - The camera can clip through terrain (no collision handling), especially in the low-angle shot.
 - The elytra mixin keeps `defaultRequire: 0`, so if its target ever fails to match, the wings still draw but the
   vanilla elytra would not be hidden, silently.
@@ -168,6 +165,8 @@ gallery with previews, a language setting, and sound options beyond the wing sou
    water and blocks still cover the wings. Also check next to stained glass and particles.
 5. Camera: orbit, sequence presets, low angle, switching between them, F5, pause menu, death, changing dimension.
 6. HUD editor: move, hide, resize; restart the game; change dimension.
-7. Bot: each mode and difficulty, give kit, remove bots, Peaceful refusal.
+7. Bot: each mode at a low, middle and high tier, on Peaceful. Countdown and "Fight!", technique switches, gear
+   options, give kit (cheats on), Reset round, Remove bots, Nobody dies with and without a totem, dying mid-fight,
+   respawning far from the fight, and a second player joining a LAN world.
 8. Zoom (hold and toggle), crosshair styles and cooldown bar, hit/kill/jump/drift effects, hide weather, time of day.
-9. Change settings and profiles, restart, confirm they persist. Check Options > Resource Packs lists all 27.
+9. Change settings and profiles, restart, confirm they persist. Check Options > Resource Packs lists all 23.

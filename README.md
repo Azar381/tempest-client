@@ -65,8 +65,9 @@ at summon).
 
 **Round.** The bot counts down 3 seconds, then fights. Its name tag shows tier, mode and health, and the action bar
 shows round, health, hits and damage. **Reset round** starts the same fight again and keeps the round number.
-**Nobody dies** stops either side from being finished: your lethal hit is taken back and the bot heals, and its lethal
-hit leaves you on one heart. **Auto reset on death** starts the next round by itself.
+**Nobody dies** stops either side from being finished: a fatal hit heals the bot to full, and a fatal hit on you leaves
+you on 1 HP (half a heart). Armour is applied first and a held totem still pops. **Auto reset on death** starts the next
+round by itself.
 
 **Tuning.** Reach, reaction and speed use the tier's own numbers until you move the sliders. "Use tier values" puts
 them back. Attack, shield, strafe, crits, W-tap, jump reset and golden apples each have a switch.

@@ -248,7 +248,7 @@ jobs:
         if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
         shell: bash
         run: |
-          awk '/^\[|SMOKE|error:|Exception|wrong/ && !/ALSA|Realms|OpenAL|flite|narrator/ { if (n++ < 220) print substr($0, 1, 220) }' smoke.log
+          awk '/^\[|SMOKE|error:|Exception|wrong/ && !/ALSA|Realms|OpenAL|flite|narrator/ { if (/SMOKE/ || n++ < 220) print substr($0, 1, 220) }' smoke.log
           awk '/AssertionError/ && !seen { seen = 1; n = 21 } n > 0 { print; n-- }' smoke.log
           mapfile -t shots < <(find . -path '*screenshots*' -name '*.png' -printf '%f %p\n' | sort | cut -d' ' -f2)
           if (( ${#shots[@]} )); then
