@@ -53,6 +53,7 @@ final class PracticeBot {
     /** Ticks of "3, 2, 1" before the bot starts to fight. */
     static final int COUNTDOWN_TICKS = 60;
     private static final int RESPAWN_TICKS = 40;
+    private static final double FOLLOW_RANGE = 64; // well inside the smallest simulation distance
     private static final int STATS_EVERY = 20;
 
     private static PracticeBot current;
@@ -254,7 +255,7 @@ final class PracticeBot {
             }
             return;
         }
-        if (!p.bot.isAlive() || p.bot.isRemoved()) {
+        if (p.bot.isDead()) {
             p.clearCrystal();
             if (result.isEmpty()) {
                 result = "You won round " + round;
@@ -270,7 +271,16 @@ final class PracticeBot {
             }
             return;
         }
-        p.think(world, target);
+        if (!p.bot.isRemoved()) {
+            p.think(world, target);
+        }
+        // respawning or travelling out of range is not a win: the bot comes to you once you are standing again
+        if (current == p && target.isAlive() && target.isOnGround()
+                && (p.bot.isRemoved() || p.bot.squaredDistanceTo(target) > FOLLOW_RANGE * FOLLOW_RANGE)) {
+            p.clearCrystal();
+            p.bot.discard();
+            spawn(server, target);
+        }
     }
 
     private boolean usesTotems() {

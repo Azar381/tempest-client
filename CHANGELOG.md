@@ -43,6 +43,7 @@ Not yet tested in game.
   still pop.
 - The round counter no longer advances twice when you and the bot die together, and the countdown now ends in "Fight!".
 - On a small screen the menu and the quick panel no longer run past the edges, and long menu notes wrap.
+- Respawning or travelling far from the bot no longer counts as beating it; the bot comes to you instead.
 
 ### Removed
 - Built-in armor textures (licence does not allow redistribution). The texture system stays, and the README lists an

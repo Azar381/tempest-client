@@ -655,12 +655,18 @@ public class SmokeTest implements FabricClientGameTest {
 
     /** Dying mid-fight starts the next round; both sides going down together is still only one. */
     private void rounds(ClientGameTestContext ctx, TestServerContext server) {
+        // fight far from your spawn point, so respawning leaves the bot out of range
+        server.runCommand("execute as @a at @s run tp @s ~300 ~ ~");
+        ctx.waitTicks(40);
         summon(ctx, server, 4, BotCommand.SWORD, true);
         ctx.waitTicks(70);
         hurtPlayer(server);
         ctx.waitTicks(10);
         respawn(ctx);
+        ctx.waitTicks(60);
         check(PvpBot.statsText().startsWith("Round 2:"), "dying mid-fight starts round 2 (" + PvpBot.statsText() + ")");
+        double gap = server.computeOnServer(s -> bot(s) == null ? -1 : Math.sqrt(bot(s).squaredDistanceTo(player(s))));
+        check(gap >= 0 && gap < 40, "the bot comes to you after a far respawn (" + gap + ")");
 
         summon(ctx, server, 4, BotCommand.SWORD, false);
         hurtBot(server);
