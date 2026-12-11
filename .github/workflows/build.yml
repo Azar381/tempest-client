@@ -152,7 +152,7 @@ jobs:
               "VisualFx", "Zoom", "CrosshairHud", "WorldFx",
               "PlayStats", "Modules", "mixin/GameRendererMixin",
               "mixin/WorldMixin", "PostFx", "Fx", "Training", "TrainingServer",
-              "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor"
+              "Recorder", "VideoEncoder", "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor"
           ]
 
           with ZipFile(jar) as archive:
@@ -240,7 +240,7 @@ jobs:
             }
           }
           GRADLE
-          sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick > /dev/null
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick ffmpeg > /dev/null
           xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1
           # a run in which the test never started must not pass
           grep -q 'SMOKE DONE' smoke.log
@@ -249,8 +249,10 @@ jobs:
         if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
         shell: bash
         run: |
-          awk '/^\[|SMOKE|error:|Exception|wrong/ && !/ALSA|Realms|OpenAL|flite|narrator/ { if (/SMOKE/ || n++ < 220) print substr($0, 1, 220) }' smoke.log
+          awk '/^\[|SMOKE|error:|Exception|wrong/ && !/ALSA|Realms|OpenAL|flite|narrator|World loading finished|-atlas/ { if (/SMOKE/ || n++ < 220) print substr($0, 1, 220) }' smoke.log
           awk '/AssertionError/ && !seen { seen = 1; n = 21 } n > 0 { print; n-- }' smoke.log
+          echo '--- first errors with their traces ---'
+          awk '/\/ERROR\]|\/FATAL\]|Mixin.*WARN|unexpected exception/ && !/SoundSystem|Anisotropic|Realms/ { n = 14 } n > 0 && t++ < 90 { print substr($0, 1, 260); n-- }' smoke.log
           mapfile -t shots < <(find . -path '*screenshots*' -name '*.png' -printf '%f %p\n' | sort | cut -d' ' -f2)
           if (( ${#shots[@]} )); then
             montage "${shots[@]}" -tile 4x -geometry 427x240+2+2 -quality 62 sheet.jpg

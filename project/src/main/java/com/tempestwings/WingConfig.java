@@ -80,6 +80,7 @@ public final class WingConfig {
     public static int recFps = 30;
     /** Recording height: 0 native, 1 720p, 2 480p. */
     public static int recHeight = 1;
+    public static boolean recBadge = true;
 
     // ---- cinematic camera ----
     public static float camDistance = 5f;
@@ -326,6 +327,7 @@ public final class WingConfig {
         adaptiveTier = num(p, "adaptiveTier", 3, 0, 9);
         recFps = num(p, "recFps", 30, 10, 60);
         recHeight = num(p, "recHeight", 1, 0, 2);
+        recBadge = Boolean.parseBoolean(p.getProperty("recBadge", "true"));
         blurStrength = flt(p, "blurStrength", 0.4f, 0f, 1f);
         fireLowerPx = num(p, "fireLowerPx", 0, 0, 16);
         fireSizePct = num(p, "fireSizePct", 100, 40, 100);
@@ -435,6 +437,7 @@ public final class WingConfig {
         adaptiveTier = 3;
         recFps = 30;
         recHeight = 1;
+        recBadge = true;
         blurStrength = 0.4f;
         fireLowerPx = 0;
         fireSizePct = 100;
@@ -579,6 +582,7 @@ public final class WingConfig {
         p.setProperty("adaptiveTier", Integer.toString(adaptiveTier));
         p.setProperty("recFps", Integer.toString(recFps));
         p.setProperty("recHeight", Integer.toString(recHeight));
+        p.setProperty("recBadge", Boolean.toString(recBadge));
         p.setProperty("blurStrength", Float.toString(blurStrength));
         p.setProperty("fireLowerPx", Integer.toString(fireLowerPx));
         p.setProperty("fireSizePct", Integer.toString(fireSizePct));

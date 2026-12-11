@@ -10,7 +10,7 @@ public class SelfCheck {
         if (!ok) throw new AssertionError(what);
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         // camera presets
         must(CameraPath.PRESETS.length == CameraPath.PRESET_NAMES.length, "preset names");
         for (String p : CameraPath.PRESETS) must(CameraPath.valid(p), "preset " + p);
@@ -107,6 +107,38 @@ public class SelfCheck {
         must(BotCommand.Settings.of(sent.toArray()).equals(sent) && sent.clamped().equals(sent), "settings");
         BotCommand.Settings bad = BotCommand.Settings.of(new int[] {99, -4, 50, 100000, 1, 9999, 0, 1, -1}).clamped();
         must(bad.equals(new BotCommand.Settings(9, 0, 5, 100, true, 60, 1, 70, 1023)), "settings clamped " + bad);
+
+        // recorder: pacing keeps real time, the side file survives junk, and FFmpeg really produces a video
+        must(VideoEncoder.due(0, 30, 0) == 1 && VideoEncoder.due(1_000_000_000L, 30, 1) == 30, "frames due");
+        must(VideoEncoder.due(10, 30, 5) == 0, "never negative");
+        must(VideoEncoder.time(65.9f).equals("1:05"), "time");
+        float[] meta = VideoEncoder.parseMeta(VideoEncoder.meta(12.5f, java.util.List.of(3f, 7f)));
+        must(meta.length == 3 && meta[0] == 12.5f && meta[2] == 7f, "side file");
+        must(VideoEncoder.parseMeta("junk")[0] == 0f && VideoEncoder.parseMeta("junk").length == 1, "junk side file");
+        if (VideoEncoder.run(java.util.List.of("ffmpeg", "-version")) == null) {
+            for (int maxHeight : VideoEncoder.HEIGHTS) {
+                java.io.File video = java.io.File.createTempFile("tempest", ".mp4");
+                VideoEncoder enc = new VideoEncoder(
+                        VideoEncoder.encodeCommand("ffmpeg", 65, 47, 20, maxHeight, video.getPath()), video);
+                int[] picture = new int[65 * 47];
+                java.util.Arrays.fill(picture, 0xFF3A26E3);
+                for (int i = 0; i < 10; i++) {
+                    while (!enc.offer(picture, 4)) {
+                        Thread.sleep(5);
+                    }
+                }
+                String error = enc.finish();
+                must(error == null && video.length() > 0, "encode " + maxHeight + ": " + error);
+                java.io.File clip = java.io.File.createTempFile("tempest", ".mp4");
+                error = VideoEncoder.run(VideoEncoder.clipCommand("ffmpeg", video.getPath(), clip.getPath(), 0.5f, 1.5f));
+                must(error == null && clip.length() > 0, "clip: " + error);
+                video.delete();
+                clip.delete();
+            }
+            must(VideoEncoder.run(java.util.List.of("ffmpeg", "-i", "no-such-file.mp4", "x.mp4")) != null, "errors surface");
+        } else {
+            System.out.println("FFmpeg not installed: encode checks skipped");
+        }
 
         // motion blur: nothing when still or on a teleport, same length at any frame rate, capped
         float[] slow = BlurMath.vector(1f, 0f, 1f / 60f, 0.5f, 70f, 16f / 9f);

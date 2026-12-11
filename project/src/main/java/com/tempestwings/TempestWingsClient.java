@@ -8,6 +8,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityFeatureRendererRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
@@ -41,10 +42,13 @@ public class TempestWingsClient implements ClientModInitializer {
     private static KeyBinding sequenceKey;
     private static KeyBinding lowAngleKey;
     private static KeyBinding zoomKey;
+    private static KeyBinding recordKey;
+    private static KeyBinding markerKey;
 
     /** The rebindable keys, in the order the menu lists them. */
     public static List<KeyBinding> keys() {
-        return List.of(wingsKey, menuKey, guiKey, cycleKey, revealKey, takeoffKey, orbitKey, sequenceKey, lowAngleKey, zoomKey);
+        return List.of(wingsKey, menuKey, guiKey, cycleKey, revealKey, takeoffKey, orbitKey, sequenceKey, lowAngleKey, zoomKey,
+                recordKey, markerKey);
     }
 
     /** Either key that opens (and, while a menu is open, closes) the interface. */
@@ -80,11 +84,18 @@ public class TempestWingsClient implements ClientModInitializer {
         zoomKey = KeyBindingHelper.registerKeyBinding(
                 new KeyBinding("key.tempestwings.zoom", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_Z, category));
 
+        recordKey = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.tempestwings.record", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F9, category));
+        markerKey = KeyBindingHelper.registerKeyBinding(
+                new KeyBinding("key.tempestwings.marker", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F4, category));
+
         menuKey = KeyBindingHelper.registerKeyBinding(
                 new KeyBinding("key.tempestwings.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_F10, category));
 
         PlayStats.load();
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> PlayStats.save());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(Recorder::shutdown);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> Recorder.stop(client)));
         AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (world.isClient()) {
                 VisualFx.onAttack(entity);
@@ -133,6 +144,12 @@ public class TempestWingsClient implements ClientModInitializer {
                     client.player.sendMessage(Text.literal("Wings: " + WingConfig.style.displayName), true);
                 }
             }
+            while (recordKey.wasPressed()) {
+                Recorder.toggle(client);
+            }
+            while (markerKey.wasPressed()) {
+                Recorder.mark(client);
+            }
             WingParticles.tick(client);
             CinematicCamera.tick(client);
             VisualFx.tick(client);
@@ -141,7 +158,10 @@ public class TempestWingsClient implements ClientModInitializer {
             PlayStats.tick();
         });
 
-        HudElementRegistry.addLast(Identifier.of(MOD_ID, "info_boxes"), (context, tickCounter) -> HudOverlay.render(context));
+        HudElementRegistry.addLast(Identifier.of(MOD_ID, "info_boxes"), (context, tickCounter) -> {
+            HudOverlay.render(context);
+            Recorder.badge(context);
+        });
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (context, tickCounter) -> {
             if (CrosshairHud.active()) {
                 CrosshairHud.render(context);

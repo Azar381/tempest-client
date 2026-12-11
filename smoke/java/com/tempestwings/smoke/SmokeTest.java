@@ -95,6 +95,7 @@ public class SmokeTest implements FabricClientGameTest {
             wings(ctx, server);
             blur(ctx, server);
             effects(ctx, server);
+            recording(ctx);
             styles();
             bots(ctx, server);
             adaptive(ctx, server);
@@ -195,7 +196,7 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.waitTicks(15);
             ctx.takeScreenshot("g" + i + "_menu");
         }
-        for (String name : new String[] {"TRAINING", "VISUALS"}) {
+        for (String name : new String[] {"TRAINING", "RECORD", "VISUALS"}) {
             ctx.setScreen(() -> new com.tempestwings.WingsScreen());
             ctx.runOnClient(mc -> {
               try {
@@ -380,6 +381,56 @@ public class SmokeTest implements FabricClientGameTest {
             WingConfig.mistFx = false;
             mc.options.hudHidden = false;
         });
+    }
+
+    private static String sh(String... command) {
+        try {
+            Process p = new ProcessBuilder(command).redirectErrorStream(true).start();
+            String out = new String(p.getInputStream().readAllBytes()).trim();
+            p.waitFor();
+            return out;
+        } catch (java.io.IOException | InterruptedException e) {
+            return e.toString();
+        }
+    }
+
+    private static void waitIdle(ClientGameTestContext ctx) {
+        for (int i = 0; i < 200 && !ctx.computeOnClient(mc -> com.tempestwings.Recorder.idle()); i++) {
+            ctx.waitTicks(5);
+        }
+    }
+
+    /** A real recording through FFmpeg: the file must be a playable H.264 video with the game's picture in it. */
+    private void recording(ClientGameTestContext ctx) {
+        java.nio.file.Path shots = ctx.takeScreenshot("r0_before_recording").getParent();
+        ctx.runOnClient(mc -> {
+            mc.player.setPitch(5f);
+            com.tempestwings.Recorder.start(mc);
+        });
+        ctx.waitTicks(40);
+        ctx.runOnClient(com.tempestwings.Recorder::mark);
+        ctx.waitTicks(40);
+        ctx.runOnClient(com.tempestwings.Recorder::stop);
+        waitIdle(ctx);
+        String name = ctx.computeOnClient(mc -> com.tempestwings.Recorder.recordings().get(0));
+        String file = com.tempestwings.Recorder.folder().resolve(name).toString();
+        String probe = sh("ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
+                "stream=codec_name,width,height,nb_read_frames", "-of", "csv=p=0", file);
+        say("recording " + name + " " + probe + " status=" + com.tempestwings.Recorder.status());
+        String[] parts = probe.split(",");
+        check(parts.length == 4 && parts[0].equals("h264") && Integer.parseInt(parts[3]) > 20,
+                "recording is a valid H.264 video (" + probe + ")");
+        sh("ffmpeg", "-y", "-loglevel", "error", "-ss", "1", "-i", file, "-frames:v", "1",
+                shots.resolve("r1_frame_from_video.png").toString());
+        check(brightness(shots.resolve("r1_frame_from_video.png")) > 20, "recorded picture is not black");
+        check(ctx.computeOnClient(mc -> com.tempestwings.Recorder.timeline().length) == 2, "marker saved");
+        ctx.runOnClient(mc -> {
+            com.tempestwings.Recorder.setClip(false, 0.5f);
+            com.tempestwings.Recorder.exportClip(mc);
+        });
+        waitIdle(ctx);
+        check(com.tempestwings.Recorder.status().startsWith("Exported "),
+                "clip export (" + com.tempestwings.Recorder.status() + ")");
     }
 
     /** Beating an adaptive bot with full health moves it up the ladder, and the client remembers the tier. */

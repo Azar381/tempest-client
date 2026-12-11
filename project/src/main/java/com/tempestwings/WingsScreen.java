@@ -46,6 +46,7 @@ public class WingsScreen extends Screen {
     // ---------------------------------------------------------------- pages
     private enum Page {
         HOME("Home"), WINGS("Wings"), EFFECTS("Effects"), CAMERA("Camera"), COMBAT("Combat"), TRAINING("Training"),
+        RECORD("Record"),
         MOVEMENT("Movement"),
         VISUALS("Visuals"), PLAYER("Player"), WORLD("World"), HUD("HUD"), RESOURCES("Style Library"),
         KEYBINDS("Keybinds"), INTERFACE("Interface");
@@ -64,6 +65,7 @@ public class WingsScreen extends Screen {
                 case CAMERA -> "Orbit, low angle and cinematic sequences";
                 case COMBAT -> "Hit, kill and blade effects";
                 case TRAINING -> "Practice bot sessions and results";
+                case RECORD -> "Record video with your own FFmpeg";
                 case MOVEMENT -> "Jump circle and drift";
                 case VISUALS -> "Blur, fire and held items";
                 case PLAYER -> "Zoom and custom crosshair";
@@ -81,6 +83,7 @@ public class WingsScreen extends Screen {
                 case HUD -> new String[]{"##...##", "#.....#", ".......", "...#...", ".......", "#.....#", "##...##"};
                 case COMBAT -> new String[]{"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
                 case TRAINING -> new String[]{"..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."};
+                case RECORD -> new String[]{"..###..", ".#####.", "#######", "#######", "#######", ".#####.", "..###.."};
                 case CAMERA -> new String[]{"..###..", ".#####.", "#######", "#.###.#", "#.###.#", "#######", "......."};
                 case WINGS -> new String[]{"#.....#", "##...##", "###.###", ".#####.", "..###..", "...#...", "......."};
                 case EFFECTS -> new String[]{"...#...", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "...#..."};
@@ -312,6 +315,23 @@ public class WingsScreen extends Screen {
     }
 
     /** Three wing-style cards side by side. */
+    /** The selected recording: its markers and the clip to export. Left click sets the start, right click the end. */
+    private static final class Timeline extends Row {
+        Timeline() {
+            super("Timeline");
+        }
+
+        @Override
+        int height() {
+            return 36;
+        }
+
+        @Override
+        boolean setting() {
+            return false;
+        }
+    }
+
     private static final class StyleRow extends Row {
         final int first;
 
@@ -574,6 +594,33 @@ public class WingsScreen extends Screen {
         train.add(new Action("My kit", "Give kit", () -> PvpBot.giveKit(MinecraftClient.getInstance())));
         train.add(new Note("Give kit needs cheats on. A crystal you hit yourself breaks blocks."));
         pages.put(Page.TRAINING, train);
+
+        List<Row> rec = new ArrayList<>();
+        rec.add(new Section("Recording"));
+        rec.add(new Info("FFmpeg", () -> Recorder.ffmpegFound() ? "Found" : "Not found"));
+        rec.add(new Info("Status", Recorder::status));
+        rec.add(new Action("Record", "Start / stop", () -> {
+            Recorder.toggle(MinecraftClient.getInstance());
+            if (Recorder.recording()) {
+                close();
+            }
+        }));
+        rec.add(new Choice("Frame rate", () -> List.of("20 fps", "30 fps", "60 fps"),
+                () -> WingConfig.recFps >= 60 ? 2 : WingConfig.recFps >= 30 ? 1 : 0,
+                i -> WingConfig.recFps = new int[] {20, 30, 60}[i]));
+        rec.add(new Choice("Video size", () -> List.of("Window size", "720p", "480p"), () -> WingConfig.recHeight,
+                i -> WingConfig.recHeight = i));
+        rec.add(new Toggle("REC badge (shows in video)", () -> WingConfig.recBadge, v -> WingConfig.recBadge = v));
+        rec.add(new Note("F9 starts and stops, F4 adds a marker. Video only, no sound. Needs FFmpeg installed."));
+
+        rec.add(new Section("Your recordings"));
+        rec.add(new Choice("Recording", Recorder::recordings, Recorder::selectedIndex, Recorder::select));
+        rec.add(new Timeline());
+        rec.add(new Note("Left click the bar to set the clip start, right click for the end. Clicks snap to markers."));
+        rec.add(new Action("Preview", "Play", () -> Recorder.play(MinecraftClient.getInstance())));
+        rec.add(new Action("Clip", "Export clip", () -> Recorder.exportClip(MinecraftClient.getInstance()), true));
+        rec.add(new Action("Folder", "Open folder", Recorder::openFolder, true));
+        pages.put(Page.RECORD, rec);
 
         List<Row> move = new ArrayList<>();
         move.add(new Section("Jump circle"));
@@ -1366,6 +1413,23 @@ public class WingsScreen extends Screen {
             drawModuleGrid(ctx, p, g, mx, my, th, acc, inContent);
             return;
         }
+        if (r instanceof Timeline) {
+            float[] t = Recorder.timeline();
+            float length = Math.max(0.01f, t[0]);
+            text(ctx, t[0] <= 0 ? "No length known for this file" : "Clip " + VideoEncoder.time(Recorder.clipStart())
+                    + " to " + VideoEncoder.time(Recorder.clipEnd()) + " of " + VideoEncoder.time(t[0]),
+                    x + 2, y + 4, th[5]);
+            ctx.fill(x, y + 18, x + w, y + 30, c(th[2]));
+            if (t[0] > 0) {
+                ctx.fill(x + (int) (w * Recorder.clipStart() / length), y + 18,
+                        x + (int) (w * Recorder.clipEnd() / length), y + 30, c(Ui.alpha(acc, 0.55f)));
+                for (int i = 1; i < t.length; i++) {
+                    int at = x + (int) ((w - 2) * Math.min(1f, t[i] / length));
+                    ctx.fill(at, y + 15, at + 2, y + 33, c(th[4]));
+                }
+            }
+            return;
+        }
         if (r instanceof Info info) {
             int iy = y + (h - 8) / 2;
             text(ctx, r.title, x + 2, iy, th[5]);
@@ -1638,6 +1702,8 @@ public class WingsScreen extends Screen {
                 a.run.run();
                 WingConfig.save();
             }
+        } else if (r instanceof Timeline) {
+            Recorder.setClip(button == 1, (float) ((mx - p.x()) / p.w()) * Recorder.timeline()[0]);
         } else if (r instanceof ModuleGrid g) {
             int cardW = (p.w() - Ui.GAP) / 2;
             int col = mx - p.x() < cardW ? 0 : 1;

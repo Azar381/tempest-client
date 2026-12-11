@@ -9,5 +9,7 @@
   "key.tempestwings.orbit": "Camera: toggle orbit",
   "key.tempestwings.sequence": "Camera: play cinematic sequence",
   "key.tempestwings.lowangle": "Camera: toggle low-angle shot",
-  "key.tempestwings.zoom": "Zoom"
+  "key.tempestwings.zoom": "Zoom",
+  "key.tempestwings.record": "Record: start / stop",
+  "key.tempestwings.marker": "Record: add marker"
 }

@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.tempestwings.PostFx;
+import com.tempestwings.Recorder;
 import com.tempestwings.Zoom;
 
 import net.minecraft.client.MinecraftClient;
@@ -17,7 +18,7 @@ import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.client.util.Pool;
 
-/** Zoom (divides the field of view while the zoom key is active) and post effects (after the world, before the hand). */
+/** Zoom (divides the field of view while the zoom key is active) and post effects (after the world, before the hand), and the recorder (after everything). */
 @Mixin(GameRenderer.class)
 public abstract class GameRendererMixin {
     @Shadow
@@ -32,6 +33,11 @@ public abstract class GameRendererMixin {
             target = "Lnet/minecraft/util/profiler/Profiler;swap(Ljava/lang/String;)V", args = "ldc=hand"))
     private void tempest$postEffects(RenderTickCounter tickCounter, CallbackInfo ci) {
         PostFx.render(client, pool);
+    }
+
+    @Inject(method = "render(Lnet/minecraft/client/render/RenderTickCounter;Z)V", at = @At("TAIL"))
+    private void tempest$record(RenderTickCounter tickCounter, boolean tick, CallbackInfo ci) {
+        Recorder.frame(client);
     }
 
     @Inject(method = "getFov(Lnet/minecraft/client/render/Camera;FZ)F", at = @At("RETURN"), cancellable = true)
