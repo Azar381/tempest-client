@@ -4,6 +4,23 @@ Notable project changes are documented here.
 
 The project has not yet published a verified stable release.
 
+## 1.5.0-beta (unreleased)
+
+Built and smoke-tested by CI. Not yet tested in game by a person.
+
+### Added
+- Training module that runs on the server (same JAR), with personalities, adaptive difficulty and a Training page.
+- Video recording through FFmpeg with markers, a clip timeline and trimmed export.
+- Bloom, sun rays, fullbright, rain splashes, ground mist, blade trail, enchantment glint packs, held item size.
+- Favourite wing styles with hover preview, dropdowns, tooltips, draggable scrollbar, space bar in the keystrokes box.
+
+### Changed
+- Motion blur is a camera-rotation blur with no history frames.
+- Menu scrolling is smooth and stays inside the content panel.
+
+### Fixed
+- TEMPEST particles are no longer hidden by particle filter mods that cancel `addParticle` (not run with them yet).
+
 ## 1.4.0-beta (unreleased)
 
 Not yet tested in game.

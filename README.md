@@ -38,11 +38,12 @@ are in the `README.md` inside `tempest-client-source.zip`.
 
 ## PvP practice bot
 
-The practice bot is for **singleplayer and private practice only**. It is a player-model mannequin on your own
-integrated server: it uses real player gear, health, knockback and totems, and it needs no cheats. It is not built to
-run against other players, and it does not bypass any anti-cheat. Do not use it on a server you do not host alone.
+The practice bot is for **private practice**. It is a player-model mannequin spawned by the server: your own
+integrated server in singleplayer, or a dedicated server that also has this mod installed (operators only). It uses
+real player gear, health, knockback and totems, and it needs no cheats. It does not bypass any anti-cheat and cannot be
+summoned on a server that does not have the mod.
 
-Open it from the menu: **Combat > Practice bot**.
+Open it from the menu: **Training**.
 
 **Tiers.** LT5, HT5, LT4, HT4, LT3, HT3, LT2, HT2, LT1, HT1, weakest first. A harder tier reacts sooner, aims faster,
 lands more hits, uses more technique and spaces better. Tiers do **not** get bonus damage or health: the fight stays

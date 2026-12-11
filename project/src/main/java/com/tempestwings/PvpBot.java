@@ -89,13 +89,9 @@ public final class PvpBot {
         send(mc, Training.Action.STATS);
     }
 
-    /** This round's numbers in your own singleplayer world, or else the last ones the server sent. */
+    /** This round's numbers from the integrated server (singleplayer only; remote clients get {@link #status}). */
     public static String statsText() {
-        if (MinecraftClient.getInstance().getServer() != null) {
-            return PracticeBot.statsLine();
-        }
-        return "Round " + status.round() + ": bot " + Math.round(status.dealt()) + " dmg to you, "
-                + Math.round(status.taken()) + " dmg taken";
+        return PracticeBot.statsLine();
     }
 
     /** Adds the items for your chosen kit to your inventory (vanilla /give, so it needs cheats or operator). */

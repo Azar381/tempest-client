@@ -1,10 +1,11 @@
 # TEMPEST CLIENT (Fabric, Minecraft 1.21.11)
 
-Client-side mod. **Fabric API is the only dependency.** Java 21. No server component.
+A client mod with an optional server half: the same JAR on a Fabric server provides the training opponent there.
+**Fabric API is the only mod dependency.** Java 21. Recording also needs [FFmpeg](https://ffmpeg.org) on your computer.
 
 TEMPEST CLIENT bundles an animated **Wing System**, a cinematic **camera**, **HUD boxes**, particle effects (hit, kill,
 jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/time** overrides, a texture **Style Library**
-(27 built-in packs) and a singleplayer **practice bot**, all behind one menu.
+(26 built-in packs), **training** against a practice bot and **video recording**, all behind one menu.
 
 > Status: **beta, not tested in game.** Follow [Manual test checklist](#manual-test-checklist) before relying on a
 > feature, and see [Known limitations](#known-limitations).
@@ -24,6 +25,8 @@ jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/tim
 | F7 | Camera: play the cinematic sequence | same |
 | F8 | Camera: toggle low-angle shot | same |
 | Z | Zoom (hold or toggle, set on the Player page) | same |
+| F9 | Recording: start / stop | same |
+| F4 | Recording: add a marker | same |
 
 Keys you already rebound keep their binding (Minecraft stores it in `options.txt`). F10 and Right Ctrl also close the
 menu and the quick panel.
@@ -33,7 +36,7 @@ A second, one-screen interface: every module as a switch (hover for its descript
 HUD editor, summon bot, remove bots and stop camera.
 
 ## Menu pages
-Home - Wings - Effects - Camera - Combat - Movement - Visuals - Player - World - HUD - Style Library - Keybinds -
+Home - Wings - Effects - Camera - Combat - Training - Record - Movement - Visuals - Player - World - HUD - Style Library - Keybinds -
 Interface. Type in the search box to find any setting.
 - **Home**: your name, current world, players online (from the tab list), time the client has been open (this session,
   today, total), launch count, saved profile slots, modules on, then every module as a switch grouped by category.
@@ -97,8 +100,40 @@ for the element name. Positions are saved and kept on screen if the window gets 
 because there is no network latency to report.
 
 ## Style Library
-23 built-in resource packs, one chosen per category (melee, food, crystal, anchor, totem, fire), also listed in
-Options > Resource Packs.
+26 built-in resource packs, one chosen per category (melee, food, crystal, anchor, totem, fire, enchantment glint),
+also listed in Options > Resource Packs. Right-click a wing style card to favourite it (favourites are listed first);
+hover one to preview it on your player.
+
+## Visual effects
+Each is off by default, has its own switch and does no work while off.
+- **Motion blur** follows camera rotation only. It keeps no previous frames, so it cannot ghost or flip. Walking or
+  moving things do not blur.
+- **Bloom**, **sun rays** (overworld, clear weather, sky above you) and **fullbright**. Fullbright never changes your
+  saved brightness setting.
+- **Enhanced rain** splashes, **ground mist** and **blade trail** are particles.
+- TEMPEST's own particles are created directly, so Sodium Extra's per-particle switches (and the vanilla Particles
+  setting) do not hide them. This was built from Sodium Extra's source and **not** run together with it.
+
+## Training (Training page)
+The opponent is a server entity. In singleplayer the built-in server runs it. On a dedicated server, put the same JAR
+and Fabric API in the server's `mods/` folder; the page shows **Server module: Ready** when it can be used, and
+**Not on this server** otherwise. A client alone cannot create an opponent on a server without it.
+
+- Permissions: in singleplayer or LAN only the host, and only while alone. On a dedicated server only operators, one
+  session at a time. The crystal bot does not detonate while another player is within 12 blocks.
+- **Personality**: Custom tier, Beginner (HT5), Intermediate (LT3), Advanced (HT2) or Adaptive. Adaptive moves up or
+  down one tier after each round, two when the winner kept more than 60 % health, and remembers where you are.
+- The page shows this session's rounds and your all-time wins and losses.
+
+## Recording (Record page)
+Records the screen to MP4 (H.264, **no sound**) through FFmpeg. Install it so `ffmpeg` is on your PATH, or copy the
+`ffmpeg` program into the Minecraft folder. Files go to `tempest-recordings/` in that folder.
+
+- F9 starts and stops, F4 adds a marker. Frame rate 20, 30 or 60; size: window, 720p or 480p. Resizing the window ends
+  the recording.
+- The timeline shows markers; left and right click set the clip start and end, and **Export clip** writes a trimmed copy.
+- **Play** opens the file in your system's video player. There is no player inside the game.
+- The REC badge is part of the picture; switch it off for clean footage. Nothing runs while you are not recording.
 
 ### Armor (not bundled)
 No armor textures ship with the mod. Armor looks come from packs made by their creators, which you install yourself.
@@ -112,9 +147,9 @@ Install: download the zip from the link, open Style Library > Armor > Resource p
 the zip in, move it to the selected list and press Done. The pack stays under its creator's licence. Before any pack
 is ever bundled here, its licence must allow redistribution and its notice must be shipped with it.
 
-## PvP practice (Combat page)
-A player-model practice bot for your own singleplayer world, with tiers LT5 to HT1 and five modes. It needs no cheats
-and works on Peaceful. Details are in the [root README](../README.md#pvp-practice-bot).
+## PvP practice
+Tiers LT5 to HT1 and five modes. Modes, techniques and round rules are in the
+[root README](../README.md#pvp-practice-bot); how to run it is under Training above.
 
 ## Configuration
 - Main file: `config/tempestclient.properties`. A pre-rename `tempestwings.properties` (and its three profile files) is
@@ -127,18 +162,20 @@ and works on Peaceful. Details are in the [root README](../README.md#pvp-practic
 ## Build
 Java 21 and internet (first build downloads Minecraft and Fabric).
 
-    ./gradlew build        # build/libs/tempest-client-1.4.0-beta.jar
+    ./gradlew build        # build/libs/tempest-client-1.5.0-beta.jar
     ./gradlew runClient
 
 Fabric Loom 1.14.10 with Gradle 9.2.0 (pinned in `gradle/wrapper`). GitHub Actions (`.github/workflows/build.yml`)
-builds `project/`, checks for 23 packs and the essential classes, uploads the jar as `tempest-client-jar`, then runs
-the client smoke test in `smoke/`.
+builds `project/`, checks the packs and essential classes, uploads the jar as `tempest-client-jar`, runs the client
+smoke test in `smoke/` and boots a dedicated server with the mod.
 
 `tools/SelfCheck.java` checks the Minecraft-free logic (camera presets, bot commands, F10 chord, takeoff trigger, wing
 meshes) with plain `javac`; the commands are at the top of the file.
 
 ## Known limitations
-- Version 1.4.0-beta is built and smoke-tested by CI only. It has not been tested in game by a person.
+- Version 1.5.0-beta is built and smoke-tested by CI only. It has not been tested in game by a person.
+- Not run together with Sodium, Sodium Extra, Iris or shader packs.
+- The dedicated server is only checked to start. Training with a remote client has not been run.
 - The camera can clip through terrain (no collision handling), especially in the low-angle shot.
 - The elytra mixin keeps `defaultRequire: 0`, so if its target ever fails to match, the wings still draw but the
   vanilla elytra would not be hidden, silently.
@@ -150,10 +187,9 @@ meshes) with plain `javac`; the commands are at the top of the file.
 - The Home page's "players online" is the size of the tab list; some servers hide or fake it.
 
 ## Not implemented yet
-Custom wing library (file format, thumbnails), recording and clip editor, timeline editor, FFmpeg export, the visual
-modules Glow, Bloom, Sky, Clouds, Sun rays, enhanced Rain, Mist and Blades, fullbright, item positioning and held-item
-swing/ground-item/enchant-glint settings, custom background images and an open-folder button, favourites and a style
-gallery with previews, a language setting, and sound options beyond the wing sounds toggle.
+Sky and cloud colour, a custom wing library with your own files and thumbnails, custom background images, a video
+player or multi-track editor inside the game, sound in recordings, ground-item and swing-animation settings, a language
+setting, and sound options beyond the wing sounds toggle.
 
 ## Manual test checklist
 1. Build starts the game with no mixin or registration errors in `latest.log`.
@@ -169,4 +205,7 @@ gallery with previews, a language setting, and sound options beyond the wing sou
    options, give kit (cheats on), Reset round, Remove bots, Nobody dies with and without a totem, dying mid-fight,
    respawning far from the fight, and a second player joining a LAN world.
 8. Zoom (hold and toggle), crosshair styles and cooldown bar, hit/kill/jump/drift effects, hide weather, time of day.
-9. Change settings and profiles, restart, confirm they persist. Check Options > Resource Packs lists all 23.
+9. Change settings and profiles, restart, confirm they persist. Check Options > Resource Packs lists all 26.
+10. Record with F9, add a marker, stop, play the file, export a clip. Quit while recording: the file must still play.
+11. Training on a dedicated server: operator and non-operator, a second player nearby, leaving mid-fight.
+12. With Sodium and Sodium Extra installed: effects and TEMPEST particles still show.
