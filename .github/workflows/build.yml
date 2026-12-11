@@ -241,6 +241,13 @@ jobs:
           }
           GRADLE
           sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick ffmpeg > /dev/null
+          # if the world never loads, record where every thread is waiting
+          ( for i in $(seq 180); do grep -q 'Preparing spawn area' smoke.log 2>/dev/null && break; sleep 5; done
+            sleep 30
+            if ! grep -q 'joined the game' smoke.log; then
+              pid=$(jcmd -l | awk '/devlaunchinjector|KnotClient/ { print $1; exit }')
+              jcmd "$pid" Thread.print > threads.txt || true
+            fi ) &
           xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1
           # a run in which the test never started must not pass
           grep -q 'SMOKE DONE' smoke.log
@@ -251,6 +258,12 @@ jobs:
         run: |
           awk '/^\[|SMOKE|error:|Exception|wrong/ && !/ALSA|Realms|OpenAL|flite|narrator|World loading finished|-atlas/ { if (/SMOKE/ || n++ < 220) print substr($0, 1, 220) }' smoke.log
           awk '/AssertionError/ && !seen { seen = 1; n = 21 } n > 0 { print; n-- }' smoke.log
+          if [ -s threads.txt ]; then
+            echo '--- screens while loading ---'
+            grep 'World loading finished' smoke.log | sed 's/.*finished: //; s/@.*//' | uniq -c | head -20
+            echo '--- stuck threads ---'
+            awk '/^"(Render thread|Server thread|Test thread|Netty|Client thread)/ { n = 28 } n > 0 { print substr($0, 1, 200); n-- }' threads.txt | head -220
+          fi
           echo '--- first errors with their traces ---'
           awk '/\/ERROR\]|\/FATAL\]|Mixin.*WARN|unexpected exception/ && !/SoundSystem|Anisotropic|Realms/ { n = 14 } n > 0 && t++ < 90 { print substr($0, 1, 260); n-- }' smoke.log
           mapfile -t shots < <(find . -path '*screenshots*' -name '*.png' -printf '%f %p\n' | sort | cut -d' ' -f2)
