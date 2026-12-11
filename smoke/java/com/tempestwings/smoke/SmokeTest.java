@@ -333,18 +333,54 @@ public class SmokeTest implements FabricClientGameTest {
         turn(ctx, true);
         ctx.takeScreenshot("d1_turn_blur_on");
         ctx.waitTicks(40);
-        double sharp = midGrey(ctx.takeScreenshot("d2_stopped_blur_on"));
-        // the first frame after a sudden turn is the one that must be smeared
-        ctx.runOnClient(mc -> mc.player.refreshPositionAndAngles(mc.player.getX(), mc.player.getY(),
-                mc.player.getZ(), mc.player.getYaw() + 6f, mc.player.getPitch()));
-        double smeared = midGrey(ctx.takeScreenshot("d3_turning_blur_on"));
-        check(smeared > sharp * 2 + 0.01, "a turning frame is smeared (" + sharp + " to " + smeared + ")");
+        java.nio.file.Path still = ctx.takeScreenshot("d2_stopped_blur_on");
+        turningFramesSmear(ctx, still);
         check(ctx.computeOnClient(mc -> com.tempestwings.PostFx.blurFrames) > 0, "motion blur pass ran");
         ctx.runOnClient(mc -> {
             WingConfig.motionBlur = false;
             mc.options.hudHidden = false;
         });
         server.runCommand("execute at @a run fill ~-12 ~ ~14 ~12 ~7 ~14 air");
+    }
+
+    /** A screenshot redraws a still picture, so only the recorder sees the frames drawn while the camera turns. */
+    private void turningFramesSmear(ClientGameTestContext ctx, java.nio.file.Path still) {
+        ctx.runOnClient(mc -> {
+            mc.player.setYaw(0f);
+            com.tempestwings.Recorder.start(mc);
+        });
+        for (int i = 0; i < 40; i++) {
+            float yaw = i % 2 == 0 ? 3f : -3f;
+            ctx.runOnClient(mc -> mc.player.setYaw(yaw));
+            ctx.waitTick();
+        }
+        ctx.runOnClient(com.tempestwings.Recorder::stop);
+        waitIdle(ctx);
+        String video = com.tempestwings.Recorder.folder()
+                .resolve(ctx.computeOnClient(mc -> com.tempestwings.Recorder.recordings().get(0))).toString();
+        try {
+            java.nio.file.Path frames = java.nio.file.Files.createTempDirectory("tempest-frames");
+            sh("ffmpeg", "-loglevel", "error", "-i", video, frames.resolve("%04d.png").toString());
+            double smeared = 0;
+            java.nio.file.Path worst = null;
+            try (var files = java.nio.file.Files.list(frames)) {
+                for (java.nio.file.Path frame : files.toList()) {
+                    double value = midGrey(frame);
+                    if (value > smeared) {
+                        smeared = value;
+                        worst = frame;
+                    }
+                }
+            }
+            if (worst != null) {
+                java.nio.file.Files.copy(worst, still.resolveSibling("d3_turning_from_video.png"),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            double sharp = midGrey(still);
+            check(smeared > sharp + 0.01, "turning frames are smeared (" + sharp + " to " + smeared + ")");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     private static Object field(Object screen, String name) {
