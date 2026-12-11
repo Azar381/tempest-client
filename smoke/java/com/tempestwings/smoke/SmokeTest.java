@@ -356,8 +356,8 @@ public class SmokeTest implements FabricClientGameTest {
         }
         ctx.runOnClient(com.tempestwings.Recorder::stop);
         waitIdle(ctx);
-        String video = com.tempestwings.Recorder.folder()
-                .resolve(ctx.computeOnClient(mc -> com.tempestwings.Recorder.recordings().get(0))).toString();
+        String name = ctx.computeOnClient(mc -> com.tempestwings.Recorder.recordings().get(0));
+        String video = com.tempestwings.Recorder.folder().resolve(name).toString();
         try {
             java.nio.file.Path frames = java.nio.file.Files.createTempDirectory("tempest-frames");
             sh("ffmpeg", "-loglevel", "error", "-i", video, frames.resolve("%04d.png").toString());
