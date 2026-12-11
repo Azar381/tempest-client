@@ -45,7 +45,8 @@ public class WingsScreen extends Screen {
 
     // ---------------------------------------------------------------- pages
     private enum Page {
-        HOME("Home"), WINGS("Wings"), EFFECTS("Effects"), CAMERA("Camera"), COMBAT("Combat"), MOVEMENT("Movement"),
+        HOME("Home"), WINGS("Wings"), EFFECTS("Effects"), CAMERA("Camera"), COMBAT("Combat"), TRAINING("Training"),
+        MOVEMENT("Movement"),
         VISUALS("Visuals"), PLAYER("Player"), WORLD("World"), HUD("HUD"), RESOURCES("Style Library"),
         KEYBINDS("Keybinds"), INTERFACE("Interface");
 
@@ -61,7 +62,8 @@ public class WingsScreen extends Screen {
                 case WINGS -> "Style, size and flap speed";
                 case EFFECTS -> "Glow, particles and wing behaviour";
                 case CAMERA -> "Orbit, low angle and cinematic sequences";
-                case COMBAT -> "Hit effects and the practice bot";
+                case COMBAT -> "Hit, kill and blade effects";
+                case TRAINING -> "Practice bot sessions and results";
                 case MOVEMENT -> "Jump circle and drift";
                 case VISUALS -> "Blur, fire and held items";
                 case PLAYER -> "Zoom and custom crosshair";
@@ -78,6 +80,7 @@ public class WingsScreen extends Screen {
                 case HOME -> new String[]{"...#...", "..###..", ".#####.", "#######", ".#...#.", ".#.#.#.", ".#####."};
                 case HUD -> new String[]{"##...##", "#.....#", ".......", "...#...", ".......", "#.....#", "##...##"};
                 case COMBAT -> new String[]{"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
+                case TRAINING -> new String[]{"..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."};
                 case CAMERA -> new String[]{"..###..", ".#####.", "#######", "#.###.#", "#.###.#", "#######", "......."};
                 case WINGS -> new String[]{"#.....#", "##...##", "###.###", ".#####.", "..###..", "...#...", "......."};
                 case EFFECTS -> new String[]{"...#...", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "...#..."};
@@ -338,6 +341,14 @@ public class WingsScreen extends Screen {
     private float anim = 0f;
     private float pageFade = 1f;
     private float scroll = 0f;
+    private float scrollTarget = 0f;
+    private long lastFrame = System.currentTimeMillis();
+    private boolean draggingBar;
+    /** Open dropdown: its row, list box and first visible entry. */
+    private Choice open;
+    private int[] openBox;
+    private int openFirst;
+    private final List<WingStyle> styles = new ArrayList<>(List.of(WingStyle.values()));
     private int px;
     private int py;
     private int pw;
@@ -375,6 +386,8 @@ public class WingsScreen extends Screen {
     /** Saves however the menu goes away (Esc, a camera shot, death screen, another screen on top). */
     @Override
     public void removed() {
+        WingConfig.previewStyle = null;
+        Ui.forget(); // hover states are keyed by this screen's rows
         WingConfig.save();
     }
 
@@ -495,53 +508,72 @@ public class WingsScreen extends Screen {
         combat.add(new Note("Hit effect plays when you swing at a target. Kill effect plays if it dies within 2 s."));
         combat.add(new Note("Color applies to the Dust style only. Particles are drawn on your client only."));
 
-        combat.add(new Section("Practice bot - opponent"));
-        combat.add(new Choice("Tier", () -> BotCommand.TIERS, () -> WingConfig.botTier, i -> WingConfig.botTier = i));
-        combat.add(new Choice("Practice mode", () -> BotCommand.MODES, () -> WingConfig.botMode, i -> WingConfig.botMode = i));
-        combat.add(new Choice("Bot gear", () -> BotCommand.GEARS, () -> WingConfig.botGear, i -> WingConfig.botGear = i));
-        combat.add(new Slider("Bot health", 10f, 100f, 2f, () -> WingConfig.botHealth,
+        combat.add(new Section("Blade trail"));
+        combat.add(new Toggle("Blade trail", () -> WingConfig.bladeFx, v -> WingConfig.bladeFx = v));
+        combat.add(new Choice("Trail color", () -> List.of(VisualFx.COLORS), () -> WingConfig.bladeColor,
+                i -> WingConfig.bladeColor = i));
+
+        pages.put(Page.COMBAT, combat);
+
+        List<Row> train = new ArrayList<>();
+        train.add(new Section("Session"));
+        train.add(new Info("Server module", () -> PvpBot.available() ? "Ready" : "Not on this server"));
+        train.add(new Info("Opponent", () -> PvpBot.status().active()
+                ? BotCommand.TIERS.get(BotCommand.clamp(PvpBot.status().tier(), BotCommand.TIERS))
+                        + ", round " + PvpBot.status().round()
+                : "None"));
+        train.add(new Info("Rounds won / lost", () -> PvpBot.status().wins() + " / " + PvpBot.status().losses()));
+        train.add(new Info("All time won / lost", () -> WingConfig.trainWins + " / " + WingConfig.trainLosses));
+        train.add(new Action("Bot", "Summon bot", () -> PvpBot.summon(MinecraftClient.getInstance())));
+        train.add(new Action("Round", "Reset round", () -> PvpBot.resetRound(MinecraftClient.getInstance()), true));
+        train.add(new Action("Stats", "Show stats", () -> PvpBot.stats(MinecraftClient.getInstance()), true));
+        train.add(new Action("Clean up", "Remove bots", () -> PvpBot.remove(MinecraftClient.getInstance()), true));
+
+        train.add(new Section("Opponent"));
+        train.add(new Choice("Personality", () -> BotCommand.PERSONALITIES, () -> WingConfig.botPersonality,
+                i -> WingConfig.botPersonality = i));
+        train.add(new Choice("Tier", () -> BotCommand.TIERS, () -> WingConfig.botTier, i -> WingConfig.botTier = i));
+        train.add(new Choice("Practice mode", () -> BotCommand.MODES, () -> WingConfig.botMode, i -> WingConfig.botMode = i));
+        train.add(new Choice("Bot gear", () -> BotCommand.GEARS, () -> WingConfig.botGear, i -> WingConfig.botGear = i));
+        train.add(new Slider("Bot health", 10f, 100f, 2f, () -> WingConfig.botHealth,
                 v -> WingConfig.botHealth = Math.round(v), v -> Math.round(v) + " HP"));
-        combat.add(new Toggle("Bot fights back", () -> WingConfig.botMoves, v -> WingConfig.botMoves = v));
-        combat.add(new Note("LT5 to HT1 is our own ladder. Harder tiers react faster and use more techniques."));
+        train.add(new Toggle("Bot fights back", () -> WingConfig.botMoves, v -> WingConfig.botMoves = v));
+        train.add(new Note("LT5 to HT1 is our own ladder. Tier counts for Custom; Adaptive moves it after every round."));
 
-        combat.add(new Section("Practice bot - techniques"));
-        combat.add(new Toggle("Attack", () -> WingConfig.botAttack, v -> WingConfig.botAttack = v));
-        combat.add(new Toggle("Shield", () -> WingConfig.botShield, v -> WingConfig.botShield = v));
-        combat.add(new Toggle("Strafe", () -> WingConfig.botStrafe, v -> WingConfig.botStrafe = v));
-        combat.add(new Toggle("Critical hits", () -> WingConfig.botCrits, v -> WingConfig.botCrits = v));
-        combat.add(new Toggle("W-tap knockback", () -> WingConfig.botWtap, v -> WingConfig.botWtap = v));
-        combat.add(new Toggle("Jump reset", () -> WingConfig.botJumpReset, v -> WingConfig.botJumpReset = v));
-        combat.add(new Toggle("Golden apples", () -> WingConfig.botApples, v -> WingConfig.botApples = v));
+        train.add(new Section("Practice bot - techniques"));
+        train.add(new Toggle("Attack", () -> WingConfig.botAttack, v -> WingConfig.botAttack = v));
+        train.add(new Toggle("Shield", () -> WingConfig.botShield, v -> WingConfig.botShield = v));
+        train.add(new Toggle("Strafe", () -> WingConfig.botStrafe, v -> WingConfig.botStrafe = v));
+        train.add(new Toggle("Critical hits", () -> WingConfig.botCrits, v -> WingConfig.botCrits = v));
+        train.add(new Toggle("W-tap knockback", () -> WingConfig.botWtap, v -> WingConfig.botWtap = v));
+        train.add(new Toggle("Jump reset", () -> WingConfig.botJumpReset, v -> WingConfig.botJumpReset = v));
+        train.add(new Toggle("Golden apples", () -> WingConfig.botApples, v -> WingConfig.botApples = v));
 
-        combat.add(new Section("Practice bot - tuning"));
-        combat.add(new Slider("Reach", 2f, 6f, 0.1f, () -> WingConfig.botReachTenths() / 10f,
+        train.add(new Section("Practice bot - tuning"));
+        train.add(new Slider("Reach", 2f, 6f, 0.1f, () -> WingConfig.botReachTenths() / 10f,
                 v -> WingConfig.botReach = Math.round(v * 10f), v -> String.format(Locale.ROOT, "%.1f b", v)));
-        combat.add(new Slider("Reaction", 1f, 20f, 1f, () -> WingConfig.botReactionTicks(),
+        train.add(new Slider("Reaction", 1f, 20f, 1f, () -> WingConfig.botReactionTicks(),
                 v -> WingConfig.botReaction = Math.round(v), v -> Math.round(v) + " ticks"));
-        combat.add(new Slider("Speed", 70f, 130f, 5f, () -> WingConfig.botSpeedPct(),
+        train.add(new Slider("Speed", 70f, 130f, 5f, () -> WingConfig.botSpeedPct(),
                 v -> WingConfig.botSpeed = Math.round(v), v -> Math.round(v) + "%"));
-        combat.add(new Action("Tier values", "Use tier values", () -> {
+        train.add(new Action("Tier values", "Use tier values", () -> {
             WingConfig.botReach = -1;
             WingConfig.botReaction = -1;
             WingConfig.botSpeed = -1;
         }, true));
 
-        combat.add(new Section("Practice bot - round"));
-        combat.add(new Toggle("Nobody dies", () -> WingConfig.botNobodyDies, v -> WingConfig.botNobodyDies = v));
-        combat.add(new Toggle("Auto reset on death", () -> WingConfig.botResetOnDeath, v -> WingConfig.botResetOnDeath = v));
-        combat.add(new Action("Bot", "Summon bot", () -> PvpBot.summon(MinecraftClient.getInstance())));
-        combat.add(new Action("Round", "Reset round", () -> PvpBot.resetRound(MinecraftClient.getInstance()), true));
-        combat.add(new Action("Stats", "Show stats", () -> PvpBot.stats(MinecraftClient.getInstance()), true));
-        combat.add(new Action("Clean up", "Remove bots", () -> PvpBot.remove(MinecraftClient.getInstance()), true));
-        combat.add(new Note("Summon again after changing tier, mode, gear or health. The bot starts after 3 seconds."));
-        combat.add(new Note("The bot does real damage: you can die. Singleplayer or a server you host alone."));
+        train.add(new Section("Practice bot - round"));
+        train.add(new Toggle("Nobody dies", () -> WingConfig.botNobodyDies, v -> WingConfig.botNobodyDies = v));
+        train.add(new Toggle("Auto reset on death", () -> WingConfig.botResetOnDeath, v -> WingConfig.botResetOnDeath = v));
+        train.add(new Note("Summon again after changing tier, mode, gear or health. The bot starts after 3 seconds."));
+        train.add(new Note("The bot does real damage. On a server it needs this mod installed there and operator rights."));
 
-        combat.add(new Section("Your kit"));
-        combat.add(new Choice("Player kit", () -> BotCommand.MY_KITS, () -> WingConfig.myKit,
+        train.add(new Section("Your kit"));
+        train.add(new Choice("Player kit", () -> BotCommand.MY_KITS, () -> WingConfig.myKit,
                 i -> WingConfig.myKit = i));
-        combat.add(new Action("My kit", "Give kit", () -> PvpBot.giveKit(MinecraftClient.getInstance())));
-        combat.add(new Note("Give kit needs cheats on. A crystal you hit yourself breaks blocks."));
-        pages.put(Page.COMBAT, combat);
+        train.add(new Action("My kit", "Give kit", () -> PvpBot.giveKit(MinecraftClient.getInstance())));
+        train.add(new Note("Give kit needs cheats on. A crystal you hit yourself breaks blocks."));
+        pages.put(Page.TRAINING, train);
 
         List<Row> move = new ArrayList<>();
         move.add(new Section("Jump circle"));
@@ -585,6 +617,8 @@ public class WingsScreen extends Screen {
         List<Row> world = new ArrayList<>();
         world.add(new Section("Weather"));
         world.add(new Toggle("Hide rain and snow", () -> WingConfig.hideWeather, v -> WingConfig.hideWeather = v));
+        world.add(new Toggle("Enhanced rain", () -> WingConfig.rainFx, v -> WingConfig.rainFx = v));
+        world.add(new Toggle("Ground mist", () -> WingConfig.mistFx, v -> WingConfig.mistFx = v));
         world.add(new Section("Time"));
         world.add(new Choice("Time of day", () -> List.of(WorldFx.TIMES), () -> WingConfig.timeMode,
                 i -> WingConfig.timeMode = i));
@@ -594,6 +628,7 @@ public class WingsScreen extends Screen {
         List<Row> wings = new ArrayList<>();
         wings.add(new Section("Wings"));
         wings.add(new Note("Wings only show while you wear an elytra."));
+        wings.add(new Toggle("Wings enabled", () -> WingConfig.enabled, v -> WingConfig.enabled = v));
         wings.add(new Toggle("Wings out", () -> WingConfig.wingsActive,
                 v -> TempestWingsClient.setWings(MinecraftClient.getInstance(), v)));
         wings.add(new Action("Reveal", "Play reveal", () -> {
@@ -609,7 +644,9 @@ public class WingsScreen extends Screen {
         wings.add(new Slider("Flap speed", WingConfig.MIN_FLAP, WingConfig.MAX_FLAP, 0.05f,
                 () -> WingConfig.flapSpeed, v -> WingConfig.flapSpeed = v, WingsScreen::times));
         wings.add(new Section("Style"));
-        for (int i = 0; i < WingStyle.values().length; i += 3) {
+        wings.add(new Note("Hover a style to preview it on your character (F5, elytra on). Right-click to favourite."));
+        sortStyles();
+        for (int i = 0; i < styles.size(); i += 3) {
             wings.add(new StyleRow(i));
         }
         pages.put(Page.WINGS, wings);
@@ -633,6 +670,15 @@ public class WingsScreen extends Screen {
         vis.add(new Toggle("Motion blur", () -> WingConfig.motionBlur, v -> WingConfig.motionBlur = v));
         vis.add(new Slider("Blur strength", 0f, 1f, 0.05f, () -> WingConfig.blurStrength,
                 v -> WingConfig.blurStrength = v, WingsScreen::pct));
+        vis.add(new Note("Smears only while the camera turns. Your hand and the HUD stay sharp."));
+        vis.add(new Section("Light"));
+        vis.add(new Toggle("Bloom", () -> WingConfig.bloom, v -> WingConfig.bloom = v));
+        vis.add(new Slider("Bloom strength", 0f, 1f, 0.05f, () -> WingConfig.bloomStrength,
+                v -> WingConfig.bloomStrength = v, WingsScreen::pct));
+        vis.add(new Toggle("Sun rays", () -> WingConfig.sunRays, v -> WingConfig.sunRays = v));
+        vis.add(new Slider("Sun ray strength", 0f, 1f, 0.05f, () -> WingConfig.sunRaysStrength,
+                v -> WingConfig.sunRaysStrength = v, WingsScreen::pct));
+        vis.add(new Toggle("Fullbright", () -> WingConfig.fullbright, v -> WingConfig.fullbright = v));
         vis.add(new Section("Fire"));
         vis.add(new Slider("Fire lowered", 0f, 16f, 1f, () -> WingConfig.fireLowerPx,
                 v -> WingConfig.fireLowerPx = Math.round(v), v -> Math.round(v) + " px"));
@@ -643,6 +689,8 @@ public class WingsScreen extends Screen {
                 v -> WingConfig.shieldPct = Math.round(v), v -> Math.round(v) + "%"));
         vis.add(new Slider("Totem size in hand", 50f, 150f, 5f, () -> WingConfig.totemPct,
                 v -> WingConfig.totemPct = Math.round(v), v -> Math.round(v) + "%"));
+        vis.add(new Slider("Other item size", 50f, 150f, 5f, () -> WingConfig.heldPct,
+                v -> WingConfig.heldPct = Math.round(v), v -> Math.round(v) + "%"));
         vis.add(new Section("Totem pop"));
         vis.add(new Slider("Totem pop size", 30f, 150f, 5f, () -> WingConfig.totemPopPct,
                 v -> WingConfig.totemPopPct = Math.round(v), v -> Math.round(v) + "%"));
@@ -734,6 +782,11 @@ public class WingsScreen extends Screen {
         }, true));
         ui.add(new Action("Everything", "Reset all settings", WingConfig::reset, true));
         pages.put(Page.INTERFACE, ui);
+    }
+
+    private void sortStyles() {
+        styles.sort(java.util.Comparator.<WingStyle, Boolean>comparing(st -> !WingConfig.isFavourite(st))
+                .thenComparingInt(Enum::ordinal));
     }
 
     /** The vanilla Resource Packs screen, so an armour pack can be installed without leaving the game. */
@@ -937,7 +990,7 @@ public class WingsScreen extends Screen {
         // rail rows: two groups with a small label above each, steps shrink on short panels
         int labels = 2 * 14;
         int available = ph - 56 - labels;
-        navStep = Math.max(13, Math.min(24, available / Page.values().length));
+        navStep = Math.max(12, Math.min(24, available / Page.values().length));
         int y = py + 40;
         Page[] all = Page.values();
         for (int i = 0; i < all.length; i++) {
@@ -1045,7 +1098,13 @@ public class WingsScreen extends Screen {
             }
         }
         float max = maxScroll(rows);
+        long now = System.currentTimeMillis();
+        float ease = 1f - (float) Math.exp(-Math.min(100L, now - lastFrame) / 55f);
+        lastFrame = now;
+        scrollTarget = Math.max(0f, Math.min(max, scrollTarget));
+        scroll = Math.abs(scrollTarget - scroll) < 0.5f ? scrollTarget : scroll + (scrollTarget - scroll) * ease;
         scroll = Math.max(0f, Math.min(max, scroll));
+        WingConfig.previewStyle = null;
         List<Placed> placed = place(rows);
         hint = null;
         ctx.enableScissor(contentLeft - 2, contentTop - 2, contentLeft + contentWidth + 2, contentBottom);
@@ -1058,20 +1117,65 @@ public class WingsScreen extends Screen {
         }
         alphaScale = 1f;
         ctx.disableScissor();
-        if (hint != null) {
-            rrect(ctx, contentLeft, contentBottom - 15, contentWidth, 15, 3, 0xF208080A);
-            text(ctx, hint, contentLeft + 6, contentBottom - 11, th[5]);
-        }
-
         if (max > 0f) {
             int trackH = contentBottom - contentTop;
             int barH = Math.max(18, Math.round(trackH * trackH / (trackH + max)));
             int barY = contentTop + Math.round((trackH - barH) * (scroll / max));
-            rrect(ctx, px + pw - 8, barY, 3, barH, 1, c(Ui.alpha(0xFFFFFF, 0.22f)));
+            rrect(ctx, px + pw - 8, barY, 3, barH, 1, c(draggingBar ? acc : Ui.alpha(0xFFFFFF, 0.22f)));
+        }
+        if (open != null) {
+            drawDropdown(ctx, mouseX, mouseY, th, acc);
+        } else if (hint != null) {
+            drawTooltip(ctx, mouseX, mouseY, th);
         }
         py = savedPy;
         for (int i = 0; i < navY.length; i++) {
             navY[i] -= slide;
+        }
+    }
+
+    private void drawTooltip(DrawContext ctx, int mx, int my, int[] th) {
+        List<String> lines = textRenderer.getTextHandler().wrapLines(hint, 150, Style.EMPTY).stream()
+                .map(StringVisitable::getString).toList();
+        int w = lines.stream().mapToInt(textRenderer::getWidth).max().orElse(0) + 10;
+        int h = lines.size() * 10 + 6;
+        int x = Math.min(mx + 10, width - w - 2);
+        int y = my + 14 + h > height ? my - h - 4 : my + 14;
+        ctx.createNewRootLayer();
+        rrect(ctx, x, y, w, h, 3, 0xF608080A);
+        for (int i = 0; i < lines.size(); i++) {
+            text(ctx, lines.get(i), x + 5, y + 4 + i * 10, th[4]);
+        }
+    }
+
+    private static final int OPTION_H = 14;
+
+    private void openDropdown(Choice ch, int x, int pillY, int w) {
+        int n = ch.names.get().size();
+        int shown = Math.min(n, 8);
+        int h = shown * OPTION_H + 4;
+        int y = pillY + 22 + h > height ? Math.max(0, pillY - h - 2) : pillY + 22;
+        open = ch;
+        openBox = new int[] {x, y, w, h};
+        openFirst = Math.max(0, Math.min(n - shown, ch.get.getAsInt() - shown / 2));
+    }
+
+    private void drawDropdown(DrawContext ctx, int mx, int my, int[] th, int acc) {
+        List<String> names = open.names.get();
+        int x = openBox[0];
+        int y = openBox[1];
+        int w = openBox[2];
+        ctx.createNewRootLayer();
+        rrect(ctx, x - 1, y - 1, w + 2, openBox[3] + 2, 5, Ui.alpha(acc, 0.7f));
+        rrect(ctx, x, y, w, openBox[3], 4, th[1]);
+        for (int i = 0; i < Math.min(names.size(), 8); i++) {
+            int n = openFirst + i;
+            int iy = y + 2 + i * OPTION_H;
+            if (inside(mx, my, x, iy, w, OPTION_H)) {
+                ctx.fill(x + 2, iy, x + w - 2, iy + OPTION_H, c(th[3]));
+            }
+            text(ctx, Ui.fit(textRenderer, names.get(n), w - 12), x + 6, iy + 3,
+                    n == open.get.getAsInt() ? acc : th[4]);
         }
     }
 
@@ -1364,15 +1468,14 @@ public class WingsScreen extends Screen {
     }
 
     private void drawStyleRow(DrawContext ctx, Placed p, StyleRow row, int mx, int my, int[] th, int acc) {
-        WingStyle[] all = WingStyle.values();
         int gap = Ui.GAP;
         int cw = (p.w() - 2 * gap) / 3;
         for (int i = 0; i < 3; i++) {
             int idx = row.first + i;
-            if (idx >= all.length) {
+            if (idx >= styles.size()) {
                 break;
             }
-            WingStyle st = all[idx];
+            WingStyle st = styles.get(idx);
             int x = p.x() + i * (cw + gap);
             int y = p.y();
             boolean sel = WingConfig.style == st;
@@ -1389,6 +1492,12 @@ public class WingsScreen extends Screen {
             ctx.drawTexture(RenderPipelines.GUI_TEXTURED, st.iconTexture, ix, y + 5, 0f, 0f, iw, ih, 128, 80, 128, 80,
                     c(0xFFFFFFFF));
             textCenter(ctx, st.displayName, x + cw / 2, y + p.h() - 13, sel ? acc : th[4]);
+            if (WingConfig.isFavourite(st)) {
+                text(ctx, "*", x + cw - 10, y + 5, acc);
+            }
+            if (hover) {
+                WingConfig.previewStyle = st;
+            }
         }
     }
 
@@ -1416,6 +1525,7 @@ public class WingsScreen extends Screen {
             return;
         }
         page = p;
+        open = null;
         pageChangedAt = System.currentTimeMillis();
     }
 
@@ -1431,6 +1541,18 @@ public class WingsScreen extends Screen {
 
         if (listening != null) {
             bindKey(listening, InputUtil.Type.MOUSE.createFromCode(button));
+            return true;
+        }
+        if (open != null) {
+            // the click that closes the list does nothing else
+            if (inside(mx, my, openBox[0], openBox[1] + 2, openBox[2], openBox[3] - 4)) {
+                int n = openFirst + (int) ((my - openBox[1] - 2) / OPTION_H);
+                if (n < open.names.get().size()) {
+                    open.set.accept(n);
+                    WingConfig.save();
+                }
+            }
+            open = null;
             return true;
         }
         if (!inside(mx, my, px, py, pw, ph)) {
@@ -1452,9 +1574,15 @@ public class WingsScreen extends Screen {
             if (inside(mx, my, px + 10, navY[i], railW - 12, navStep - 2)) {
                 goTo(p);
                 search = "";
-                scroll = 0f;
+                scroll = scrollTarget = 0f;
                 return true;
             }
+        }
+
+        if (maxScroll(visibleRows()) > 0f && inside(mx, my, px + pw - 11, contentTop, 9, contentBottom - contentTop)) {
+            draggingBar = true;
+            dragBar(my);
+            return true;
         }
 
         if (inside(mx, my, contentLeft, contentTop, contentWidth, contentBottom - contentTop)) {
@@ -1488,8 +1616,14 @@ public class WingsScreen extends Screen {
         } else if (r instanceof Choice ch) {
             int n = ch.names.get().size();
             int cur = ch.get.getAsInt();
-            int next = button == 1 ? (cur - 1 + n) % n : (cur + 1) % n;
-            ch.set.accept(next);
+            int pwid = pillWidth(p);
+            int bx = p.x() + p.w() - 10 - pwid;
+            boolean previous = button == 1 || (mx >= bx && mx < bx + 18);
+            if (!previous && mx >= bx + 18 && mx < bx + pwid - 18) {
+                openDropdown(ch, bx, p.y() + (p.h() - 20) / 2, pwid);
+                return;
+            }
+            ch.set.accept(previous ? (cur - 1 + n) % n : (cur + 1) % n);
             WingConfig.save();
         } else if (r instanceof Bind b) {
             if (button == 1) {
@@ -1519,14 +1653,29 @@ public class WingsScreen extends Screen {
             int cw = (p.w() - 2 * gap) / 3;
             int i = (int) ((mx - p.x()) / (cw + gap));
             int idx = s.first + Math.max(0, Math.min(2, i));
-            if (idx < WingStyle.values().length) {
-                TempestWingsClient.switchStyle(client, WingStyle.values()[idx]);
+            if (idx < styles.size() && button == 1) {
+                WingConfig.toggleFavourite(styles.get(idx));
+                sortStyles();
+            } else if (idx < styles.size()) {
+                TempestWingsClient.switchStyle(client, styles.get(idx));
             }
         }
     }
 
+    private void dragBar(double my) {
+        float max = maxScroll(visibleRows());
+        int trackH = contentBottom - contentTop;
+        int barH = Math.max(18, Math.round(trackH * trackH / (trackH + max)));
+        float f = (float) ((my - contentTop - barH / 2.0) / Math.max(1, trackH - barH));
+        scroll = scrollTarget = Math.max(0f, Math.min(max, f * max));
+    }
+
     @Override
     public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+        if (draggingBar) {
+            dragBar(click.y());
+            return true;
+        }
         if (draggingPanel) {
             px = (int) click.x() - dragDx;
             py = (int) click.y() - dragDy;
@@ -1543,7 +1692,8 @@ public class WingsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(Click click) {
-        boolean used = draggingPanel || dragSlider != null;
+        boolean used = draggingPanel || dragSlider != null || draggingBar;
+        draggingBar = false;
         draggingPanel = false;
         dragSlider = null;
         dragPlaced = null;
@@ -1556,17 +1706,28 @@ public class WingsScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        if (inside(mouseX, mouseY, px, py, pw, ph)) {
-            scroll -= (float) verticalAmount * 26f;
-            scroll = Math.max(0f, Math.min(maxScroll(visibleRows()), scroll));
+        if (open != null) {
+            int last = Math.max(0, open.names.get().size() - 8);
+            openFirst = Math.max(0, Math.min(last, openFirst - (int) Math.signum(verticalAmount)));
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+        layout();
+        // only the settings area (and its scrollbar) scrolls, not the rail or the header
+        if (inside(mouseX, mouseY, contentLeft, contentTop, px + pw - contentLeft, contentBottom - contentTop)) {
+            scrollTarget = Math.max(0f, Math.min(maxScroll(visibleRows()), scrollTarget - (float) verticalAmount * 32f));
+            return true;
+        }
+        return inside(mouseX, mouseY, px, py, pw, ph)
+                || super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override
     public boolean keyPressed(KeyInput input) {
         int key = input.key();
+        if (open != null) {
+            open = null;
+            return true;
+        }
         if (listening != null) {
             if (key == GLFW.GLFW_KEY_ESCAPE) {
                 listening = null;
@@ -1589,7 +1750,7 @@ public class WingsScreen extends Screen {
             if (key == GLFW.GLFW_KEY_BACKSPACE) {
                 if (!search.isEmpty()) {
                     search = search.substring(0, search.length() - 1);
-                    scroll = 0f;
+                    scroll = scrollTarget = 0f;
                 }
                 return true;
             }
@@ -1612,7 +1773,7 @@ public class WingsScreen extends Screen {
             int cp = input.codepoint();
             if (cp >= 32 && search.length() < 24) {
                 search += new String(Character.toChars(cp));
-                scroll = 0f;
+                scroll = scrollTarget = 0f;
             }
             return true;
         }

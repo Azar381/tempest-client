@@ -7,6 +7,8 @@ import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
+import net.minecraft.item.ItemStack;
+import net.minecraft.registry.tag.ItemTags;
 import net.minecraft.particle.DustParticleEffect;
 import net.minecraft.particle.ParticleEffect;
 import net.minecraft.particle.ParticleTypes;
@@ -89,6 +91,12 @@ public final class VisualFx {
         }
         wasOnGround = ground;
 
+        ItemStack held = me.getMainHandStack();
+        if (WingConfig.bladeFx && me.handSwinging && me.handSwingTicks == 0
+                && (held.isIn(ItemTags.SWORDS) || held.isIn(ItemTags.AXES))) {
+            blade(me);
+        }
+
         if (WingConfig.driftFx && (++driftClock & 1) == 0) {
             drift(world, me);
         }
@@ -104,7 +112,7 @@ public final class VisualFx {
         double y = e.getBodyY(0.5);
         double z = e.getZ();
         for (int i = 0; i < amount; i++) {
-            world.addParticleClient(fx, x + r.nextDouble(-0.3, 0.3), y + r.nextDouble(-0.3, 0.3), z + r.nextDouble(-0.3, 0.3),
+            Fx.particle(fx, x + r.nextDouble(-0.3, 0.3), y + r.nextDouble(-0.3, 0.3), z + r.nextDouble(-0.3, 0.3),
                     r.nextDouble(-speed, speed), r.nextDouble(0, speed), r.nextDouble(-speed, speed));
         }
     }
@@ -116,7 +124,17 @@ public final class VisualFx {
             double a = Math.PI * 2.0 * i / n;
             double cos = Math.cos(a);
             double sin = Math.sin(a);
-            world.addParticleClient(fx, x + cos * radius, y, z + sin * radius, cos * 0.04, 0.0, sin * 0.04);
+            Fx.particle(fx, x + cos * radius, y, z + sin * radius, cos * 0.04, 0.0, sin * 0.04);
+        }
+    }
+
+    /** A short arc in front of you, sweeping with the swing. */
+    private static void blade(ClientPlayerEntity me) {
+        ParticleEffect fx = effect(0, WingConfig.bladeColor);
+        for (int i = 0; i < 13; i++) {
+            double a = Math.toRadians(me.getYaw() - 60 + i * 10);
+            Fx.particle(fx, me.getX() - Math.sin(a) * 1.6, me.getEyeY() - 0.55 + i * 0.03,
+                    me.getZ() + Math.cos(a) * 1.6, 0, 0, 0);
         }
     }
 
@@ -127,7 +145,7 @@ public final class VisualFx {
         for (int i = 0; i < WingConfig.driftAmount; i++) {
             double a = r.nextDouble(Math.PI * 2.0);
             double d = r.nextDouble(0.7, 1.4);
-            world.addParticleClient(fx, me.getX() + Math.cos(a) * d, me.getY() + r.nextDouble(0.0, 1.9),
+            Fx.particle(fx, me.getX() + Math.cos(a) * d, me.getY() + r.nextDouble(0.0, 1.9),
                     me.getZ() + Math.sin(a) * d, -Math.sin(a) * 0.01, r.nextDouble(0.0, 0.02), Math.cos(a) * 0.01);
         }
     }

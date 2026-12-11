@@ -151,7 +151,8 @@ jobs:
               "mixin/CameraMixin", "mixin/ElytraFeatureRendererMixin",
               "VisualFx", "Zoom", "CrosshairHud", "WorldFx",
               "PlayStats", "Modules", "mixin/GameRendererMixin",
-              "mixin/WorldMixin"
+              "mixin/WorldMixin", "PostFx", "Fx", "Training", "TrainingServer",
+              "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor"
           ]
 
           with ZipFile(jar) as archive:
@@ -196,9 +197,9 @@ jobs:
                   and len(PurePosixPath(name).parts) > 2
               }
 
-              if len(packs) != 23:
+              if len(packs) != 26:
                   raise SystemExit(
-                      f"ERROR: Expected 23 built-in resource packs, "
+                      f"ERROR: Expected 26 built-in resource packs, "
                       f"found {len(packs)}."
                   )
 
@@ -255,3 +256,20 @@ jobs:
             montage "${shots[@]}" -tile 4x -geometry 427x240+2+2 -quality 62 sheet.jpg
             echo "SHEET-BEGIN"; base64 -w 400 sheet.jpg; echo "SHEET-END"
           fi
+
+      - name: Boot a dedicated server with the mod
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          mkdir -p run
+          echo eula=true > run/eula.txt
+          timeout 600 ./gradlew --no-daemon runServer > server.log 2>&1 &
+          pid=$!
+          for i in $(seq 120); do
+            grep -q 'Done (' server.log && break
+            kill -0 $pid 2>/dev/null || break
+            sleep 5
+          done
+          kill $pid 2>/dev/null || true
+          grep -E 'tempest|Done \(|ERROR|Exception' server.log | head -60
+          grep -q 'Done (' server.log

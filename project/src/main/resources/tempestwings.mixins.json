@@ -3,14 +3,18 @@
   "minVersion": "0.8",
   "package": "com.tempestwings.mixin",
   "compatibilityLevel": "JAVA_21",
-  "mixins": [],
+  "mixins": [
+    "MannequinAccessor"
+  ],
   "client": [
     "CameraMixin",
     "ElytraFeatureRendererMixin",
     "GameRendererMixin",
     "HeldItemRendererMixin",
     "InGameOverlayRendererMixin",
-    "MannequinAccessor",
+    "LightmapMixin",
+    "ParticleManagerAccessor",
+    "PostEffectPassAccessor",
     "PostEffectProcessorAccessor",
     "WorldMixin"
   ],

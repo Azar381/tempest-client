@@ -74,7 +74,7 @@ public class WingsFeatureRenderer extends FeatureRenderer<PlayerEntityRenderStat
             return;
         }
 
-        WingStyle style = WingConfig.style;
+        WingStyle style = preview && WingConfig.previewStyle != null ? WingConfig.previewStyle : WingConfig.style;
         WingModel model = style.model;
         float scale = WingConfig.scale * anim.grow;
 

@@ -29,6 +29,8 @@ public final class Modules {
                 () -> WingConfig.hitFx, v -> WingConfig.hitFx = v);
         add("Kill effect", "Combat", "Particles when your target dies",
                 () -> WingConfig.killFx, v -> WingConfig.killFx = v);
+        add("Blade trail", "Combat", "An arc of dust when you swing a sword or axe",
+                () -> WingConfig.bladeFx, v -> WingConfig.bladeFx = v);
         add("Jump circle", "Movement", "A ring of dust when you jump",
                 () -> WingConfig.jumpFx, v -> WingConfig.jumpFx = v);
         add("Drift", "Movement", "Dust floating around you",
@@ -37,8 +39,18 @@ public final class Modules {
                 () -> WingConfig.zoomOn, v -> WingConfig.zoomOn = v);
         add("Custom crosshair", "Player", "Your own first-person crosshair",
                 () -> WingConfig.xhOn, v -> WingConfig.xhOn = v);
-        add("Motion blur", "Visuals", "Blends each frame with the last one",
+        add("Motion blur", "Visuals", "Smears the view while the camera turns",
                 () -> WingConfig.motionBlur, v -> WingConfig.motionBlur = v);
+        add("Bloom", "Visuals", "Soft glow around bright things",
+                () -> WingConfig.bloom, v -> WingConfig.bloom = v);
+        add("Sun rays", "Visuals", "Light shafts when you look near the sun",
+                () -> WingConfig.sunRays, v -> WingConfig.sunRays = v);
+        add("Fullbright", "Visuals", "See in the dark",
+                () -> WingConfig.fullbright, v -> WingConfig.fullbright = v);
+        add("Enhanced rain", "World", "Extra splashes on the ground while it rains",
+                () -> WingConfig.rainFx, v -> WingConfig.rainFx = v);
+        add("Ground mist", "World", "Thin particle mist around you",
+                () -> WingConfig.mistFx, v -> WingConfig.mistFx = v);
         add("Hide weather", "World", "No rain, snow or thunder on your screen",
                 () -> WingConfig.hideWeather, v -> WingConfig.hideWeather = v);
         for (int i = 0; i < HudOverlay.NAMES.length; i++) {

@@ -121,7 +121,7 @@ public final class WingParticles {
             double oz = Math.sin(b) * Math.sin(a) * r;
             ParticleEffect effect = i == 0 ? ParticleTypes.END_ROD : style.particle;
             double k = 0.045;
-            world.addParticleClient(effect, cx + ox, cy + oy, cz + oz, -ox * k, -oy * k, -oz * k);
+            Fx.particle(effect, cx + ox, cy + oy, cz + oz, -ox * k, -oy * k, -oz * k);
         }
     }
 
@@ -129,7 +129,7 @@ public final class WingParticles {
     private static void burst(ClientWorld world, ThreadLocalRandom rng, WingStyle style,
                               double cx, double cy, double cz,
                               double rightX, double rightZ, double backX, double backZ) {
-        world.addParticleClient(ParticleTypes.GUST, cx, cy, cz, 0, 0, 0);
+        Fx.particle(ParticleTypes.GUST, cx, cy, cz, 0, 0, 0);
         for (int i = 0; i < 48; i++) {
             double a = rng.nextDouble() * Math.PI * 2;
             double speed = 0.18 + rng.nextDouble() * 0.38;
@@ -144,7 +144,7 @@ public final class WingParticles {
                 case 2 -> effect = ParticleTypes.CLOUD;
                 default -> effect = style.particle2 != null ? style.particle2 : ParticleTypes.POOF;
             }
-            world.addParticleClient(effect, cx, cy, cz, vx, up, vz);
+            Fx.particle(effect, cx, cy, cz, vx, up, vz);
         }
     }
 
@@ -169,7 +169,7 @@ public final class WingParticles {
         double x = player.getX() + rightX * m[0] + backX * back + (rng.nextDouble() - 0.5) * 0.15;
         double y = player.getY() + up + (rng.nextDouble() - 0.5) * 0.15;
         double z = player.getZ() + rightZ * m[0] + backZ * back + (rng.nextDouble() - 0.5) * 0.15;
-        world.addParticleClient(effect, x, y, z,
+        Fx.particle(effect, x, y, z,
                 (rng.nextDouble() - 0.5) * 0.02, 0.01 + rng.nextDouble() * 0.02, (rng.nextDouble() - 0.5) * 0.02);
     }
 }

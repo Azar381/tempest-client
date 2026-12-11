@@ -35,7 +35,7 @@ final class Ui {
     static final String[] THEME_NAMES = {"Obsidian", "Graphite", "Ash"};
 
     /** Crimson first: the default accent, and the one the design is built around. */
-    static final int[] ACCENTS = {0xE0283C, 0xFF6B7A, 0xFF8A3D, 0x3DDC97, 0x5CC8FF, 0xFFD166, 0xE8E8EE, 0x8B7CFF};
+    static final int[] ACCENTS = {0xE3263A, 0xFF6B7A, 0xFF8A3D, 0x3DDC97, 0x5CC8FF, 0xFFD166, 0xE8E8EE, 0x8B7CFF};
     static final String[] ACCENT_NAMES = {"Crimson", "Rose", "Ember", "Mint", "Ice", "Gold", "White", "Aurora"};
 
     /** 4 px base spacing. */
@@ -130,6 +130,10 @@ final class Ui {
         }
         HOVER.put(key, cur);
         return cur;
+    }
+
+    static void forget() {
+        HOVER.clear();
     }
 
     /** Switch: 30x16 track with a knob that eases across. */

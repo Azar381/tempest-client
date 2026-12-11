@@ -8,6 +8,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import com.tempestwings.mixin.MannequinAccessor;
 
 import net.minecraft.block.Blocks;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
@@ -58,9 +59,16 @@ final class PracticeBot {
 
     private static PracticeBot current;
     private static Setup setup;
+    private static BotCommand.Settings live;
+    private static int wins;
+    private static int losses;
 
     /** What the round was started with, so a reset can start the same fight again. */
-    private record Setup(UUID owner, int tier, int mode, int gear, float health) {}
+    private record Setup(UUID owner, int tier, int mode, int gear, float health) {
+        Setup withTier(int next) {
+            return new Setup(owner, next, mode, gear, health);
+        }
+    }
 
     // ---- round stats (shown in the action bar, and by PvpBot.stats) ----
     static int round = 1;
@@ -108,9 +116,12 @@ final class PracticeBot {
         this.totems = tier.totems();
     }
 
-    static void summon(MinecraftServer server, ServerPlayerEntity player, int tier, int mode, int gear, float health) {
+    static void summon(MinecraftServer server, ServerPlayerEntity player, BotCommand.Settings s) {
         removeAll(server);
-        setup = new Setup(player.getUuid(), tier, mode, gear, health);
+        live = s;
+        setup = new Setup(player.getUuid(), s.tier(), s.mode(), s.gear(), s.health());
+        wins = 0;
+        losses = 0;
         round = 1;
         hits = 0;
         hitsTaken = 0;
@@ -119,6 +130,7 @@ final class PracticeBot {
         result = "";
         spawn(server, player);
         player.sendMessage(Text.literal("Practice bot ready"), true);
+        sendStatus(player);
     }
 
     /** Starts the same fight again: same tier, mode, gear and health, round counter plus one. */
@@ -140,6 +152,7 @@ final class PracticeBot {
         result = "";
         spawn(server, player);
         player.sendMessage(Text.literal("Round " + round), true);
+        sendStatus(player);
     }
 
     private static void spawn(MinecraftServer server, ServerPlayerEntity player) {
@@ -198,14 +211,54 @@ final class PracticeBot {
         bot.equipStack(EquipmentSlot.MAINHAND, stack(BotCommand.weapon(mode, material)));
     }
 
+    /** New switches and sliders for the running session; tier, mode, gear and health wait for the next summon. */
+    static void update(BotCommand.Settings s) {
+        if (setup != null) {
+            live = s;
+        }
+    }
+
+    static boolean busyFor(UUID player) {
+        return current != null && setup != null && !setup.owner().equals(player);
+    }
+
+    static void sendStatus(ServerPlayerEntity player) {
+        if (ServerPlayNetworking.canSend(player, Training.Status.ID)) {
+            // someone else's numbers are never reported as yours; tier -1 means "you have no session"
+            boolean mine = hasSetup(player.getUuid());
+            ServerPlayNetworking.send(player, new Training.Status(mine && current != null,
+                    mine ? setup.tier() : -1, round, mine ? wins : 0, mine ? losses : 0, dealt, taken));
+        }
+    }
+
+    /** Counts a finished round; the adaptive personality changes tier for the next bot. */
+    private static void roundOver(ServerPlayerEntity player, boolean youWon, float winnerHealth) {
+        if (setup == null || player == null) {
+            return;
+        }
+        if (youWon) {
+            wins++;
+        } else {
+            losses++;
+        }
+        if (live.adaptive()) {
+            int next = BotCommand.adapt(setup.tier(), youWon, winnerHealth);
+            if (next != setup.tier()) {
+                setup = setup.withTier(next);
+                player.sendMessage(Text.literal("Adaptive: next bot is " + BotCommand.TIERS.get(next)), false);
+            }
+        }
+        sendStatus(player);
+    }
+
     /** Removes the bots and forgets the setup, so Reset round has nothing to restart. */
     static void clear(MinecraftServer server) {
         removeAll(server);
         setup = null;
     }
 
-    static boolean hasSetup() {
-        return setup != null;
+    static boolean hasSetup(UUID owner) {
+        return setup != null && setup.owner().equals(owner);
     }
 
     /** Removes the bot, its crystal and obsidian, and any tagged leftovers (including old zombie bots). */
@@ -227,13 +280,16 @@ final class PracticeBot {
     }
 
     static void tick(MinecraftServer server) {
+        if (server.isDedicated() && setup != null && server.getPlayerManager().getPlayer(setup.owner()) == null) {
+            clear(server); // the trainee left
+        }
         PracticeBot p = current;
         if (p == null) {
             return;
         }
         ServerPlayerEntity target = server.getPlayerManager().getPlayer(p.owner);
-        if (server.getPlayerManager().getCurrentPlayerCount() > 1) {
-            // the bot is for practice alone: it goes as soon as anyone else is on the world
+        if (!server.isDedicated() && server.getPlayerManager().getCurrentPlayerCount() > 1) {
+            // singleplayer practice is for you alone: the bot goes as soon as anyone joins the world
             clear(server);
             if (target != null) {
                 target.sendMessage(Text.literal("Practice bot removed: another player joined"), true);
@@ -261,13 +317,15 @@ final class PracticeBot {
                 result = "You won round " + round;
             }
             target.sendMessage(Text.literal(result), false);
-            if (WingConfig.botResetOnDeath) {
+            roundOver(target, true, target.getHealth() / target.getMaxHealth());
+            if (live.has(BotCommand.AUTO_RESET)) {
                 round++;
                 resetCounters();
                 p.respawn = RESPAWN_TICKS;
                 target.sendMessage(Text.literal("Next round in 2 seconds"), true);
             } else {
                 current = null;
+                sendStatus(target);
             }
             return;
         }
@@ -283,6 +341,18 @@ final class PracticeBot {
         }
     }
 
+    private int reachTenths() {
+        return live.reach() >= 0 ? live.reach() : tier.reach();
+    }
+
+    private int reactionTicks() {
+        return live.reaction() >= 0 ? live.reaction() : tier.reaction();
+    }
+
+    private int speedPct() {
+        return live.speed() >= 0 ? live.speed() : tier.speed();
+    }
+
     private boolean usesTotems() {
         return mode == BotCommand.MACE || mode == BotCommand.SPEAR || mode == BotCommand.CRYSTAL;
     }
@@ -294,6 +364,9 @@ final class PracticeBot {
         }
         updateLabel();
         if (!target.isAlive() || target.isSpectator()) {
+            if (!playerDown && !target.isAlive() && countdown == 0) {
+                roundOver(target, false, bot.getHealth() / bot.getMaxHealth());
+            }
             playerDown = true;
             idle();
             return;
@@ -302,7 +375,7 @@ final class PracticeBot {
             // you respawned: a fresh round, with the bot back at full health
             playerDown = false;
             // a round still in its countdown is already counted: you and the bot can go down together
-            if (WingConfig.botResetOnDeath && countdown == 0) {
+            if (live.has(BotCommand.AUTO_RESET) && countdown == 0) {
                 round++;
                 resetCounters();
             }
@@ -313,7 +386,7 @@ final class PracticeBot {
             restoreTotems();
             return;
         }
-        boolean fighting = WingConfig.botMoves;
+        boolean fighting = live.has(BotCommand.MOVES);
         if (!fighting) {
             idle();
             return;
@@ -331,7 +404,7 @@ final class PracticeBot {
             return;
         }
         // aim where you will be after the tier's delay: bad bots always aim behind you
-        face(target, tier.lead() * 8.0 * (WingConfig.botReactionTicks() / 10.0));
+        face(target, tier.lead() * 8.0 * (reactionTicks() / 10.0));
         // an axe on a raised shield disables it, exactly as it does for a player
         if (bot.hurtTime == 9 && bot.isBlocking() && target.getMainHandStack().getItem() instanceof AxeItem) {
             brain.disableShield();
@@ -361,9 +434,10 @@ final class PracticeBot {
     }
 
     private BotBrain.Options options() {
-        return new BotBrain.Options(mode, tier, WingConfig.botReachBlocks(), WingConfig.botReactionTicks(),
-                WingConfig.botAttack, WingConfig.botShield, WingConfig.botStrafe, WingConfig.botCrits,
-                WingConfig.botWtap, WingConfig.botJumpReset, WingConfig.botApples);
+        return new BotBrain.Options(mode, tier, reachTenths() / 10f, reactionTicks(),
+                live.has(BotCommand.ATTACK), live.has(BotCommand.SHIELD), live.has(BotCommand.STRAFE),
+                live.has(BotCommand.CRITS), live.has(BotCommand.WTAP), live.has(BotCommand.JUMP_RESET),
+                live.has(BotCommand.APPLES));
     }
 
     /** Puts the next totem in the empty off hand after the tier's delay; the count comes from the tier. */
@@ -494,7 +568,7 @@ final class PracticeBot {
         double x = fx * a.forward + rx * a.strafe;
         double z = fz * a.forward + rz * a.strafe;
         double len = Math.sqrt(x * x + z * z);
-        double speed = 0.17 * (WingConfig.botSpeedPct() / 100.0);
+        double speed = 0.17 * (speedPct() / 100.0);
         if (a.sprint) {
             speed *= 1.15;
         }
@@ -643,6 +717,10 @@ final class PracticeBot {
         crystal.discard();
         crystal = null;
         bot.swingHand(Hand.MAIN_HAND);
+        // never blow up near anyone who is not training
+        if (world.getPlayers().stream().anyMatch(o -> o != target && o.squaredDistanceTo(at) < 144)) {
+            return;
+        }
         float before = target.getHealth();
         // ExplosionSourceType.NONE: hurts and knocks back, but never breaks your blocks. The bot itself is immune.
         DamageSource source = world.getDifficulty() == Difficulty.PEACEFUL ? hitSource(world, at) : null;
@@ -691,7 +769,7 @@ final class PracticeBot {
      */
     static boolean allowDeath(LivingEntity entity, DamageSource source) {
         PracticeBot p = current;
-        if (p == null || !WingConfig.botNobodyDies || holdsTotem(entity)
+        if (p == null || (live == null || !live.has(BotCommand.NOBODY_DIES)) || holdsTotem(entity)
                 || source.isOf(DamageTypes.OUT_OF_WORLD) || source.isOf(DamageTypes.GENERIC_KILL)) {
             return true;
         }
@@ -701,11 +779,13 @@ final class PracticeBot {
             p.clearCrystal();
             if (source.getAttacker() instanceof ServerPlayerEntity attacker) {
                 attacker.sendMessage(Text.literal("Round saved: nobody dies"), true);
+                roundOver(attacker, true, attacker.getHealth() / attacker.getMaxHealth());
             }
             return false;
         }
         if (entity instanceof ServerPlayerEntity owner && owner.getUuid().equals(p.owner)) {
             owner.setHealth(1f);
+            roundOver(owner, false, p.bot.getHealth() / p.bot.getMaxHealth());
             return false;
         }
         return true;

@@ -22,6 +22,65 @@ public final class BotCommand {
     public static final int NO_ARMOR = 4;
     public static final int COPY_GEAR = 5;
 
+    /** 0 fights at the tier you picked; the others pick it for you. */
+    public static final List<String> PERSONALITIES =
+            List.of("Custom tier", "Beginner", "Intermediate", "Advanced", "Adaptive");
+    public static final int ADAPTIVE = 4;
+
+    public static int personalityTier(int personality, int customTier, int adaptiveTier) {
+        return switch (personality) {
+            case 1 -> 1; // HT5
+            case 2 -> 4; // LT3
+            case 3 -> 7; // HT2
+            case ADAPTIVE -> clamp(adaptiveTier, TIERS);
+            default -> clamp(customTier, TIERS);
+        };
+    }
+
+    /** The adaptive tier after a round: one step towards a fair fight, two when it was one-sided. */
+    public static int adapt(int tier, boolean youWon, float winnerHealth) {
+        int step = winnerHealth > 0.6f ? 2 : 1;
+        return clamp(tier + (youWon ? step : -step), TIERS);
+    }
+
+    public static final int MOVES = 1;
+    public static final int ATTACK = 2;
+    public static final int SHIELD = 4;
+    public static final int STRAFE = 8;
+    public static final int CRITS = 16;
+    public static final int WTAP = 32;
+    public static final int JUMP_RESET = 64;
+    public static final int APPLES = 128;
+    public static final int NOBODY_DIES = 256;
+    public static final int AUTO_RESET = 512;
+
+    /** One session's choices. reach (tenths of a block), reaction and speed are -1 to follow the tier. */
+    public record Settings(int tier, int mode, int gear, int health, boolean adaptive, int reach, int reaction,
+                           int speed, int toggles) {
+        public static final int SIZE = 9;
+
+        public boolean has(int bit) {
+            return (toggles & bit) != 0;
+        }
+
+        public int[] toArray() {
+            return new int[] {tier, mode, gear, health, adaptive ? 1 : 0, reach, reaction, speed, toggles};
+        }
+
+        public static Settings of(int[] v) {
+            return new Settings(v[0], v[1], v[2], v[3], v[4] != 0, v[5], v[6], v[7], v[8]);
+        }
+
+        /** Values from the network, forced into the ranges the menu offers. */
+        public Settings clamped() {
+            return new Settings(BotCommand.clamp(tier, TIERS), BotCommand.clamp(mode, MODES),
+                    BotCommand.clamp(gear, GEARS), Math.max(10, Math.min(100, health)), adaptive,
+                    reach < 0 ? -1 : Math.max(20, Math.min(60, reach)),
+                    reaction < 0 ? -1 : Math.max(1, Math.min(20, reaction)),
+                    speed < 0 ? -1 : Math.max(70, Math.min(130, speed)), toggles & 1023);
+        }
+    }
+
     /** Scoreboard tag on everything the practice bot creates. */
     public static final String TAG = "tw_bot";
 

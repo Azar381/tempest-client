@@ -3,6 +3,7 @@
 Run:  python3 tools/build_packs.py     (needs Pillow + numpy; the PNGs are committed, so the Gradle build does not need Python)
 """
 import json
+import math
 import os
 import shutil
 import sys
@@ -18,7 +19,7 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', 'src', 'main', 'resources', 'res
 # resource pack format of 1.21.11 is 75; the range is wide on purpose so a pack never shows up as "incompatible"
 MCMETA = {"pack": {"description": "", "min_format": 69, "max_format": 99}}
 ICON_COLORS = {'melee': '#6FD3FF', 'food': '#FFB84D', 'crystal': '#FF6B9A', 'anchor': '#8B5CF6',
-               'totem': '#FFD23A', 'fire': '#FF7A1A'}
+               'totem': '#FFD23A', 'fire': '#FF7A1A', 'glint': '#E3263A'}
 PACK_NAMES = {}
 
 
@@ -97,5 +98,20 @@ for name, (h, _c, _s) in blocks.FIRES.items():
         put(r, f'block/fire_{variant}.png', blocks.fire_strip(name, variant))
         with open(os.path.join(r, 'assets', 'minecraft', 'textures', 'block', f'fire_{variant}.png.mcmeta'), 'w') as f:
             json.dump({"animation": {"frametime": 2}}, f)
+
+# ---------------------------------------------------------------- enchantment glint (added on top of items, black = none)
+for key, color in (('crimson', (227, 38, 58)), ('cyan', (60, 200, 255)), ('gold', (255, 196, 60))):
+    r = pack_dir(f'tw_glint_{key}', f'TEMPEST CLIENT - enchantment glint: {key}')
+    im = Image.new('RGBA', (64, 64))
+    for x in range(64):
+        for y in range(64):
+            band = max(0.0, math.sin((x + y) * math.pi / 16) * 0.8 + math.sin((x - 2 * y) * math.pi / 32) * 0.35)
+            im.putpixel((x, y), tuple(min(255, int(v * band * 0.75)) for v in color) + (255,))
+    os.makedirs(os.path.join(r, 'assets', 'minecraft', 'textures', 'misc'), exist_ok=True)
+    for name in ('enchanted_glint_item', 'enchanted_glint_armor'):
+        path = os.path.join(r, 'assets', 'minecraft', 'textures', 'misc', name + '.png')
+        im.save(path)
+        with open(path + '.mcmeta', 'w') as f:
+            json.dump({"texture": {"blur": True}}, f)
 
 print('packs:', len([d for d in os.listdir(ROOT)]), ' textures:', count)

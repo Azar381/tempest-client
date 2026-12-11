@@ -1,24 +1,21 @@
 #version 330
 
 uniform sampler2D InSampler;
-uniform sampler2D PrevSampler;
 
-layout(std140) uniform BlurConfig {
-    float Keep;
+layout(std140) uniform Params {
+    vec4 Value;
 };
 
 in vec2 texCoord;
 
 out vec4 fragColor;
 
+// Value.xy: how far the picture moved, in texture coordinates
 void main() {
-    vec3 now = texture(InSampler, texCoord).rgb;
-    vec4 prev = texture(PrevSampler, texCoord);
-    // a freshly cleared history has alpha 0: do not mix it in (it would darken the first frames)
-    float keep = prev.a > 0.5 ? Keep : 0.0;
-    // 8-bit targets cannot fade the last few steps, which would leave a permanent faint ghost
-    if (all(lessThan(abs(prev.rgb - now), vec3(3.0 / 255.0)))) {
-        keep = 0.0;
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 12; i++) {
+        float t = float(i) / 11.0 - 0.5;
+        sum += texture(InSampler, clamp(texCoord + Value.xy * t, 0.0, 1.0)).rgb;
     }
-    fragColor = vec4(mix(now, prev.rgb, keep), 1.0);
+    fragColor = vec4(sum / 12.0, 1.0);
 }

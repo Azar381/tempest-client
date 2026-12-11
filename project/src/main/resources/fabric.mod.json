@@ -3,11 +3,14 @@
   "id": "tempestwings",
   "version": "${version}",
   "name": "TEMPEST CLIENT",
-  "description": "Client customization and PvP practice: animated wings, a dashboard menu with modules, HUD boxes with a drag editor, settings profiles, a Style Library of texture packs, and a singleplayer sparring bot. F10 or Right Ctrl opens the menu, F10 + 1 the quick panel; R summons the wings while you wear an elytra.",
+  "description": "Client customization and PvP practice: animated wings, a dashboard menu with modules, HUD boxes with a drag editor, settings profiles, a Style Library of texture packs, and a sparring bot (singleplayer, or a server that also has this mod). F10 or Right Ctrl opens the menu, F10 + 1 the quick panel; R summons the wings while you wear an elytra.",
   "authors": [],
   "license": "MIT",
-  "environment": "client",
+  "environment": "*",
   "entrypoints": {
+    "main": [
+      "com.tempestwings.TrainingServer"
+    ],
     "client": [
       "com.tempestwings.TempestWingsClient"
     ]
@@ -21,7 +24,7 @@
   "mixins": [
     {
       "config": "tempestwings.mixins.json",
-      "environment": "client"
+      "environment": "*"
     }
   ]
 }

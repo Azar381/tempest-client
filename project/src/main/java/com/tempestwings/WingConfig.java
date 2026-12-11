@@ -6,6 +6,8 @@ import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Properties;
 
 import net.fabricmc.loader.api.FabricLoader;
@@ -21,6 +23,8 @@ public final class WingConfig {
 
     // ---- runtime only (never saved): wings are hidden until the wings key is pressed ----
     public static boolean wingsActive = false;
+    /** The style card under the mouse in the menu: shown on your character before you pick it. */
+    public static WingStyle previewStyle;
 
     // ---- wings ----
     public static boolean enabled = true;
@@ -53,6 +57,29 @@ public final class WingConfig {
     public static int shieldPct = 100;
     public static int totemPct = 100;
     public static int totemPopPct = 100;
+    public static boolean bloom = false;
+    public static float bloomStrength = 0.4f;
+    public static boolean sunRays = false;
+    public static float sunRaysStrength = 0.5f;
+    public static boolean fullbright = false;
+    /** First-person size of every held item except shield and totem. */
+    public static int heldPct = 100;
+    public static boolean bladeFx = false;
+    public static int bladeColor = 0;
+    public static boolean rainFx = false;
+    public static boolean mistFx = false;
+    /** Ids of favourite wing styles, comma separated. */
+    public static String favourites = "";
+    /** Index into BotCommand.PERSONALITIES; 0 uses botTier. */
+    public static int botPersonality = 0;
+    /** Where the adaptive personality currently is. */
+    public static int adaptiveTier = 3;
+    /** Training rounds won and lost, all time. Kept by "Reset all settings" and not part of profiles. */
+    public static int trainWins;
+    public static int trainLosses;
+    public static int recFps = 30;
+    /** Recording height: 0 native, 1 720p, 2 480p. */
+    public static int recHeight = 1;
 
     // ---- cinematic camera ----
     public static float camDistance = 5f;
@@ -69,7 +96,7 @@ public final class WingConfig {
     // ---- HUD (FPS, coordinates, speed): on/off and position in GUI-scaled pixels ----
     public static final boolean[] hudOn = new boolean[8];
     public static final int[] hudX = {6, 6, 6, 6, 6, 6, 6, 6};
-    public static final int[] hudY = {6, 20, 34, 48, 62, 76, 90, 126};
+    public static final int[] hudY = {6, 20, 34, 48, 62, 76, 90, 138};
     /** Size of every HUD box in percent. */
     public static int hudScalePct = 100;
 
@@ -116,6 +143,16 @@ public final class WingConfig {
     public static boolean botNobodyDies = false;
     /** Start the next round by itself when either side dies. */
     public static boolean botResetOnDeath = true;
+
+    public static int botToggles() {
+        boolean[] on = {botMoves, botAttack, botShield, botStrafe, botCrits, botWtap, botJumpReset, botApples,
+                botNobodyDies, botResetOnDeath};
+        int bits = 0;
+        for (int i = 0; i < on.length; i++) {
+            bits |= on[i] ? 1 << i : 0;
+        }
+        return bits;
+    }
 
     /** Slider values with the tier's own numbers filled in when the user has not moved them. */
     public static int botReachTenths() {
@@ -210,6 +247,20 @@ public final class WingConfig {
         }
     }
 
+    public static boolean isFavourite(WingStyle s) {
+        return ("," + favourites + ",").contains("," + s.id + ",");
+    }
+
+    public static void toggleFavourite(WingStyle s) {
+        List<String> ids = new ArrayList<>(List.of(favourites.split(",")));
+        ids.remove("");
+        if (!ids.remove(s.id)) {
+            ids.add(s.id);
+        }
+        favourites = String.join(",", ids);
+        save();
+    }
+
     public static void load() {
         migrateOldFiles();
         if (!Files.exists(file())) {
@@ -258,6 +309,23 @@ public final class WingConfig {
         glow = flt(p, "glow", 1.0f, 0f, 1f);
 
         motionBlur = bool(p, "motionBlur", true);
+        bloom = bool(p, "bloom", false);
+        bloomStrength = flt(p, "bloomStrength", 0.4f, 0f, 1f);
+        sunRays = bool(p, "sunRays", false);
+        sunRaysStrength = flt(p, "sunRaysStrength", 0.5f, 0f, 1f);
+        fullbright = bool(p, "fullbright", false);
+        heldPct = num(p, "heldPct", 100, 50, 150);
+        bladeFx = bool(p, "bladeFx", false);
+        bladeColor = num(p, "bladeColor", 0, 0, 6);
+        rainFx = bool(p, "rainFx", false);
+        mistFx = bool(p, "mistFx", false);
+        favourites = p.getProperty("favourites", "");
+        trainWins = num(p, "trainWins", trainWins, 0, Integer.MAX_VALUE);
+        trainLosses = num(p, "trainLosses", trainLosses, 0, Integer.MAX_VALUE);
+        botPersonality = num(p, "botPersonality", 0, 0, 4);
+        adaptiveTier = num(p, "adaptiveTier", 3, 0, 9);
+        recFps = num(p, "recFps", 30, 10, 60);
+        recHeight = num(p, "recHeight", 1, 0, 2);
         blurStrength = flt(p, "blurStrength", 0.4f, 0f, 1f);
         fireLowerPx = num(p, "fireLowerPx", 0, 0, 16);
         fireSizePct = num(p, "fireSizePct", 100, 40, 100);
@@ -352,6 +420,21 @@ public final class WingConfig {
         glow = 1f;
         style = WingStyle.VOID;
         motionBlur = true;
+        bloom = false;
+        bloomStrength = 0.4f;
+        sunRays = false;
+        sunRaysStrength = 0.5f;
+        fullbright = false;
+        heldPct = 100;
+        bladeFx = false;
+        bladeColor = 0;
+        rainFx = false;
+        mistFx = false;
+        favourites = "";
+        botPersonality = 0;
+        adaptiveTier = 3;
+        recFps = 30;
+        recHeight = 1;
         blurStrength = 0.4f;
         fireLowerPx = 0;
         fireSizePct = 100;
@@ -417,9 +500,9 @@ public final class WingConfig {
         return old < 0 ? 1 : Math.min(BotCommand.TIERS.size() - 1, old * 3);
     }
 
-    // slot 6 (WASD keycaps) is 34 high, so slot 7 starts below it
+    // slot 6 (WASD keycaps) is 44 high, so slot 7 starts below it
     private static int defaultHudY(int i) {
-        return i == 7 ? 126 : 6 + 14 * i;
+        return i == 7 ? 138 : 6 + 14 * i;
     }
 
     private static boolean bool(Properties p, String key, boolean def) {
@@ -479,6 +562,23 @@ public final class WingConfig {
         p.setProperty("flapSpeed", Float.toString(flapSpeed));
         p.setProperty("glow", Float.toString(glow));
         p.setProperty("motionBlur", Boolean.toString(motionBlur));
+        p.setProperty("bloom", Boolean.toString(bloom));
+        p.setProperty("bloomStrength", Float.toString(bloomStrength));
+        p.setProperty("sunRays", Boolean.toString(sunRays));
+        p.setProperty("sunRaysStrength", Float.toString(sunRaysStrength));
+        p.setProperty("fullbright", Boolean.toString(fullbright));
+        p.setProperty("heldPct", Integer.toString(heldPct));
+        p.setProperty("bladeFx", Boolean.toString(bladeFx));
+        p.setProperty("bladeColor", Integer.toString(bladeColor));
+        p.setProperty("rainFx", Boolean.toString(rainFx));
+        p.setProperty("mistFx", Boolean.toString(mistFx));
+        p.setProperty("favourites", favourites);
+        p.setProperty("trainWins", Integer.toString(trainWins));
+        p.setProperty("trainLosses", Integer.toString(trainLosses));
+        p.setProperty("botPersonality", Integer.toString(botPersonality));
+        p.setProperty("adaptiveTier", Integer.toString(adaptiveTier));
+        p.setProperty("recFps", Integer.toString(recFps));
+        p.setProperty("recHeight", Integer.toString(recHeight));
         p.setProperty("blurStrength", Float.toString(blurStrength));
         p.setProperty("fireLowerPx", Integer.toString(fireLowerPx));
         p.setProperty("fireSizePct", Integer.toString(fireSizePct));

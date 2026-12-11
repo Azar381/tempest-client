@@ -18,7 +18,7 @@ public final class HudOverlay {
             "Mouse buttons"};
     private static final int BASE_HEIGHT = 14;
     private static final int WASD_WIDTH = 54;
-    private static final int WASD_HEIGHT = 34;
+    private static final int WASD_HEIGHT = 44;
     private static final int MOUSE_WIDTH = 76;
     private static final int MOUSE_HEIGHT = 18;
 
@@ -121,7 +121,7 @@ public final class HudOverlay {
         if (mc.player == null || mc.currentScreen instanceof HudEditScreen) {
             return;
         }
-        if (WingConfig.hudOn[4]) {
+        if (WingConfig.hudOn[4] || WingConfig.hudOn[7]) {
             sampleClicks(mc);
         }
         for (int i = 0; i < NAMES.length; i++) {
@@ -183,7 +183,7 @@ public final class HudOverlay {
         matrices.translate(x, y);
         matrices.scale(scale(), scale());
         ctx.fill(0, 0, unscaledW, BASE_HEIGHT, 0x99101014);
-        ctx.fill(0, 0, 2, BASE_HEIGHT, 0xFFE3263A);
+        ctx.fill(0, 0, 2, BASE_HEIGHT, Ui.accent());
         ctx.drawText(mc.textRenderer, value, 6, 3, 0xFFF2F2F6, true);
         matrices.popMatrix();
     }
@@ -196,21 +196,31 @@ public final class HudOverlay {
 
         ctx.fill(0, 0, WASD_WIDTH, WASD_HEIGHT, 0xD20B0B10);
         ctx.fill(0, 0, WASD_WIDTH, 1, 0x664A4A56);
-        ctx.fill(0, WASD_HEIGHT - 1, WASD_WIDTH, WASD_HEIGHT, 0xFFE3263A);
+        ctx.fill(0, WASD_HEIGHT - 1, WASD_WIDTH, WASD_HEIGHT, Ui.accent());
 
         var options = mc.options;
         drawKey(ctx, mc, 20, 3, "W", options.forwardKey.isPressed());
         drawKey(ctx, mc, 3, 18, "A", options.leftKey.isPressed());
         drawKey(ctx, mc, 20, 18, "S", options.backKey.isPressed());
         drawKey(ctx, mc, 37, 18, "D", options.rightKey.isPressed());
+        int space = press(4, options.jumpKey.isPressed());
+        ctx.fill(3, 35, 51, 41, space);
+        ctx.fill(17, 37, 37, 39, 0xFFB9B9C4);
         matrices.popMatrix();
     }
 
+    /** Fill of key {@code n}: lights at once when pressed and fades out quickly. */
+    private static final float[] LIT = new float[7];
+
+    private static int press(int n, boolean down) {
+        LIT[n] = down ? 1f : LIT[n] * 0.82f;
+        return Ui.lerp(0xFF25252F, Ui.accent(), LIT[n]);
+    }
+
     private static void drawKey(DrawContext ctx, MinecraftClient mc, int x, int y, String label, boolean pressed) {
-        int fill = pressed ? 0xFFE3263A : 0xFF25252F;
-        int edge = pressed ? 0xFFFF8290 : 0xFF484853;
-        ctx.fill(x, y, x + 14, y + 14, edge);
-        ctx.fill(x + 1, y + 1, x + 13, y + 13, fill);
+        int n = "WASD".indexOf(label);
+        ctx.fill(x, y, x + 14, y + 14, 0xFF484853);
+        ctx.fill(x + 1, y + 1, x + 13, y + 13, press(n, pressed));
         int text = pressed ? 0xFFFFFFFF : 0xFFB9B9C4;
         ctx.drawText(mc.textRenderer, label, x + 7 - mc.textRenderer.getWidth(label) / 2, y + 3, text, false);
     }
@@ -223,7 +233,7 @@ public final class HudOverlay {
 
         ctx.fill(0, 0, MOUSE_WIDTH, MOUSE_HEIGHT, 0xD20B0B10);
         ctx.fill(0, 0, MOUSE_WIDTH, 1, 0x664A4A56);
-        ctx.fill(0, MOUSE_HEIGHT - 1, MOUSE_WIDTH, MOUSE_HEIGHT, 0xFFE3263A);
+        ctx.fill(0, MOUSE_HEIGHT - 1, MOUSE_WIDTH, MOUSE_HEIGHT, Ui.accent());
         drawMouseButton(ctx, mc, 3, 2, "LMB", mc.options.attackKey.isPressed());
         drawMouseButton(ctx, mc, 39, 2, "RMB", mc.options.useKey.isPressed());
         matrices.popMatrix();
@@ -231,11 +241,12 @@ public final class HudOverlay {
 
     private static void drawMouseButton(DrawContext ctx, MinecraftClient mc, int x, int y, String label,
                                         boolean pressed) {
-        int fill = pressed ? 0xFFE3263A : 0xFF25252F;
-        int edge = pressed ? 0xFFFF8290 : 0xFF484853;
-        ctx.fill(x, y, x + 34, y + 14, edge);
-        ctx.fill(x + 1, y + 1, x + 33, y + 13, fill);
+        boolean left = label.equals("LMB");
+        ctx.fill(x, y, x + 34, y + 14, 0xFF484853);
+        ctx.fill(x + 1, y + 1, x + 33, y + 13, press(left ? 5 : 6, pressed));
+        int rate = cps(left ? LEFT : RIGHT);
+        String shown = rate > 0 ? label.charAt(0) + " " + rate : label;
         int text = pressed ? 0xFFFFFFFF : 0xFFB9B9C4;
-        ctx.drawText(mc.textRenderer, label, x + 17 - mc.textRenderer.getWidth(label) / 2, y + 3, text, false);
+        ctx.drawText(mc.textRenderer, shown, x + 17 - mc.textRenderer.getWidth(shown) / 2, y + 3, text, false);
     }
 }

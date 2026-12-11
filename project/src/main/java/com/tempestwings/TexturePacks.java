@@ -27,7 +27,8 @@ public final class TexturePacks {
         CRYSTAL("End crystal"),
         ANCHOR("Respawn anchor"),
         TOTEM("Totem of Undying"),
-        FIRE("Fire");
+        FIRE("Fire"),
+        GLINT("Enchantment glint");
 
         public final String label;
 
@@ -67,7 +68,11 @@ public final class TexturePacks {
             new Option(Category.FIRE, "tw_fire_low8", "Low fire (8 px)"),
             new Option(Category.FIRE, "tw_fire_low12", "Low fire (12 px)"),
             new Option(Category.FIRE, "tw_fire_soul", "Soul blue"),
-            new Option(Category.FIRE, "tw_fire_violet", "Violet flame"));
+            new Option(Category.FIRE, "tw_fire_violet", "Violet flame"),
+
+            new Option(Category.GLINT, "tw_glint_crimson", "Crimson"),
+            new Option(Category.GLINT, "tw_glint_cyan", "Cyan"),
+            new Option(Category.GLINT, "tw_glint_gold", "Gold"));
 
     public static List<Option> of(Category category) {
         List<Option> list = new ArrayList<>();

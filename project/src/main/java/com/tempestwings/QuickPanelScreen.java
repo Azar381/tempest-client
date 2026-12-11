@@ -9,7 +9,7 @@ import net.minecraft.text.Text;
 
 /** The second interface (F10 + 1): a compact module dock plus quick actions, in the same black and crimson style. */
 public class QuickPanelScreen extends Screen {
-    private static final int PANEL_W = 356;
+    private static final int PANEL_W = 420;
     private static final int TILE_H = 20;
     private static final int GRID_STEP = 24;
     private static final int ACTIONS_PER_ROW = 3;
@@ -38,10 +38,10 @@ public class QuickPanelScreen extends Screen {
     }
 
     private void layout() {
-        rows = (Modules.ALL.size() + 1) / 2;
+        rows = (Modules.ALL.size() + 2) / 3;
         compact = height < 350;
         int usableWidth = Math.min(PANEL_W, Math.max(286, width - 16));
-        tileWidth = (usableWidth - 24) / 2;
+        tileWidth = (usableWidth - 28) / 3;
         int header = compact ? 26 : 36;
         int step = compact ? 18 : GRID_STEP;
         int footer = compact ? 48 : 78; // compact has to fit a 240 high screen
@@ -120,11 +120,8 @@ public class QuickPanelScreen extends Screen {
             }
             ctx.fill(x + 8, y + (compact ? 6 : 7), x + 11, y + (compact ? 9 : 10),
                     on ? acc : th[5]);
-            String name = Ui.fit(textRenderer, m.name(), tileWidth - 52);
+            String name = Ui.fit(textRenderer, m.name(), tileWidth - 19);
             Ui.text(ctx, textRenderer, name, x + 15, y + (compact ? 4 : 6), on ? th[4] : th[5]);
-            String state = on ? "ON" : "OFF";
-            Ui.textRight(ctx, textRenderer, state, x + tileWidth - 7, y + (compact ? 4 : 6),
-                    on ? Ui.alpha(acc, 0.95f) : th[5]);
             if (hover) {
                 about = m.about();
             }

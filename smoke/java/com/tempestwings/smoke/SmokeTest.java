@@ -94,8 +94,10 @@ public class SmokeTest implements FabricClientGameTest {
             hud(ctx);
             wings(ctx, server);
             blur(ctx, server);
+            effects(ctx, server);
             styles();
             bots(ctx, server);
+            adaptive(ctx, server);
             menu(ctx);
             say("DONE");
         }
@@ -193,6 +195,24 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.waitTicks(15);
             ctx.takeScreenshot("g" + i + "_menu");
         }
+        for (String name : new String[] {"TRAINING", "VISUALS"}) {
+            ctx.setScreen(() -> new com.tempestwings.WingsScreen());
+            ctx.runOnClient(mc -> {
+              try {
+                var f = com.tempestwings.WingsScreen.class.getDeclaredField("page");
+                f.setAccessible(true);
+                for (Object value : f.getType().getEnumConstants()) {
+                    if (((Enum<?>) value).name().equals(name)) {
+                        f.set(mc.currentScreen, value);
+                    }
+                }
+              } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+              }
+            });
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("g3_menu_" + name);
+        }
         ctx.setScreen(() -> null);
     }
 
@@ -285,14 +305,104 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.takeScreenshot("d1_turn_blur_on");
         ctx.waitTicks(40);
         ctx.takeScreenshot("d2_stopped_blur_on");
-        check(ctx.computeOnClient(mc -> mc.getShaderLoader().loadPostEffect(
-                net.minecraft.util.Identifier.of("tempestwings", "motion_blur_5"),
-                net.minecraft.client.render.DefaultFramebufferSet.MAIN_ONLY) != null), "blur post effect loads");
+        check(ctx.computeOnClient(mc -> com.tempestwings.PostFx.blurFrames) > 0, "motion blur pass ran");
         ctx.runOnClient(mc -> {
             WingConfig.motionBlur = false;
             mc.options.hudHidden = false;
         });
         server.runCommand("execute at @a run fill ~-12 ~ ~14 ~12 ~7 ~14 air");
+    }
+
+    private static double brightness(java.nio.file.Path png) {
+        try {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+            double sum = 0;
+            for (int y = 0; y < img.getHeight(); y += 4) {
+                for (int x = 0; x < img.getWidth(); x += 4) {
+                    int c = img.getRGB(x, y);
+                    sum += ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3.0;
+                }
+            }
+            return sum / (((img.getHeight() + 3) / 4) * ((img.getWidth() + 3) / 4));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /** Mixins here are not "required", so a broken one is silent: every effect has to prove it did something. */
+    private void effects(ClientGameTestContext ctx, TestServerContext server) {
+        server.runCommand("time set 1000");
+        ctx.runOnClient(mc -> {
+            mc.options.hudHidden = true;
+            mc.player.setYaw(-90f);
+            mc.player.setPitch(-15f);
+        });
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("e0_effects_off");
+        ctx.runOnClient(mc -> {
+            WingConfig.bloom = true;
+            WingConfig.bloomStrength = 0.8f;
+            WingConfig.sunRays = true;
+            WingConfig.sunRaysStrength = 1f;
+        });
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("e1_bloom_sunrays");
+        check(ctx.computeOnClient(mc -> com.tempestwings.PostFx.bloomFrames) > 0, "bloom pass ran");
+        check(ctx.computeOnClient(mc -> com.tempestwings.PostFx.sunFrames) > 0, "sun ray pass ran");
+
+        server.runCommand("time set midnight");
+        ctx.runOnClient(mc -> {
+            WingConfig.bloom = false;
+            WingConfig.sunRays = false;
+            mc.player.setPitch(20f);
+        });
+        ctx.waitTicks(40);
+        double dark = brightness(ctx.takeScreenshot("e2_night"));
+        ctx.runOnClient(mc -> WingConfig.fullbright = true);
+        ctx.waitTicks(20);
+        double bright = brightness(ctx.takeScreenshot("e3_night_fullbright"));
+        check(bright > dark * 1.3 + 5, "fullbright brightens the night (" + Math.round(dark) + " to " + Math.round(bright) + ")");
+
+        int before = ctx.computeOnClient(mc -> com.tempestwings.Fx.spawned);
+        server.runCommand("time set noon");
+        server.runCommand("weather rain");
+        ctx.runOnClient(mc -> {
+            WingConfig.fullbright = false;
+            WingConfig.rainFx = true;
+            WingConfig.mistFx = true;
+        });
+        ctx.waitTicks(100);
+        ctx.takeScreenshot("e4_rain_mist");
+        check(ctx.computeOnClient(mc -> com.tempestwings.Fx.spawned) > before, "rain and mist particles spawn");
+        server.runCommand("weather clear");
+        ctx.runOnClient(mc -> {
+            WingConfig.rainFx = false;
+            WingConfig.mistFx = false;
+            mc.options.hudHidden = false;
+        });
+    }
+
+    /** Beating an adaptive bot with full health moves it up the ladder, and the client remembers the tier. */
+    private void adaptive(ClientGameTestContext ctx, TestServerContext server) {
+        check(ctx.computeOnClient(mc -> PvpBot.available()), "training module reachable from the client");
+        ctx.runOnClient(mc -> {
+            WingConfig.botPersonality = BotCommand.ADAPTIVE;
+            WingConfig.adaptiveTier = 3;
+        });
+        int won = ctx.computeOnClient(mc -> WingConfig.trainWins);
+        summon(ctx, server, 3, BotCommand.SWORD, false);
+        server.runOnServer(s -> player(s).setHealth(player(s).getMaxHealth()));
+        hurtBot(server);
+        ctx.waitTicks(10);
+        int tier = ctx.computeOnClient(mc -> WingConfig.adaptiveTier);
+        check(tier == 5, "adaptive moves up two tiers after a one-sided win (" + tier + ")");
+        check(ctx.computeOnClient(mc -> WingConfig.trainWins) == won + 1, "the win is counted once");
+        ctx.runOnClient(mc -> {
+            WingConfig.botPersonality = 0;
+            PvpBot.remove(mc);
+        });
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> WingConfig.trainWins) == won + 1, "removing bots does not recount the win");
     }
 
     /** The texture library: every category with a bundled style has one, and the armour category is pack-only. */

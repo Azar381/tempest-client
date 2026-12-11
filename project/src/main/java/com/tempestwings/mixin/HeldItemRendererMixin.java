@@ -16,7 +16,7 @@ import net.minecraft.item.Items;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Hand;
 
-/** Makes the shield and the totem you hold in first person smaller or bigger (settings: Visuals page). */
+/** Makes the items you hold in first person smaller or bigger (settings: Visuals page). */
 @Mixin(HeldItemRenderer.class)
 public abstract class HeldItemRendererMixin {
     private static final String METHOD =
@@ -34,6 +34,8 @@ public abstract class HeldItemRendererMixin {
             k = WingConfig.shieldPct / 100f;
         } else if (item.isOf(Items.TOTEM_OF_UNDYING)) {
             k = WingConfig.totemPct / 100f;
+        } else if (!item.isEmpty()) {
+            k = WingConfig.heldPct / 100f;
         }
         if (Math.abs(k - 1f) > 0.001f) {
             Arm arm = hand == Hand.MAIN_HAND ? player.getMainArm() : player.getMainArm().getOpposite();

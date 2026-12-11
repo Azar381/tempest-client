@@ -97,14 +97,35 @@ public class SelfCheck {
         brain.reset();
         must(!brain.leaping(), "reset clears the leap");
 
-        // motion blur: off at zero, less kept per frame at low FPS, never above the last level
-        must(BlurMath.level(0f, 1f / 60f) == 0, "blur off");
-        must(BlurMath.level(0.7f, 1f / 15f) < BlurMath.level(0.7f, 1f / 60f), "blur fps");
-        must(BlurMath.level(1f, 1f / 500f) == BlurMath.LEVELS, "blur cap");
-        must(BlurMath.level(0.4f, 1f / 60f, 5) == 5, "blur level remains stable near boundary");
-        must(BlurMath.level(0.4f, 1f / 60f, 4) == 5, "blur level changes after leaving hysteresis band");
-        must(BlurMath.level(0.4f, 1f / 60f, 6) == 5, "blur level falls after leaving hysteresis band");
-        must(BlurMath.level(0.4f, Float.NaN, 5) == 5, "blur handles invalid frame time");
+        // personalities and adaptive difficulty
+        must(BotCommand.personalityTier(0, 6, 2) == 6 && BotCommand.personalityTier(1, 6, 2) == 1, "personality");
+        must(BotCommand.personalityTier(BotCommand.ADAPTIVE, 6, 2) == 2, "adaptive keeps its own tier");
+        must(BotCommand.adapt(3, true, 0.9f) == 5 && BotCommand.adapt(3, true, 0.2f) == 4, "adapt up");
+        must(BotCommand.adapt(3, false, 0.9f) == 1 && BotCommand.adapt(0, false, 0.9f) == 0, "adapt down");
+        // network settings: round trip, and hostile values are clamped
+        BotCommand.Settings sent = new BotCommand.Settings(4, 2, 1, 20, true, -1, 5, 100, 513);
+        must(BotCommand.Settings.of(sent.toArray()).equals(sent) && sent.clamped().equals(sent), "settings");
+        BotCommand.Settings bad = BotCommand.Settings.of(new int[] {99, -4, 50, 100000, 1, 9999, 0, 1, -1}).clamped();
+        must(bad.equals(new BotCommand.Settings(9, 0, 5, 100, true, 60, 1, 70, 1023)), "settings clamped " + bad);
+
+        // motion blur: nothing when still or on a teleport, same length at any frame rate, capped
+        float[] slow = BlurMath.vector(1f, 0f, 1f / 60f, 0.5f, 70f, 16f / 9f);
+        float[] fast = BlurMath.vector(0.25f, 0f, 1f / 240f, 0.5f, 70f, 16f / 9f);
+        must(slow[0] > 0f && slow[1] == 0f && Math.abs(slow[0] - fast[0]) < 1e-5f, "blur follows turn speed");
+        must(BlurMath.vector(0f, 0f, 0.016f, 1f, 70f, 1.7f) == null, "blur still");
+        must(BlurMath.vector(170f, 0f, 0.016f, 1f, 70f, 1.7f) == null, "blur teleport");
+        must(BlurMath.vector(1f, 0f, 0.016f, 0f, 70f, 1.7f) == null, "blur off");
+        must(BlurMath.vector(Float.NaN, 0f, 0.016f, 1f, 70f, 1.7f) == null, "blur nan");
+        must(Math.abs(BlurMath.vector(359f, 0f, 0.016f, 1f, 70f, 1.7f)[0] + slow[0] * 2f / 0.96f) < 1e-3f, "yaw wraps");
+        must(BlurMath.vector(0f, 5f, 0.016f, 1f, 70f, 1.7f)[1] < 0f, "pitch sign");
+        must(Math.hypot(slow[0], 0) < BlurMath.MAX_BLUR
+                && BlurMath.vector(80f, 0f, 0.016f, 1f, 70f, 1.7f)[0] <= BlurMath.MAX_BLUR + 1e-6f, "blur cap");
+        // sun: centred when you look straight at it, gone at night and when behind you
+        float[] noon = BlurMath.sun(6000L, 0f, -90f, 70f, 1.7f);
+        must(Math.abs(noon[0] - 0.5f) < 1e-3f && Math.abs(noon[1] - 0.5f) < 1e-3f, "noon sun");
+        must(BlurMath.sun(18000L, 0f, -90f, 70f, 1.7f) == null, "no sun at night");
+        must(BlurMath.sun(3000L, -90f, -45f, 70f, 1.7f)[2] > 0.9f, "morning sun in the east");
+        must(BlurMath.sun(3000L, 90f, -45f, 70f, 1.7f) == null, "morning sun behind you");
 
         // the two wings mirror each other exactly through a flap
         for (WingModels.Def d : WingModels.all()) {
