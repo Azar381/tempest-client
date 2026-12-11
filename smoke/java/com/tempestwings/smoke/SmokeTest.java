@@ -213,6 +213,34 @@ public class SmokeTest implements FabricClientGameTest {
             });
             ctx.waitTicks(10);
             ctx.takeScreenshot("g3_menu_" + name);
+            int spare = ctx.computeOnClient(mc -> {
+                int[] navY = (int[]) field(mc.currentScreen, "navY");
+                return (int) field(mc.currentScreen, "py") + (int) field(mc.currentScreen, "ph")
+                        - navY[navY.length - 1] - (int) field(mc.currentScreen, "navStep") + 2;
+            });
+            check(spare >= 0, "every page fits in the menu rail (" + spare + " px spare)");
+            if (name.equals("RECORD")) {
+                // the "Frame rate" value box, in window pixels at the 854x480 test size
+                ctx.getInput().setCursorPos(666, 390);
+                ctx.waitTicks(15);
+                ctx.getInput().pressMouse(0);
+                ctx.waitTicks(10);
+                ctx.takeScreenshot("g4_dropdown");
+                check(ctx.computeOnClient(mc -> field(mc.currentScreen, "open") != null), "a choice opens a dropdown");
+                ctx.getInput().pressMouse(0);
+                ctx.waitTicks(5);
+                ctx.runOnClient(mc -> {
+                    try {
+                        var f = com.tempestwings.WingsScreen.class.getDeclaredField("scrollTarget");
+                        f.setAccessible(true);
+                        f.setFloat(mc.currentScreen, 10000f);
+                    } catch (ReflectiveOperationException e) {
+                        throw new AssertionError(e);
+                    }
+                });
+                ctx.waitTicks(30);
+                ctx.takeScreenshot("g5_record_timeline");
+            }
         }
         ctx.setScreen(() -> null);
     }
@@ -305,13 +333,48 @@ public class SmokeTest implements FabricClientGameTest {
         turn(ctx, true);
         ctx.takeScreenshot("d1_turn_blur_on");
         ctx.waitTicks(40);
-        ctx.takeScreenshot("d2_stopped_blur_on");
+        double sharp = midGrey(ctx.takeScreenshot("d2_stopped_blur_on"));
+        // the first frame after a sudden turn is the one that must be smeared
+        ctx.runOnClient(mc -> mc.player.refreshPositionAndAngles(mc.player.getX(), mc.player.getY(),
+                mc.player.getZ(), mc.player.getYaw() + 6f, mc.player.getPitch()));
+        double smeared = midGrey(ctx.takeScreenshot("d3_turning_blur_on"));
+        check(smeared > sharp * 2 + 0.01, "a turning frame is smeared (" + sharp + " to " + smeared + ")");
         check(ctx.computeOnClient(mc -> com.tempestwings.PostFx.blurFrames) > 0, "motion blur pass ran");
         ctx.runOnClient(mc -> {
             WingConfig.motionBlur = false;
             mc.options.hudHidden = false;
         });
         server.runCommand("execute at @a run fill ~-12 ~ ~14 ~12 ~7 ~14 air");
+    }
+
+    private static Object field(Object screen, String name) {
+        try {
+            var f = com.tempestwings.WingsScreen.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(screen);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Share of in-between pixels where black pillars stand against the sky: only a smear creates many. */
+    private static double midGrey(java.nio.file.Path png) {
+        try {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+            int mid = 0;
+            int all = 0;
+            for (int y = img.getHeight() * 3 / 10; y < img.getHeight() / 2; y++) {
+                for (int x = 0; x < img.getWidth(); x++) {
+                    int c = img.getRGB(x, y);
+                    int light = ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3;
+                    mid += light > 40 && light < 150 ? 1 : 0;
+                    all++;
+                }
+            }
+            return (double) mid / all;
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     private static double brightness(java.nio.file.Path png) {

@@ -1034,10 +1034,11 @@ public class WingsScreen extends Screen {
         contentTop = py + HEADER;
         contentBottom = py + ph - 12;
 
-        // rail rows: two groups with a small label above each, steps shrink on short panels
+        // rail rows: two groups with a small label above each; steps shrink so every page and the card below fit
         int labels = 2 * 14;
-        int available = ph - 56 - labels;
-        navStep = Math.max(12, Math.min(24, available / Page.values().length));
+        int card = ph < 360 ? 0 : 38;
+        int available = ph - 44 - labels - card;
+        navStep = Math.max(10, Math.min(24, available / Page.values().length));
         int y = py + 40;
         Page[] all = Page.values();
         for (int i = 0; i < all.length; i++) {
