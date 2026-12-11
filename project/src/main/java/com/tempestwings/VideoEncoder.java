@@ -127,8 +127,13 @@ public final class VideoEncoder {
     /** Ends the stream and waits for FFmpeg. Null if the file is good, else why it is not. Blocks. */
     public String finish() {
         try {
+            // the writer may still be emptying the queue, but an FFmpeg that stopped reading must not hang us
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
             while (writer.isAlive() && !queue.offer(END, 100, TimeUnit.MILLISECONDS)) {
-                // the writer is still emptying the queue
+                if (System.nanoTime() > deadline) {
+                    process.destroyForcibly();
+                    return "FFmpeg stopped reading";
+                }
             }
             writer.join(60_000);
             if (!process.waitFor(60, TimeUnit.SECONDS)) {

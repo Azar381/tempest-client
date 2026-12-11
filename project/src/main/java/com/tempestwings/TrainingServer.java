@@ -43,7 +43,7 @@ public final class TrainingServer implements ModInitializer {
         BotCommand.Settings settings = request.settings().clamped();
         switch (request.action()) {
             case SUMMON -> PracticeBot.summon(server, player, settings);
-            case UPDATE -> PracticeBot.update(settings);
+            case UPDATE -> PracticeBot.update(player.getUuid(), settings);
             case RESET -> {
                 if (PracticeBot.hasSetup(player.getUuid())) {
                     PracticeBot.resetRound(server);
@@ -52,6 +52,10 @@ public final class TrainingServer implements ModInitializer {
                 }
             }
             case REMOVE -> {
+                if (PracticeBot.ownedByOther(player.getUuid())) {
+                    player.sendMessage(Text.literal("That session belongs to someone else"), true);
+                    return;
+                }
                 PracticeBot.clear(server);
                 PracticeBot.sendStatus(player);
                 player.sendMessage(Text.literal("Practice bot removed"), true);

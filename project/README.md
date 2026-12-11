@@ -120,7 +120,8 @@ and Fabric API in the server's `mods/` folder; the page shows **Server module: R
 **Not on this server** otherwise. A client alone cannot create an opponent on a server without it.
 
 - Permissions: in singleplayer or LAN only the host, and only while alone. On a dedicated server only operators, one
-  session at a time. The crystal bot does not detonate while another player is within 12 blocks.
+  session at a time. Other players cannot damage the bot,
+  and its crystal explosions hurt only the person training.
 - **Personality**: Custom tier, Beginner (HT5), Intermediate (LT3), Advanced (HT2) or Adaptive. Adaptive moves up or
   down one tier after each round, two when the winner kept more than 60 % health, and remembers where you are.
 - The page shows this session's rounds and your all-time wins and losses.

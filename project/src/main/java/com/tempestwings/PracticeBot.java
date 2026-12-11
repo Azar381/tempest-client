@@ -39,6 +39,8 @@ import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.World;
+import net.minecraft.world.explosion.Explosion;
+import net.minecraft.world.explosion.ExplosionBehavior;
 
 /**
  * The sparring partner: a vanilla mannequin (player model, equipment, health, knockback, totems) that this class
@@ -212,14 +214,19 @@ final class PracticeBot {
     }
 
     /** New switches and sliders for the running session; tier, mode, gear and health wait for the next summon. */
-    static void update(BotCommand.Settings s) {
-        if (setup != null) {
+    static void update(UUID player, BotCommand.Settings s) {
+        if (hasSetup(player)) {
             live = s;
         }
     }
 
+    /** The running or finished session belongs to somebody else. */
+    static boolean ownedByOther(UUID player) {
+        return setup != null && !setup.owner().equals(player);
+    }
+
     static boolean busyFor(UUID player) {
-        return current != null && setup != null && !setup.owner().equals(player);
+        return current != null && ownedByOther(player);
     }
 
     static void sendStatus(ServerPlayerEntity player) {
@@ -717,14 +724,22 @@ final class PracticeBot {
         crystal.discard();
         crystal = null;
         bot.swingHand(Hand.MAIN_HAND);
-        // never blow up near anyone who is not training
-        if (world.getPlayers().stream().anyMatch(o -> o != target && o.squaredDistanceTo(at) < 144)) {
-            return;
-        }
+        // the blast touches only the trainee: no bystanders, pets, villagers or dropped items
+        ExplosionBehavior onlyTrainee = new ExplosionBehavior() {
+            @Override
+            public boolean shouldDamage(Explosion explosion, Entity entity) {
+                return entity == target;
+            }
+
+            @Override
+            public float getKnockbackModifier(Entity entity) {
+                return entity == target ? super.getKnockbackModifier(entity) : 0f;
+            }
+        };
         float before = target.getHealth();
         // ExplosionSourceType.NONE: hurts and knocks back, but never breaks your blocks. The bot itself is immune.
         DamageSource source = world.getDifficulty() == Difficulty.PEACEFUL ? hitSource(world, at) : null;
-        world.createExplosion(bot, source, null, at.x, at.y, at.z, tier.crystalPower(), false,
+        world.createExplosion(bot, source, onlyTrainee, at.x, at.y, at.z, tier.crystalPower(), false,
                 World.ExplosionSourceType.NONE);
         float lost = before - target.getHealth();
         if (lost > 0f) {
@@ -752,6 +767,10 @@ final class PracticeBot {
         PracticeBot p = current;
         if (p == null || entity != p.bot) {
             return true;
+        }
+        // only the trainee fights this bot: nobody else can hurt it or change the trainee's results
+        if (source.getAttacker() instanceof ServerPlayerEntity other && !other.getUuid().equals(p.owner)) {
+            return false;
         }
         p.taken += amount;
         if (source.getAttacker() instanceof ServerPlayerEntity attacker

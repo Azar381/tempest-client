@@ -1213,6 +1213,8 @@ public class WingsScreen extends Screen {
         int x = openBox[0];
         int y = openBox[1];
         int w = openBox[2];
+        // the list can shrink while it is open (a recording deleted from the folder)
+        openFirst = Math.max(0, Math.min(openFirst, names.size() - 8));
         ctx.createNewRootLayer();
         rrect(ctx, x - 1, y - 1, w + 2, openBox[3] + 2, 5, Ui.alpha(acc, 0.7f));
         rrect(ctx, x, y, w, openBox[3], 4, th[1]);
