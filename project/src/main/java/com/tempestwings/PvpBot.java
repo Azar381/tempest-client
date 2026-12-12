@@ -94,13 +94,13 @@ public final class PvpBot {
         return PracticeBot.statsLine();
     }
 
-    /** Adds the items for your chosen kit to your inventory (vanilla /give, so it needs cheats or operator). */
+    /** Replaces your whole inventory with your chosen kit (vanilla /clear and /item, so it needs cheats or operator). */
     public static void giveKit(MinecraftClient mc) {
         if (mc.player == null) {
             return;
         }
         int mode = WingConfig.myKit == 0 ? WingConfig.botMode : WingConfig.myKit - 1;
-        for (String command : BotCommand.kit(mode)) {
+        for (String command : Kits.commands(mode, "@s")) {
             mc.player.networkHandler.sendChatCommand(command);
         }
         mc.player.sendMessage(Text.literal(BotCommand.MODES.get(BotCommand.clamp(mode, BotCommand.MODES))

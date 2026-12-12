@@ -23,6 +23,7 @@ import net.minecraft.item.AxeItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -87,8 +88,12 @@ final class PracticeBot {
     private final MannequinEntity bot;
     private final UUID owner;
     private final int tierIndex;
+    /** The kit picked in the menu (an index of {@link BotCommand#MODES}); {@code mode} is how it fights. */
+    private final int kit;
     private final int mode;
     private final String material;
+    /** The enchanted weapon the bot was dressed with, put back after eating. Null for "Copy my gear". */
+    private final ItemStack weapon;
     private final BotCommand.Tier tier;
     private final BotBrain brain;
     private final ThreadLocalRandom random = ThreadLocalRandom.current();
@@ -107,8 +112,10 @@ final class PracticeBot {
     private EndCrystalEntity crystal;
     private BlockPos obsidian;
 
-    private PracticeBot(MannequinEntity bot, Setup setup, int mode, String material) {
+    private PracticeBot(MannequinEntity bot, Setup setup, int kit, int mode, String material, ItemStack weapon) {
         this.bot = bot;
+        this.kit = kit;
+        this.weapon = weapon;
         this.owner = setup.owner();
         this.tierIndex = BotCommand.clamp(setup.tier(), BotCommand.TIERS);
         this.mode = mode;
@@ -164,8 +171,9 @@ final class PracticeBot {
         if (bot == null) {
             return;
         }
-        int m = BotCommand.clamp(s.mode(), BotCommand.MODES);
-        String material = BotCommand.material(s.gear(), m);
+        int kit = BotCommand.clamp(s.mode(), BotCommand.MODES);
+        int m = BotCommand.behaviour(kit);
+        String material = BotCommand.material(s.gear(), kit);
 
         double yaw = Math.toRadians(player.getYaw());
         bot.refreshPositionAndAngles(player.getX() - Math.sin(yaw) * 3, player.getY(),
@@ -179,13 +187,12 @@ final class PracticeBot {
         bot.addCommandTag(BotCommand.TAG);
         bot.getAttributeInstance(EntityAttributes.MAX_HEALTH).setBaseValue(s.health());
         bot.setHealth(s.health());
-        dress(bot, player, s, m, material);
+        ItemStack weapon = dress(world, bot, player, s, kit, m, material);
 
-        PracticeBot practice = new PracticeBot(bot, s, m, material);
-        if (practice.usesTotems()) {
-            bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
-        } else if (m == BotCommand.AXE) {
-            bot.equipStack(EquipmentSlot.OFFHAND, stack("shield"));
+        PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon);
+        if (practice.usesTotems() || m == BotCommand.AXE) {
+            // the kit's own off hand: a totem, or the enchanted shield of the axe fighter
+            bot.equipStack(EquipmentSlot.OFFHAND, build(world, Kits.piece(kit, Kits.OFFHAND), material));
         }
         world.spawnEntity(bot);
         current = practice;
@@ -193,7 +200,8 @@ final class PracticeBot {
     }
 
     /** Armour and weapon for the chosen gear option. "Copy my gear" reads your own equipment once, at summon. */
-    private static void dress(MannequinEntity bot, ServerPlayerEntity player, Setup s, int mode, String material) {
+    private static ItemStack dress(ServerWorld world, MannequinEntity bot, ServerPlayerEntity player, Setup s, int kit,
+                                   int mode, String material) {
         EquipmentSlot[] armour = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         if (s.gear() == BotCommand.COPY_GEAR) {
             for (EquipmentSlot slot : armour) {
@@ -202,15 +210,25 @@ final class PracticeBot {
             ItemStack held = player.getMainHandStack();
             bot.equipStack(EquipmentSlot.MAINHAND,
                     held.isEmpty() ? stack(BotCommand.weapon(mode, material)) : held.copy());
-            return;
+            return null;
         }
         if (s.gear() != BotCommand.NO_ARMOR) {
-            bot.equipStack(EquipmentSlot.HEAD, stack(material + "_helmet"));
-            bot.equipStack(EquipmentSlot.CHEST, stack(material + "_chestplate"));
-            bot.equipStack(EquipmentSlot.LEGS, stack(material + "_leggings"));
-            bot.equipStack(EquipmentSlot.FEET, stack(material + "_boots"));
+            for (int i = 0; i < armour.length; i++) {
+                bot.equipStack(armour[i], build(world, Kits.piece(kit, Kits.ARMOUR_SLOTS[i]), material));
+            }
         }
-        bot.equipStack(EquipmentSlot.MAINHAND, stack(BotCommand.weapon(mode, material)));
+        ItemStack weapon = build(world, Kits.weapon(kit), material);
+        bot.equipStack(EquipmentSlot.MAINHAND, weapon);
+        return weapon;
+    }
+
+    /** A stack of the kit piece in this material (netherite, iron...) with the kit's enchantments on it. */
+    private static ItemStack build(ServerWorld world, Kits.Piece piece, String material) {
+        ItemStack stack = stack(piece.itemIn(material));
+        var enchantments = world.getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
+        piece.enchants().forEach((id, level) -> stack.addEnchantment(
+                enchantments.getOrThrow(RegistryKey.of(RegistryKeys.ENCHANTMENT, Identifier.ofVanilla(id))), level));
+        return stack;
     }
 
     /** New switches and sliders for the running session; tier, mode, gear and health wait for the next summon. */
@@ -361,7 +379,8 @@ final class PracticeBot {
     }
 
     private boolean usesTotems() {
-        return mode == BotCommand.MACE || mode == BotCommand.SPEAR || mode == BotCommand.CRYSTAL;
+        return mode == BotCommand.MACE || mode == BotCommand.SPEAR || mode == BotCommand.CRYSTAL
+                || kit == BotCommand.CART || kit == BotCommand.NETHPOT;
     }
 
     private void think(ServerWorld world, ServerPlayerEntity target) {
@@ -516,7 +535,7 @@ final class PracticeBot {
     }
 
     private void updateLabel() {
-        String text = "PvP Bot [" + BotCommand.TIERS.get(tierIndex) + " " + BotCommand.MODES.get(mode) + "] "
+        String text = "PvP Bot [" + BotCommand.TIERS.get(tierIndex) + " " + BotCommand.MODES.get(kit) + "] "
                 + Math.max(0, Math.round(bot.getHealth())) + "/" + Math.round(bot.getMaxHealth());
         if (!text.equals(label)) {
             label = text;
@@ -654,8 +673,9 @@ final class PracticeBot {
     }
 
     private void hold(String id) {
-        if (!bot.getMainHandStack().isOf(Registries.ITEM.get(Identifier.ofVanilla(id)))) {
-            bot.equipStack(EquipmentSlot.MAINHAND, stack(id));
+        net.minecraft.item.Item want = Registries.ITEM.get(Identifier.ofVanilla(id));
+        if (!bot.getMainHandStack().isOf(want)) {
+            bot.equipStack(EquipmentSlot.MAINHAND, weapon != null && weapon.isOf(want) ? weapon.copy() : stack(id));
         }
     }
 

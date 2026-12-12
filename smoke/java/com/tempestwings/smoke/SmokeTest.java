@@ -2,8 +2,10 @@ package com.tempestwings.smoke;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TreeMap;
 
 import com.tempestwings.BotCommand;
+import com.tempestwings.Kits;
 import com.tempestwings.PvpBot;
 import com.tempestwings.TexturePacks;
 import com.tempestwings.WingConfig;
@@ -14,6 +16,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.block.Blocks;
 import net.minecraft.client.option.Perspective;
+import net.minecraft.component.DataComponentTypes;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
@@ -22,6 +25,7 @@ import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Hand;
@@ -98,6 +102,7 @@ public class SmokeTest implements FabricClientGameTest {
             recording(ctx);
             styles();
             bots(ctx, server);
+            kits(ctx, server);
             adaptive(ctx, server);
             menu(ctx);
             say("DONE");
@@ -533,6 +538,140 @@ public class SmokeTest implements FabricClientGameTest {
     }
 
     /** Beating an adaptive bot with full health moves it up the ladder, and the client remembers the tier. */
+    // ---- kits: what a player or a bot really holds, read back from the game ----
+
+    private static String enchants(ItemStack st) {
+        TreeMap<String, Integer> found = new TreeMap<>();
+        for (var e : st.getEnchantments().getEnchantmentEntries()) {
+            found.put(e.getKey().getKey().map(k -> k.getValue().getPath()).orElse("?"), e.getIntValue());
+        }
+        return found.toString();
+    }
+
+    /** Empty when the stack is the piece (item, enchantments, and for your inventory count and potion type). */
+    private static String problem(ItemStack st, Kits.Piece p, String wantItem, boolean inventory) {
+        String got = Registries.ITEM.getId(st.getItem()).getPath();
+        if (!got.equals(wantItem)) {
+            return " " + p.slot() + " is " + got + " not " + wantItem + ";";
+        }
+        if (!enchants(st).equals(new TreeMap<>(p.enchants()).toString())) {
+            return " " + p.slot() + " " + got + " has " + enchants(st) + " not " + new TreeMap<>(p.enchants()) + ";";
+        }
+        if (inventory && st.getCount() != p.count()) {
+            return " " + p.slot() + " " + got + " x" + st.getCount() + " not x" + p.count() + ";";
+        }
+        if (inventory && p.components().contains("potion_contents")) {
+            String want = p.components().replaceAll(".*potion:\"minecraft:([a-z_]+)\".*", "$1");
+            var contents = st.get(DataComponentTypes.POTION_CONTENTS);
+            String have = contents == null ? "none" : contents.potion().flatMap(e -> e.getKey())
+                    .map(k -> k.getValue().getPath()).orElse("none");
+            if (!have.equals(want)) {
+                return " " + p.slot() + " potion " + have + " not " + want + ";";
+            }
+        }
+        return "";
+    }
+
+    private static ItemStack slotStack(ServerPlayerEntity p, String slot) {
+        return switch (slot) {
+            case "armor.head" -> p.getEquippedStack(EquipmentSlot.HEAD);
+            case "armor.chest" -> p.getEquippedStack(EquipmentSlot.CHEST);
+            case "armor.legs" -> p.getEquippedStack(EquipmentSlot.LEGS);
+            case "armor.feet" -> p.getEquippedStack(EquipmentSlot.FEET);
+            case "weapon.offhand" -> p.getEquippedStack(EquipmentSlot.OFFHAND);
+            default -> p.getInventory().getStack(slot.startsWith("hotbar.")
+                    ? Integer.parseInt(slot.substring(7)) : 9 + Integer.parseInt(slot.substring(10)));
+        };
+    }
+
+    /** Your inventory against the kit: every piece in its slot and nothing else anywhere. */
+    private static String playerProblems(MinecraftServer s, int mode) {
+        ServerPlayerEntity p = player(s);
+        StringBuilder bad = new StringBuilder();
+        for (Kits.Piece piece : Kits.kit(mode)) {
+            bad.append(problem(slotStack(p, piece.slot()), piece, piece.item(), true));
+        }
+        int stacks = 0;
+        for (int i = 0; i < 36; i++) {
+            stacks += p.getInventory().getStack(i).isEmpty() ? 0 : 1;
+        }
+        for (EquipmentSlot slot : new EquipmentSlot[] {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS,
+                EquipmentSlot.FEET, EquipmentSlot.OFFHAND}) {
+            stacks += p.getEquippedStack(slot).isEmpty() ? 0 : 1;
+        }
+        if (stacks != Kits.kit(mode).size()) {
+            bad.append(" holds ").append(stacks).append(" stacks, the kit has ").append(Kits.kit(mode).size()).append(';');
+        }
+        return bad.length() > 400 ? bad.substring(0, 400) : bad.toString();
+    }
+
+    /** The bot's armour, weapon and off hand against the kit (in the material its gear option picks). */
+    private static String botProblems(MinecraftServer s, int mode) {
+        MannequinEntity b = bot(s);
+        if (b == null) {
+            return " no bot;";
+        }
+        String material = BotCommand.material(0, mode);
+        StringBuilder bad = new StringBuilder();
+        String[] slots = {"armor.head", "armor.chest", "armor.legs", "armor.feet"};
+        EquipmentSlot[] equip = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+        for (int i = 0; i < slots.length; i++) {
+            Kits.Piece p = Kits.piece(mode, slots[i]);
+            bad.append(problem(b.getEquippedStack(equip[i]), p, p.itemIn(material), false));
+        }
+        Kits.Piece weapon = Kits.weapon(mode);
+        bad.append(problem(b.getMainHandStack(), weapon, weapon.itemIn(material), false));
+        int fight = BotCommand.behaviour(mode);
+        boolean offhand = fight == BotCommand.MACE || fight == BotCommand.SPEAR || fight == BotCommand.CRYSTAL
+                || fight == BotCommand.AXE || mode == BotCommand.CART || mode == BotCommand.NETHPOT;
+        Kits.Piece off = Kits.piece(mode, Kits.OFFHAND);
+        if (offhand) {
+            bad.append(problem(b.getOffHandStack(), off, off.item(), false));
+        }
+        return bad.toString();
+    }
+
+    private void kits(ClientGameTestContext ctx, TestServerContext server) {
+        ctx.runOnClient(PvpBot::remove);
+        ctx.waitTicks(2);
+        for (int m = 0; m < BotCommand.MODES.size(); m++) {
+            String name = BotCommand.MODES.get(m);
+            // leftovers of the "previous kit": the clear must wipe them
+            server.runCommand("item replace entity @a inventory.26 with minecraft:dirt 5");
+            server.runCommand("item replace entity @a weapon.offhand with minecraft:stick");
+            for (String command : Kits.commands(m, "@a")) {
+                server.runCommand(command);
+            }
+            ctx.waitTicks(2);
+            final int mode = m;
+            String bad = server.computeOnServer(s -> playerProblems(s, mode));
+            check(bad.isEmpty(), name + " kit fills your inventory exactly" + bad);
+        }
+        // the menu button: pick Crystal under "Player kit", press Give kit
+        ctx.runOnClient(mc -> {
+            WingConfig.myKit = BotCommand.CRYSTAL + 1;
+            PvpBot.giveKit(mc);
+        });
+        ctx.waitTicks(10);
+        String bad = server.computeOnServer(s -> playerProblems(s, BotCommand.CRYSTAL));
+        check(bad.isEmpty(), "the Give kit button gives the Crystal kit" + bad);
+        ctx.runOnClient(mc -> WingConfig.myKit = 0);
+        boolean anchors = server.computeOnServer(s -> {
+            int anchor = 0;
+            int glow = 0;
+            for (int i = 0; i < 36; i++) {
+                ItemStack st = player(s).getInventory().getStack(i);
+                anchor += st.isOf(Items.RESPAWN_ANCHOR) ? st.getCount() : 0;
+                glow += st.isOf(Items.GLOWSTONE) ? st.getCount() : 0;
+            }
+            return anchor >= 128 && glow >= 128;
+        });
+        check(anchors, "the Crystal kit holds respawn anchors and glowstone");
+        // back to how the later checks expect the player: nothing carried but the diamond helmet
+        server.runCommand("clear @a");
+        server.runCommand("item replace entity @a armor.head with diamond_helmet");
+    }
+
     private void adaptive(ClientGameTestContext ctx, TestServerContext server) {
         check(ctx.computeOnClient(mc -> PvpBot.available()), "training module reachable from the client");
         ctx.runOnClient(mc -> {
@@ -696,6 +835,9 @@ public class SmokeTest implements FabricClientGameTest {
             if (start == null) {
                 continue;
             }
+            final int kitMode = mode;
+            String worn = server.computeOnServer(s -> botProblems(s, kitMode));
+            check(worn.isEmpty(), name + " bot wears its enchanted kit" + worn);
             double maxY = 0;
             double moved = 0;
             double lost = 0;
@@ -735,7 +877,7 @@ public class SmokeTest implements FabricClientGameTest {
                     maxY, maxVy, air, near == null ? "?" : near[0], near == null ? "?" : near[1], lost, sawCrystal);
             check(moved > 0.3, name + " bot moves" + facts);
             check(lost > 0, name + " bot damages you on Peaceful" + facts);
-            if (mode == BotCommand.MACE || mode == BotCommand.SPEAR) {
+            if (BotCommand.behaviour(mode) == BotCommand.MACE || mode == BotCommand.SPEAR) {
                 check(maxY > 1.4 && maxVy > 0.5, name + " bot leaps" + facts);
             }
             if (mode == BotCommand.CRYSTAL) {

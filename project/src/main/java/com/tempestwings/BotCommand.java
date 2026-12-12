@@ -1,24 +1,29 @@
 package com.tempestwings;
 
 import java.util.List;
+import java.util.stream.Stream;
 
-/** Practice bot data: tiers, modes, gear, damage and your /give kit. No Minecraft classes. */
+/** Practice bot data: tiers, modes, gear and damage (the kits are in {@link Kits}). No Minecraft classes. */
 public final class BotCommand {
     private BotCommand() {}
 
     /** Community tier ladder, weakest first (index = tier). */
     public static final List<String> TIERS =
             List.of("LT5", "HT5", "LT4", "HT4", "LT3", "HT3", "LT2", "HT2", "LT1", "HT1");
-    public static final List<String> MODES = List.of("Sword", "Axe", "Mace", "Spear + Mace", "Crystal");
+    /** The first five fight with their own behaviour; the last three are kits that reuse one (see {@link #behaviour}). */
+    public static final List<String> MODES =
+            List.of("Sword", "Axe + Shield", "Mace", "Spear + Mace", "Crystal", "Elytra + Mace", "Minecart", "NethPot");
     public static final List<String> GEARS =
             List.of("Mode kit", "Iron", "Diamond", "Netherite", "No armor", "Copy my gear");
-    public static final List<String> MY_KITS =
-            List.of("Match bot mode", "Sword", "Axe", "Mace", "Spear + Mace", "Crystal");
+    public static final List<String> MY_KITS = Stream.concat(Stream.of("Match bot mode"), MODES.stream()).toList();
     public static final int SWORD = 0;
     public static final int AXE = 1;
     public static final int MACE = 2;
     public static final int SPEAR = 3;
     public static final int CRYSTAL = 4;
+    public static final int ELYTRA_MACE = 5;
+    public static final int CART = 6;
+    public static final int NETHPOT = 7;
     public static final int NO_ARMOR = 4;
     public static final int COPY_GEAR = 5;
 
@@ -124,18 +129,30 @@ public final class BotCommand {
         return Math.max(0, Math.min(list.size() - 1, i));
     }
 
+    /**
+     * The fighting style a mode plays with. Elytra + Mace leaps like Mace; Minecart and NethPot fight with a sword.
+     * The bot cannot glide, lay rails or throw potions: it wears and holds the kit and fights in the same way.
+     */
+    public static int behaviour(int mode) {
+        return switch (clamp(mode, MODES)) {
+            case ELYTRA_MACE -> MACE;
+            case CART, NETHPOT -> SWORD;
+            default -> clamp(mode, MODES);
+        };
+    }
+
     /** Armour and weapon material. "Mode kit" is the same for every tier, as in tier testing. */
     public static String material(int gear, int mode) {
         int g = clamp(gear, GEARS);
         if (g >= 1 && g <= 3) {
             return GEARS.get(g).toLowerCase(java.util.Locale.ROOT);
         }
-        return mode == CRYSTAL ? "netherite" : "diamond";
+        return mode == CRYSTAL || mode == NETHPOT ? "netherite" : "diamond";
     }
 
     /** Item id of the weapon the bot holds between attacks (mace mode fights on the ground with a sword). */
     public static String weapon(int mode, String material) {
-        return switch (clamp(mode, MODES)) {
+        return switch (behaviour(mode)) {
             case AXE -> material + "_axe";
             case MACE -> "mace"; // the mace has no material variants
             case SPEAR -> material + "_spear";
@@ -145,7 +162,7 @@ public final class BotCommand {
 
     /** Ticks between two hits with that weapon. */
     public static int weaponTicks(int mode) {
-        return switch (clamp(mode, MODES)) {
+        return switch (behaviour(mode)) {
             case AXE -> 20;
             case SPEAR -> 17;
             default -> 12;
@@ -155,7 +172,7 @@ public final class BotCommand {
     /** Damage of one ordinary hit, before your armour. */
     public static float meleeDamage(int mode, String material) {
         int m = material.equals("iron") ? 0 : material.equals("diamond") ? 1 : 2;
-        return switch (clamp(mode, MODES)) {
+        return switch (behaviour(mode)) {
             case AXE -> m == 2 ? 10f : 9f;
             case SPEAR -> 3f + m;
             default -> 6f + m;
@@ -169,23 +186,5 @@ public final class BotCommand {
         }
         double bonus = fall <= 3 ? 4 * fall : fall <= 8 ? 12 + 2 * (fall - 3) : 22 + (fall - 8);
         return (float) (6 + bonus);
-    }
-
-    /** The /give commands that put the matching practice kit in your own inventory. */
-    public static List<String> kit(int mode) {
-        List<String> items = switch (clamp(mode, MODES)) {
-            case AXE -> List.of("diamond_axe 1", "diamond_sword 1", "shield 1", "golden_apple 8",
-                    "diamond_helmet 1", "diamond_chestplate 1", "diamond_leggings 1", "diamond_boots 1");
-            case MACE -> List.of("mace 1", "wind_charge 64", "elytra 1", "golden_apple 8", "totem_of_undying 1",
-                    "diamond_helmet 1", "diamond_leggings 1", "diamond_boots 1");
-            case SPEAR -> List.of("diamond_spear 1", "mace 1", "wind_charge 64", "golden_apple 8", "totem_of_undying 1",
-                    "diamond_helmet 1", "diamond_chestplate 1", "diamond_leggings 1", "diamond_boots 1");
-            case CRYSTAL -> List.of("end_crystal 64", "obsidian 64", "totem_of_undying 1", "totem_of_undying 1",
-                    "golden_apple 16", "netherite_sword 1", "netherite_helmet 1", "netherite_chestplate 1",
-                    "netherite_leggings 1", "netherite_boots 1");
-            default -> List.of("diamond_sword 1", "shield 1", "golden_apple 8",
-                    "diamond_helmet 1", "diamond_chestplate 1", "diamond_leggings 1", "diamond_boots 1");
-        };
-        return items.stream().map(s -> "give @s minecraft:" + s).toList();
     }
 }

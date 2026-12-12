@@ -10,6 +10,118 @@ public class SelfCheck {
         if (!ok) throw new AssertionError(what);
     }
 
+    static final java.util.Map<String, Integer> MAX = java.util.Map.ofEntries(
+            java.util.Map.entry("protection", 4), java.util.Map.entry("blast_protection", 4),
+            java.util.Map.entry("feather_falling", 4), java.util.Map.entry("respiration", 3),
+            java.util.Map.entry("aqua_affinity", 1), java.util.Map.entry("depth_strider", 3),
+            java.util.Map.entry("unbreaking", 3), java.util.Map.entry("mending", 1),
+            java.util.Map.entry("sharpness", 5), java.util.Map.entry("sweeping_edge", 3),
+            java.util.Map.entry("fire_aspect", 2), java.util.Map.entry("knockback", 2),
+            java.util.Map.entry("density", 5), java.util.Map.entry("breach", 4), java.util.Map.entry("wind_burst", 3),
+            java.util.Map.entry("lunge", 3), java.util.Map.entry("power", 5), java.util.Map.entry("flame", 1),
+            java.util.Map.entry("quick_charge", 3), java.util.Map.entry("multishot", 1),
+            java.util.Map.entry("efficiency", 5));
+
+    /** Which items an enchantment may go on (a regex on the item id); unlisted ones go on any durable item. */
+    static final java.util.Map<String, String> WHERE = java.util.Map.ofEntries(
+            java.util.Map.entry("protection", ".*_(helmet|chestplate|leggings|boots)"),
+            java.util.Map.entry("blast_protection", ".*_(helmet|chestplate|leggings|boots)"),
+            java.util.Map.entry("feather_falling", ".*_boots"), java.util.Map.entry("depth_strider", ".*_boots"),
+            java.util.Map.entry("respiration", ".*_helmet"), java.util.Map.entry("aqua_affinity", ".*_helmet"),
+            java.util.Map.entry("sharpness", ".*_(sword|axe)"), java.util.Map.entry("sweeping_edge", ".*_sword"),
+            java.util.Map.entry("fire_aspect", ".*_sword"), java.util.Map.entry("knockback", ".*_sword"),
+            java.util.Map.entry("density", "mace"), java.util.Map.entry("breach", "mace"),
+            java.util.Map.entry("wind_burst", "mace"), java.util.Map.entry("lunge", ".*_spear"),
+            java.util.Map.entry("power", "bow"), java.util.Map.entry("flame", "bow"),
+            java.util.Map.entry("quick_charge", "crossbow"), java.util.Map.entry("multishot", "crossbow"),
+            java.util.Map.entry("efficiency", ".*_(pickaxe|axe)"));
+
+    static final java.util.List<java.util.Set<String>> EXCLUSIVE = java.util.List.of(
+            java.util.Set.of("protection", "blast_protection"), java.util.Set.of("sharpness", "density", "breach"));
+
+    static int maxStack(String item) {
+        if (item.matches(".*_(helmet|chestplate|leggings|boots|sword|axe|pickaxe|spear)|mace|bow|crossbow|shield|elytra"
+                + "|totem_of_undying|flint_and_steel|tnt_minecart|potion|splash_potion")) return 1;
+        return item.equals("ender_pearl") ? 16 : 64;
+    }
+
+    /** Every kit: legal slots, stack sizes, enchantments, and the items a player of that style needs. */
+    static void kits() {
+        must(BotCommand.MODES.size() == 8 && BotCommand.MY_KITS.size() == 9, "eight kits plus match-mode");
+        for (int m = 0; m < BotCommand.MODES.size(); m++) {
+            String name = BotCommand.MODES.get(m);
+            java.util.Set<String> slots = new java.util.HashSet<>();
+            java.util.Map<String, Integer> have = new java.util.HashMap<>();
+            for (Kits.Piece p : Kits.kit(m)) {
+                must(slots.add(p.slot()), name + " slot used twice: " + p.slot());
+                must(p.slot().matches("hotbar\\.[0-8]|inventory\\.([0-9]|1[0-9]|2[0-6])|armor\\.(head|chest|legs|feet)"
+                        + "|weapon\\.offhand"), name + " bad slot " + p.slot());
+                must(p.count() >= 1 && p.count() <= maxStack(p.item()), name + " bad count " + p.item() + " x" + p.count());
+                have.merge(p.item(), p.count(), Integer::sum);
+                must(java.util.regex.Pattern.matches("[a-z_]+", p.item()), name + " bad item " + p.item());
+                for (var e : p.enchants().entrySet()) {
+                    Integer max = MAX.get(e.getKey());
+                    must(max != null && e.getValue() >= 1 && e.getValue() <= max, name + " bad enchant " + e);
+                    String where = WHERE.get(e.getKey());
+                    must(where == null || p.item().matches(where), name + ": " + e.getKey() + " on " + p.item());
+                    must(maxStack(p.item()) == 1, name + ": enchanted stack " + p.item());
+                }
+                for (var group : EXCLUSIVE) {
+                    must(p.enchants().keySet().stream().filter(group::contains).count() <= 1,
+                            name + ": exclusive enchantments on " + p.item());
+                }
+                must(!p.enchants().containsKey("mending") || !p.enchants().containsKey("infinity"), "mending+infinity");
+                // a durable item the kit relies on is enchanted: weapons, armour, shield, bow, tools
+                if (p.item().matches(".*_(helmet|chestplate|leggings|boots|sword|axe|pickaxe|spear)|mace|bow|crossbow"
+                        + "|shield|elytra")) {
+                    must(!p.enchants().isEmpty(), name + ": unenchanted " + p.item());
+                }
+            }
+            for (String slot : Kits.ARMOUR_SLOTS) must(slots.contains(slot), name + " has no " + slot);
+            must(Kits.weapon(m) != null && Kits.weapon(m).slot().equals("hotbar.0"), name + " weapon in slot 1");
+            must(Kits.piece(m, Kits.OFFHAND) != null, name + " off hand");
+            // what the bot dresses must match what BotCommand says it fights with
+            String material = BotCommand.material(0, m);
+            must(Kits.weapon(m).itemIn(material).equals(BotCommand.weapon(m, material)),
+                    name + " bot weapon " + Kits.weapon(m).itemIn(material) + " vs " + BotCommand.weapon(m, material));
+            // no old-kit leftovers: the command list clears first, then fills slots only
+            var cmds = Kits.commands(m, "@s");
+            must(cmds.get(0).equals("clear @s") && cmds.size() == Kits.kit(m).size() + 1, name + " commands");
+            for (String c : cmds.subList(1, cmds.size())) {
+                must(c.matches("item replace entity @s [a-z.0-9]+ with minecraft:[a-z_]+(\\[.*\\])? [0-9]+"), "command " + c);
+                must(c.chars().filter(ch -> ch == '[').count() == c.chars().filter(ch -> ch == ']').count()
+                        && c.chars().filter(ch -> ch == '{').count() == c.chars().filter(ch -> ch == '}').count(),
+                        "unbalanced " + c);
+            }
+            // totems: the five totem styles carry at least two spare
+            if (m != BotCommand.SWORD && m != BotCommand.AXE) {
+                must(Kits.piece(m, Kits.OFFHAND).item().equals("totem_of_undying") && have.get("totem_of_undying") >= 3,
+                        name + " totems");
+            }
+            must(have.containsKey("golden_apple") || have.containsKey("enchanted_golden_apple"), name + " healing");
+        }
+        java.util.Map<String, Integer> crystal = new java.util.HashMap<>();
+        for (Kits.Piece p : Kits.kit(BotCommand.CRYSTAL)) crystal.merge(p.item(), p.count(), Integer::sum);
+        for (String need : new String[] {"respawn_anchor", "glowstone", "obsidian", "end_crystal", "netherite_sword",
+                "totem_of_undying", "golden_apple", "ender_pearl"}) {
+            must(crystal.containsKey(need), "crystal kit has " + need);
+        }
+        must(crystal.get("respawn_anchor") >= 128 && crystal.get("glowstone") >= 128 && crystal.get("end_crystal") >= 128
+                && crystal.get("totem_of_undying") == 8, "crystal kit quantities " + crystal);
+        must(Kits.piece(BotCommand.ELYTRA_MACE, "armor.chest").item().equals("elytra"), "elytra in the chest slot");
+        must(Kits.kit(BotCommand.NETHPOT).stream().filter(p -> p.item().equals("splash_potion")).count() == 21,
+                "21 healing potions");
+        // the mace kits carry both a Density and a Breach mace: they cannot share one
+        must(Kits.kit(BotCommand.MACE).stream().filter(p -> p.item().equals("mace")).count() == 2, "two maces");
+        must(Kits.stackText(Kits.weapon(BotCommand.MACE)).equals("minecraft:mace[minecraft:enchantments={"
+                + "\"minecraft:density\":5,\"minecraft:wind_burst\":1,\"minecraft:unbreaking\":3,"
+                + "\"minecraft:mending\":1}]"), "mace component text");
+        must(BotCommand.behaviour(BotCommand.ELYTRA_MACE) == BotCommand.MACE
+                && BotCommand.behaviour(BotCommand.CART) == BotCommand.SWORD
+                && BotCommand.behaviour(BotCommand.NETHPOT) == BotCommand.SWORD
+                && BotCommand.behaviour(BotCommand.CRYSTAL) == BotCommand.CRYSTAL, "behaviour mapping");
+    }
+
     public static void main(String[] args) throws Exception {
         // camera presets
         must(CameraPath.PRESETS.length == CameraPath.PRESET_NAMES.length, "preset names");
@@ -36,19 +148,19 @@ public class SelfCheck {
         must(BotCommand.tier(99) == BotCommand.tier(9) && BotCommand.tier(-3) == BotCommand.tier(0), "tier clamped");
 
         for (int m = 0; m < BotCommand.MODES.size(); m++) {
-            must(!BotCommand.kit(m).isEmpty(), "kit " + m);
-            for (String line : BotCommand.kit(m)) must(line.startsWith("give @s minecraft:"), "kit command " + line);
-            String hand = BotCommand.weapon(m, BotCommand.material(m, 0));
+            String hand = BotCommand.weapon(m, BotCommand.material(0, m));
             must(!hand.contains("mace") || hand.equals("mace"), "mace has no material variants: " + hand);
             must(BotCommand.weaponTicks(m) > 0 && hand.matches("[a-z_]+"), "weapon " + m);
             must(BotCommand.meleeDamage(m, "netherite") >= BotCommand.meleeDamage(m, "iron"), "damage " + m);
         }
+        kits();
         must(BotCommand.weapon(BotCommand.MACE, "netherite").equals("mace"), "the mace bot holds a mace");
         must(BotCommand.weapon(BotCommand.SPEAR, "diamond").equals("diamond_spear"), "the spear bot holds a spear");
         must(BotCommand.MY_KITS.size() == BotCommand.MODES.size() + 1, "player kits");
         must(BotCommand.GEARS.size() == 6, "gear options");
         must(BotCommand.material(1, 0).equals("iron") && BotCommand.material(3, 0).equals("netherite"), "gear material");
-        must(BotCommand.material(0, 0).equals("diamond") && BotCommand.material(4, 0).equals("diamond"), "kit material");
+        must(BotCommand.material(0, 0).equals("diamond") && BotCommand.material(0, 4).equals("netherite")
+                && BotCommand.material(0, BotCommand.NETHPOT).equals("netherite"), "kit material");
         must(BotCommand.material(5, 0).equals("diamond"), "copy gear material");
         must(BotCommand.smashDamage(1) == 6f && BotCommand.smashDamage(3) == 18f
                 && BotCommand.smashDamage(8) == 28f && BotCommand.smashDamage(10) == 30f, "smash");
