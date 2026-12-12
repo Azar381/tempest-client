@@ -122,6 +122,36 @@ public class SelfCheck {
                 && BotCommand.behaviour(BotCommand.CRYSTAL) == BotCommand.CRYSTAL, "behaviour mapping");
     }
 
+    /** The seven totem designs: the user's table, the files inside the resources, and the item definition. */
+    static void totems() throws Exception {
+        String[][] table = {{"Ciel 1", "483044", "1001"}, {"Alya", "483045", "1002"}, {"Haimiya", "483046", "1003"},
+                {"Kurumi 1", "483047", "1004"}, {"Female Rimuru", "483048", "1005"},
+                {"Kurumi 2", "483049", "1006"}, {"Ciel 2", "483050", "1007"}};
+        must(Totems.ALL.size() == 7, "seven totems");
+        java.nio.file.Path assets = java.nio.file.Path.of("src/main/resources/assets");
+        String definition = java.nio.file.Files.readString(assets.resolve("minecraft/items/totem_of_undying.json"));
+        java.util.Set<Integer> data = new java.util.HashSet<>();
+        for (int i = 0; i < table.length; i++) {
+            Totems.Totem t = Totems.ALL.get(i);
+            must(t.name().equals(table[i][0]) && t.assetId() == Integer.parseInt(table[i][1])
+                    && t.modelData() == Integer.parseInt(table[i][2]), "mapping of " + table[i][0]);
+            must(data.add(t.modelData()), "model data is unique: " + t.modelData());
+            java.nio.file.Path png = assets.resolve("tempestwings/" + t.texturePath());
+            java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(png.toFile());
+            must(image != null && image.getWidth() == 256 && image.getHeight() == 256, t.name() + " png is 256x256");
+            String model = java.nio.file.Files.readString(assets.resolve("tempestwings/models/item/totem/"
+                    + t.assetId() + ".json"));
+            must(model.contains("\"" + t.modelId() + "\"") && model.contains("minecraft:item/generated"),
+                    t.name() + " model points at its texture");
+            must(definition.contains("\"threshold\": " + t.modelData() + ".0")
+                    && definition.contains("\"" + t.modelId() + "\""), t.name() + " item definition entry");
+        }
+        must(definition.contains("\"minecraft:item/totem_of_undying\""), "vanilla totem stays the fallback");
+        must(Totems.at(-1) == null, "no design chosen means the vanilla totem");
+        must(Totems.at(4).name().equals("Female Rimuru"), "selection by index");
+        must(Totems.at(99) == null && Totems.at(7) == null, "an out of range index is vanilla");
+    }
+
     public static void main(String[] args) throws Exception {
         // camera presets
         must(CameraPath.PRESETS.length == CameraPath.PRESET_NAMES.length, "preset names");
@@ -154,6 +184,7 @@ public class SelfCheck {
             must(BotCommand.meleeDamage(m, "netherite") >= BotCommand.meleeDamage(m, "iron"), "damage " + m);
         }
         kits();
+        totems();
         must(BotCommand.weapon(BotCommand.MACE, "netherite").equals("mace"), "the mace bot holds a mace");
         must(BotCommand.weapon(BotCommand.SPEAR, "diamond").equals("diamond_spear"), "the spear bot holds a spear");
         must(BotCommand.MY_KITS.size() == BotCommand.MODES.size() + 1, "player kits");

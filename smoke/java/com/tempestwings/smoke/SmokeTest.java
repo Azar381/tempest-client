@@ -7,6 +7,7 @@ import java.util.TreeMap;
 import com.tempestwings.BotCommand;
 import com.tempestwings.Kits;
 import com.tempestwings.PvpBot;
+import com.tempestwings.Totems;
 import com.tempestwings.TexturePacks;
 import com.tempestwings.WingConfig;
 
@@ -105,6 +106,7 @@ public class SmokeTest implements FabricClientGameTest {
             kits(ctx, server);
             adaptive(ctx, server);
             menu(ctx);
+            totems(ctx, server);
             say("DONE");
         }
         // thrown at the end so one run reports every failed check
@@ -201,7 +203,7 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.waitTicks(15);
             ctx.takeScreenshot("g" + i + "_menu");
         }
-        for (String name : new String[] {"TRAINING", "RECORD", "VISUALS"}) {
+        for (String name : new String[] {"TRAINING", "RECORD", "VISUALS", "RESOURCES"}) {
             ctx.setScreen(() -> new com.tempestwings.WingsScreen());
             ctx.runOnClient(mc -> {
               try {
@@ -631,6 +633,19 @@ public class SmokeTest implements FabricClientGameTest {
         return bad.toString();
     }
 
+    /** Waits up to three seconds for the player's inventory to match a kit (chat commands arrive a few ticks late). */
+    private static String waitKit(ClientGameTestContext ctx, TestServerContext server, int mode) {
+        String bad = "";
+        for (int t = 0; t < 60; t += 5) {
+            ctx.waitTicks(5);
+            bad = server.computeOnServer(s -> playerProblems(s, mode));
+            if (bad.isEmpty()) {
+                break;
+            }
+        }
+        return bad;
+    }
+
     private void kits(ClientGameTestContext ctx, TestServerContext server) {
         ctx.runOnClient(PvpBot::remove);
         ctx.waitTicks(2);
@@ -648,12 +663,20 @@ public class SmokeTest implements FabricClientGameTest {
             check(bad.isEmpty(), name + " kit fills your inventory exactly" + bad);
         }
         // the menu button: pick Crystal under "Player kit", press Give kit
+        // the button sends the commands as the player, so it needs cheats: the check says which way it worked
         ctx.runOnClient(mc -> {
             WingConfig.myKit = BotCommand.CRYSTAL + 1;
             PvpBot.giveKit(mc);
         });
-        ctx.waitTicks(10);
-        String bad = server.computeOnServer(s -> playerProblems(s, BotCommand.CRYSTAL));
+        String bad = waitKit(ctx, server, BotCommand.CRYSTAL);
+        if (!bad.isEmpty()) {
+            System.out.println("SMOKE INFO Give kit did nothing for a player without operator rights:" + bad);
+            server.runCommand("op @a");
+            ctx.runOnClient(PvpBot::giveKit);
+            bad = waitKit(ctx, server, BotCommand.CRYSTAL);
+        } else {
+            System.out.println("SMOKE INFO Give kit worked without extra operator rights");
+        }
         check(bad.isEmpty(), "the Give kit button gives the Crystal kit" + bad);
         ctx.runOnClient(mc -> WingConfig.myKit = 0);
         boolean anchors = server.computeOnServer(s -> {
@@ -670,6 +693,178 @@ public class SmokeTest implements FabricClientGameTest {
         // back to how the later checks expect the player: nothing carried but the diamond helmet
         server.runCommand("clear @a");
         server.runCommand("item replace entity @a armor.head with diamond_helmet");
+    }
+
+    /** Mean colour difference of the lower right of two screenshots: where the held item is drawn. */
+    private static double handDiff(java.nio.file.Path a, java.nio.file.Path b) {
+        try {
+            java.awt.image.BufferedImage x = javax.imageio.ImageIO.read(a.toFile());
+            java.awt.image.BufferedImage y = javax.imageio.ImageIO.read(b.toFile());
+            double sum = 0;
+            int n = 0;
+            for (int py = x.getHeight() * 40 / 100; py < x.getHeight(); py += 3) {
+                for (int px = x.getWidth() * 50 / 100; px < x.getWidth(); px += 3) {
+                    int c = x.getRGB(px, py);
+                    int d = y.getRGB(px, py);
+                    sum += (Math.abs((c >> 16 & 255) - (d >> 16 & 255)) + Math.abs((c >> 8 & 255) - (d >> 8 & 255))
+                            + Math.abs((c & 255) - (d & 255))) / 3.0;
+                    n++;
+                }
+            }
+            return sum / n;
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private void totems(ClientGameTestContext ctx, TestServerContext server) {
+        // the artwork, models and the model-data mapping are in the jar and found by the game's resource manager
+        boolean[] found = ctx.computeOnClient(mc -> {
+            boolean[] ok = new boolean[Totems.ALL.size() * 2 + 1];
+            for (int i = 0; i < Totems.ALL.size(); i++) {
+                Totems.Totem t = Totems.ALL.get(i);
+                ok[2 * i] = mc.getResourceManager().getResource(
+                        net.minecraft.util.Identifier.of("tempestwings", t.texturePath())).isPresent();
+                ok[2 * i + 1] = mc.getResourceManager().getResource(net.minecraft.util.Identifier.of("tempestwings",
+                        "models/item/totem/" + t.assetId() + ".json")).isPresent();
+            }
+            ok[ok.length - 1] = mc.getResourceManager().getResource(
+                    net.minecraft.util.Identifier.ofVanilla("items/totem_of_undying.json")).map(r -> {
+                        try (var in = r.getInputStream()) {
+                            String text = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                            for (Totems.Totem t : Totems.ALL) {
+                                if (!text.contains(t.modelId()) || !text.contains(t.modelData() + ".0")) {
+                                    return false;
+                                }
+                            }
+                            return true;
+                        } catch (java.io.IOException e) {
+                            return false;
+                        }
+                    }).orElse(false);
+            return ok;
+        });
+        for (int i = 0; i < Totems.ALL.size(); i++) {
+            Totems.Totem t = Totems.ALL.get(i);
+            check(found[2 * i] && found[2 * i + 1], t.name() + " (" + t.assetId() + ", data " + t.modelData()
+                    + ") artwork and model are found");
+        }
+        check(found[found.length - 1], "the totem item definition maps all seven model-data values");
+
+        // the menu: the gallery is on the Style Library page; click a card, then vanilla
+        ctx.setScreen(() -> new com.tempestwings.WingsScreen());
+        ctx.runOnClient(mc -> {
+            try {
+                var f = com.tempestwings.WingsScreen.class.getDeclaredField("page");
+                f.setAccessible(true);
+                for (Object value : f.getType().getEnumConstants()) {
+                    if (((Enum<?>) value).name().equals("RESOURCES")) {
+                        f.set(mc.currentScreen, value);
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+            WingConfig.customTotem = -1;
+        });
+        ctx.waitTicks(12);
+        ctx.takeScreenshot("t0_totem_gallery");
+        for (int card : new int[] {4, 7}) {
+            int[] at = ctx.computeOnClient(mc -> {
+                try {
+                    var screen = mc.currentScreen;
+                    var place = com.tempestwings.WingsScreen.class.getDeclaredMethod("place", java.util.List.class);
+                    var visible = com.tempestwings.WingsScreen.class.getDeclaredMethod("visibleRows");
+                    place.setAccessible(true);
+                    visible.setAccessible(true);
+                    for (Object placed : (java.util.List<?>) place.invoke(screen, visible.invoke(screen))) {
+                        var row = placed.getClass().getDeclaredMethod("row");
+                        row.setAccessible(true);
+                        if (row.invoke(placed).getClass().getSimpleName().equals("TotemGrid")) {
+                            var cardAt = com.tempestwings.WingsScreen.class.getDeclaredMethod("totemCard", placed.getClass(),
+                                    int.class);
+                            cardAt.setAccessible(true);
+                            int[] cd = (int[]) cardAt.invoke(screen, placed, card);
+                            double scale = mc.getWindow().getScaleFactor();
+                            return new int[] {(int) ((cd[0] + cd[2] / 2) * scale), (int) ((cd[1] + cd[3] / 2) * scale)};
+                        }
+                    }
+                    return null;
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            });
+            check(at != null, "the Custom Totems gallery is on the page");
+            if (at == null) {
+                break;
+            }
+            ctx.getInput().setCursorPos(at[0], at[1]);
+            ctx.waitTicks(10);
+            ctx.getInput().pressMouse(0);
+            ctx.waitTicks(5);
+            int want = card == 7 ? -1 : card;
+            check(WingConfig.customTotem == want, "clicking card " + card + " selects "
+                    + (want < 0 ? "vanilla" : Totems.ALL.get(want).name()) + " (customTotem=" + WingConfig.customTotem + ")");
+            if (card == 4) {
+                ctx.takeScreenshot("t1_totem_selected");
+                WingConfig.save();
+                WingConfig.customTotem = -1;
+                WingConfig.load();
+                check(WingConfig.customTotem == 4, "the chosen totem is still chosen after the settings are read again");
+            }
+        }
+        ctx.setScreen(() -> null);
+
+        // in the game: the held totem takes the look of each design, and differs from the vanilla one and each other
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:totem_of_undying");
+        ctx.runOnClient(mc -> {
+            mc.options.hudHidden = true;
+            mc.options.setPerspective(Perspective.FIRST_PERSON);
+            mc.player.setYaw(0f);
+            mc.player.setPitch(25f);
+        });
+        java.nio.file.Path vanilla = null;
+        List<java.nio.file.Path> shots = new ArrayList<>();
+        for (int pick = -1; pick < Totems.ALL.size(); pick++) {
+            final int chosen = pick;
+            ctx.runOnClient(mc -> WingConfig.customTotem = chosen);
+            ctx.waitTicks(6);
+            java.nio.file.Path shot = ctx.takeScreenshot("t" + (pick + 2) + "_totem_hand");
+            if (pick < 0) {
+                vanilla = shot;
+            } else {
+                shots.add(shot);
+                double diff = handDiff(vanilla, shot);
+                check(diff > 3.0, Totems.ALL.get(pick).name() + " looks different from the vanilla totem in hand ("
+                        + String.format("%.1f", diff) + ")");
+            }
+        }
+        double closest = 999;
+        for (int a = 0; a < shots.size(); a++) {
+            for (int b = a + 1; b < shots.size(); b++) {
+                closest = Math.min(closest, handDiff(shots.get(a), shots.get(b)));
+            }
+        }
+        check(closest > 1.5, "the seven designs look different from each other in hand (closest pair " 
+                + String.format("%.1f", closest) + ")");
+
+        // the totem still does its job with a design chosen
+        ctx.runOnClient(mc -> WingConfig.customTotem = 1);
+        server.runCommand("item replace entity @a weapon.offhand with minecraft:totem_of_undying");
+        server.runOnServer(s -> player(s).setHealth(10f));
+        server.runCommand("damage @a 50");
+        ctx.waitTicks(4);
+        boolean popped = server.computeOnServer(s -> player(s).isAlive()
+                && player(s).getOffHandStack().isEmpty()
+                && player(s).hasStatusEffect(net.minecraft.entity.effect.StatusEffects.REGENERATION));
+        check(popped, "a custom totem still saves you from a lethal hit and is used up");
+        ctx.runOnClient(mc -> {
+            WingConfig.customTotem = -1;
+            mc.options.hudHidden = false;
+        });
+        server.runOnServer(s -> player(s).setHealth(POOL));
+        server.runCommand("clear @a");
+        server.runCommand("effect clear @a");
     }
 
     private void adaptive(ClientGameTestContext ctx, TestServerContext server) {

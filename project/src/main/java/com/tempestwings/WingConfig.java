@@ -133,6 +133,8 @@ public final class WingConfig {
     public static int botGear = 0;
     public static int botHealth = 20;
     public static int myKit = 0;
+    /** Index into {@link Totems#ALL}, or -1 for the vanilla Totem of Undying. */
+    public static int customTotem = -1;
     public static boolean botAttack = true;
     public static boolean botShield = true;
     public static boolean botStrafe = true;
@@ -292,6 +294,7 @@ public final class WingConfig {
         botGear = num(p, "botGear", 0, 0, BotCommand.GEARS.size() - 1);
         botHealth = num(p, "botHealth", 20, 10, 100);
         myKit = num(p, "myKit", 0, 0, BotCommand.MY_KITS.size() - 1);
+        customTotem = num(p, "customTotem", -1, -1, Totems.ALL.size() - 1);
         botAttack = bool(p, "botAttack", true);
         botShield = bool(p, "botShield", true);
         botStrafe = bool(p, "botStrafe", true);
@@ -405,6 +408,7 @@ public final class WingConfig {
         botGear = 0;
         botHealth = 20;
         myKit = 0;
+        customTotem = -1;
         botAttack = true;
         botShield = true;
         botStrafe = true;
@@ -548,6 +552,7 @@ public final class WingConfig {
         p.setProperty("botGear", Integer.toString(botGear));
         p.setProperty("botHealth", Integer.toString(botHealth));
         p.setProperty("myKit", Integer.toString(myKit));
+        p.setProperty("customTotem", Integer.toString(customTotem));
         p.setProperty("botAttack", Boolean.toString(botAttack));
         p.setProperty("botShield", Boolean.toString(botShield));
         p.setProperty("botStrafe", Boolean.toString(botStrafe));

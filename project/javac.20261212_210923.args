@@ -1,0 +1,5 @@
+-d
+/tmp/sc
+-sourcepath
+src/main/java
+tools/SelfCheck.java

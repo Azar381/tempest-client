@@ -12,6 +12,7 @@
     "GameRendererMixin",
     "HeldItemRendererMixin",
     "InGameOverlayRendererMixin",
+    "ItemModelManagerMixin",
     "LightmapMixin",
     "ParticleManagerAccessor",
     "PostEffectPassAccessor",

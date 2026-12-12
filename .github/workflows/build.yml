@@ -152,8 +152,13 @@ jobs:
               "VisualFx", "Zoom", "CrosshairHud", "WorldFx",
               "PlayStats", "Modules", "mixin/GameRendererMixin",
               "mixin/WorldMixin", "PostFx", "Fx", "Training", "TrainingServer",
-              "Recorder", "VideoEncoder", "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor"
+              "Recorder", "VideoEncoder", "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor",
+              "Kits", "Totems", "mixin/ItemModelManagerMixin"
           ]
+
+          # the seven custom totem designs: asset id and custom model data, as the pack ships them
+          totems = {"483044": 1001, "483045": 1002, "483046": 1003, "483047": 1004,
+                    "483048": 1005, "483049": 1006, "483050": 1007}
 
           with ZipFile(jar) as archive:
               names = archive.namelist()
@@ -190,6 +195,31 @@ jobs:
                       f"ERROR: Required Tempest Client classes missing: {missing}"
                   )
 
+              # the artwork, models and item definition must be inside the JAR, and agree with each other
+              assets = "assets/tempestwings/"
+              for asset, data in totems.items():
+                  png = f"{assets}textures/item/totem/{asset}.png"
+                  model = f"{assets}models/item/totem/{asset}.json"
+                  for needed in (png, model):
+                      if needed not in names:
+                          raise SystemExit(f"ERROR: {needed} missing from JAR.")
+                  image = archive.read(png)
+                  if image[:8] != b"\x89PNG\r\n\x1a\n" or image[16:24] != (256).to_bytes(4, "big") * 2:
+                      raise SystemExit(f"ERROR: {png} is not a 256x256 PNG.")
+                  layer = json.loads(archive.read(model))["textures"]["layer0"]
+                  if layer != f"tempestwings:item/totem/{asset}":
+                      raise SystemExit(f"ERROR: {model} points at {layer!r}.")
+              definition = json.loads(archive.read("assets/minecraft/items/totem_of_undying.json"))
+              mapped = {
+                  entry["threshold"]: entry["model"]["model"]
+                  for entry in definition["model"]["entries"]
+              }
+              expected = {data: f"tempestwings:item/totem/{asset}" for asset, data in totems.items()}
+              if mapped != expected:
+                  raise SystemExit(f"ERROR: totem item definition maps {mapped}, expected {expected}.")
+              if '"ItemModelManagerMixin"' not in archive.read("tempestwings.mixins.json").decode():
+                  raise SystemExit("ERROR: ItemModelManagerMixin is not registered.")
+
               packs = {
                   PurePosixPath(name).parts[1]
                   for name in names
@@ -206,7 +236,7 @@ jobs:
           print(
               f"BUILD VERIFIED: {jar.name} "
               f"({jar.stat().st_size:,} bytes), "
-              f"{len(required_classes)} required classes, "
+              f"{len(required_classes)} required classes, {len(totems)} totem designs, "
               f"{len(packs)} built-in resource packs, "
               f"mod ID={metadata['id']}"
           )

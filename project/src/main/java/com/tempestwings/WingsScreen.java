@@ -351,6 +351,39 @@ public class WingsScreen extends Screen {
         }
     }
 
+    /** The seven custom totems and the vanilla one as cards, with a large preview of the one chosen or hovered. */
+    private static final class TotemGrid extends Row {
+        TotemGrid() {
+            super("Custom totems");
+        }
+
+        @Override
+        int height() {
+            return 132;
+        }
+
+        @Override
+        boolean setting() {
+            return false;
+        }
+
+        @Override
+        boolean searchable() {
+            return true;
+        }
+
+        @Override
+        boolean matches(String q) {
+            return "custom totems totem of undying anime".contains(q)
+                    || Totems.ALL.stream().anyMatch(t -> t.name().toLowerCase(Locale.ROOT).contains(q));
+        }
+    }
+
+    private static final List<net.minecraft.util.Identifier> TOTEM_ICONS = Totems.ALL.stream()
+            .map(t -> net.minecraft.util.Identifier.of(TempestWingsClient.MOD_ID, t.texturePath())).toList();
+    private static final net.minecraft.util.Identifier VANILLA_TOTEM =
+            net.minecraft.util.Identifier.ofVanilla("textures/item/totem_of_undying.png");
+
     private record Placed(Row row, int x, int y, int w, int h) {}
 
     // ---------------------------------------------------------------- state
@@ -744,6 +777,11 @@ public class WingsScreen extends Screen {
         pages.put(Page.VISUALS, vis);
 
         List<Row> res = new ArrayList<>();
+        res.add(new Section("Custom totems"));
+        res.add(new TotemGrid());
+        res.add(new Note("Click a design to use it as your Totem of Undying: in your hand, in the inventory and when a "
+                + "totem pops. What the totem does is unchanged. Vanilla switches it off; it wins over the Totem of "
+                + "Undying style below."));
         res.add(new Section("Bundled styles"));
         for (TexturePacks.Category cat : TexturePacks.Category.values()) {
             List<TexturePacks.Option> opts = TexturePacks.of(cat);
@@ -916,6 +954,8 @@ public class WingsScreen extends Screen {
                 n += Math.min(3, WingStyle.values().length - s.first);
             } else if (r instanceof ModuleGrid g) {
                 n += g.mods.size();
+            } else if (r instanceof TotemGrid) {
+                n += Totems.ALL.size();
             }
         }
         return n;
@@ -1416,6 +1456,10 @@ public class WingsScreen extends Screen {
             drawModuleGrid(ctx, p, g, mx, my, th, acc, inContent);
             return;
         }
+        if (r instanceof TotemGrid) {
+            drawTotemGrid(ctx, p, mx, my, th, acc, inContent);
+            return;
+        }
         if (r instanceof Timeline) {
             float[] t = Recorder.timeline();
             float length = Math.max(0.01f, t[0]);
@@ -1530,6 +1574,71 @@ public class WingsScreen extends Screen {
             Ui.toggle(ctx, x + cardW - 40, y + 12, on, cur);
             if (hover) {
                 hint = m.about();
+            }
+        }
+    }
+
+    /** Card i (0-6 the designs, 7 vanilla) as x, y, w, h; the preview panel takes the left side of the row. */
+    private int[] totemCard(Placed p, int i) {
+        int gap = Ui.GAP;
+        int panel = Math.min(112, p.w() * 36 / 100);
+        int gx = p.x() + panel + gap;
+        int cw = (p.x() + p.w() - gx - 3 * gap) / 4;
+        int ch = (p.h() - gap) / 2;
+        return new int[] {gx + (i % 4) * (cw + gap), p.y() + (i / 4) * (ch + gap), cw, ch};
+    }
+
+    private void drawTotemGrid(DrawContext ctx, Placed p, int mx, int my, int[] th, int acc, boolean inContent) {
+        int gap = Ui.GAP;
+        int panel = Math.min(112, p.w() * 36 / 100);
+        int chosen = WingConfig.customTotem >= 0 && WingConfig.customTotem < Totems.ALL.size()
+                ? WingConfig.customTotem : Totems.ALL.size();
+        int hovered = -1;
+        for (int i = 0; i <= Totems.ALL.size(); i++) {
+            int[] cd = totemCard(p, i);
+            if (inContent && inside(mx, my, cd[0], cd[1], cd[2], cd[3])) {
+                hovered = i;
+            }
+        }
+        // preview: the hovered card, else the one in use
+        int shown = hovered >= 0 ? hovered : chosen;
+        boolean vanilla = shown == Totems.ALL.size();
+        rrect(ctx, p.x(), p.y(), panel, p.h(), CARD_RADIUS, th[2]);
+        int art = Math.min(panel - 16, p.h() - 40);
+        net.minecraft.util.Identifier icon = vanilla ? VANILLA_TOTEM : TOTEM_ICONS.get(shown);
+        int src = vanilla ? 16 : 256;
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, icon, p.x() + (panel - art) / 2, p.y() + 8, 0f, 0f, art, art,
+                src, src, src, src, c(0xFFFFFFFF));
+        textCenter(ctx, vanilla ? "Vanilla" : Totems.ALL.get(shown).name(), p.x() + panel / 2, p.y() + p.h() - 28,
+                shown == chosen ? acc : th[4]);
+        textCenter(ctx, shown == chosen ? "In use" : "Click to use", p.x() + panel / 2, p.y() + p.h() - 16, th[5]);
+
+        for (int i = 0; i <= Totems.ALL.size(); i++) {
+            int[] cd = totemCard(p, i);
+            boolean sel = i == chosen;
+            boolean hover = i == hovered;
+            float light = Ui.hover(i < Totems.ALL.size() ? TOTEM_ICONS.get(i) : VANILLA_TOTEM, hover);
+            if (sel) {
+                rrect(ctx, cd[0] - 1, cd[1] - 1, cd[2] + 2, cd[3] + 2, CARD_RADIUS + 1, acc);
+            }
+            rrect(ctx, cd[0], cd[1], cd[2], cd[3], CARD_RADIUS, Ui.lerp(th[2], th[3], light));
+            boolean none = i == Totems.ALL.size();
+            int size = Math.max(12, Math.min(cd[2] - 8, cd[3] - 24));
+            int s = none ? 16 : 256;
+            ctx.drawTexture(RenderPipelines.GUI_TEXTURED, none ? VANILLA_TOTEM : TOTEM_ICONS.get(i),
+                    cd[0] + (cd[2] - size) / 2, cd[1] + 4, 0f, 0f, size, size, s, s, s, s, c(0xFFFFFFFF));
+            String name = none ? "Vanilla" : Totems.ALL.get(i).name();
+            int cut = name.indexOf(' ');
+            String first = cut < 0 ? name : name.substring(0, cut);
+            String second = cut < 0 ? "" : name.substring(cut + 1);
+            textCenter(ctx, textRenderer.trimToWidth(first, cd[2] - 4), cd[0] + cd[2] / 2, cd[1] + cd[3] - 19,
+                    sel ? acc : th[4]);
+            if (!second.isEmpty()) {
+                textCenter(ctx, textRenderer.trimToWidth(second, cd[2] - 4), cd[0] + cd[2] / 2, cd[1] + cd[3] - 10,
+                        sel ? acc : th[4]);
+            }
+            if (sel) {
+                ctx.fill(cd[0] + 4, cd[1] + 4, cd[0] + 8, cd[1] + 8, c(acc));
             }
         }
     }
@@ -1704,6 +1813,14 @@ public class WingsScreen extends Screen {
             if (inside(mx, my, p.x() + p.w() - 10 - pwid, p.y(), pwid + 10, p.h())) {
                 a.run.run();
                 WingConfig.save();
+            }
+        } else if (r instanceof TotemGrid) {
+            for (int i = 0; i <= Totems.ALL.size(); i++) {
+                int[] cd = totemCard(p, i);
+                if (button == 0 && inside(mx, my, cd[0], cd[1], cd[2], cd[3])) {
+                    WingConfig.customTotem = i < Totems.ALL.size() ? i : -1;
+                    WingConfig.save();
+                }
             }
         } else if (r instanceof Timeline) {
             Recorder.setClip(button == 1, (float) ((mx - p.x()) / p.w()) * Recorder.timeline()[0]);
