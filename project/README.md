@@ -104,6 +104,67 @@ because there is no network latency to report.
 also listed in Options > Resource Packs. Right-click a wing style card to favourite it (favourites are listed first);
 hover one to preview it on your player.
 
+## PvP kits
+Eight kits, one table in `Kits.java` that dresses the practice bot and builds the commands for your inventory. Give kit
+asks the server (the mod's own channel, so no long chat line can be dropped) to run `/clear` then one `/item replace
+entity` per slot, so the whole inventory is replaced and nothing of the old kit
+stays. It needs cheats or operator rights. Armour slots, hotbar slots 1-9 and the main inventory are filled in a fixed
+order; the off hand holds the totem (shield in the Sword and Axe + Shield kits). P4 = Protection IV, U3 = Unbreaking III,
+M = Mending, FF4 = Feather Falling IV. Everything has Unbreaking III and Mending unless noted.
+
+| Kit | Armour | Hotbar | Main inventory |
+|---|---|---|---|
+| Sword | Diamond, P4, boots FF4 | Sword (Sharpness V, Sweeping Edge III), axe (Sharpness V), 64 golden apples, 16 pearls, 64 steak | 16 pearls, 64 golden apples |
+| Axe + Shield | Diamond, P4, boots FF4 | Axe (Sharpness V), sword, bow (Power V, Flame), crossbow (Quick Charge III, Multishot), 64 arrows, 32 golden apples, 16 pearls, 64 steak | 64 arrows, 64 golden apples |
+| Mace | Netherite, P4, boots FF4 | Mace (Density V, Wind Burst I), mace (Breach IV), sword, axe, 64 wind charges, 64 golden apples, 16 pearls, totem, shield | 2x64 wind charges, 8 enchanted golden apples, 16 pearls, 2 totems, 64 XP bottles, 2 splash Strength II, 2 splash Swiftness II |
+| Spear + Mace | Netherite, P4, boots FF4 | Spear (Lunge III), both maces, axe, 64 wind charges, 64 golden apples, 16 pearls, totem, shield | 2x64 wind charges, 64 steak, 16 pearls, 2 totems, 2 splash Strength II, 2 splash Swiftness II |
+| Crystal | Netherite, helmet P4 + Respiration III + Aqua Affinity, leggings Blast Protection IV, boots P4 + FF4 + Depth Strider III | Sword (Sharpness V, Sweeping Edge III, Knockback I), 64 obsidian, 64 end crystals, 64 respawn anchors, 64 glowstone, pickaxe (Efficiency V), 64 golden apples, 16 pearls, totem | 64 each of obsidian, end crystals, respawn anchors, glowstone; 6 totems (8 in total); 64 golden apples; 32 pearls; axe; crossbow; 64 arrows; shield; Strength II and Swiftness II potions; 64 XP bottles |
+| Elytra + Mace | Netherite helmet, elytra (chest), leggings, boots | Mace (Density V, Wind Burst I), 64 wind charges, 64 fireworks (flight 3), 64 golden apples, 16 pearls, netherite chestplate for landing, mace (Breach IV), totem, shield | 2x64 wind charges, 2x64 fireworks, 8 enchanted golden apples, 16 pearls, 2 totems, 64 XP bottles |
+| Minecart | Diamond, leggings Blast Protection IV | Sword, bow (Power V, Flame), 64 rails, 2 TNT minecarts, flint and steel, 64 golden apples, 16 pearls, 64 arrows | 7 TNT minecarts, axe, 64 rails, 64 activator rails, 16 redstone blocks, 64 cobwebs, 64 logs, 64 steak, 2 totems, shield, 64 arrows |
+| NethPot | Netherite, P4, boots FF4 | Sword (Sharpness V, Fire Aspect II), 16 pearls, 64 golden apples, 6 splash Instant Health II | 15 more splash Instant Health II (21 in total), 3 Strength II, 3 Swiftness II, 3 long Fire Resistance, 2 totems, 64 XP bottles |
+
+Sources and limits. Armour, sword, axe and shield enchantments follow the Minecraft Wiki Tutorial:PvP page; the
+counts of crystals, anchors and potions follow the unofficial community kit lists in the pvp-trainer project and
+lumenpvp.com. **No source gives a hotbar slot order**, so the order above (weapon in slot 1, consumables after it,
+totem and shield last) is ours. Where sources disagree we chose: Wind Burst I (the wiki; one list says II or III) and
+Blast Protection IV leggings in the Crystal and Minecart kits. Mace enchantments follow the 1.21 rules (Density and
+Breach are exclusive, so there are two maces; Wind Burst is exclusive with neither). The Spear + Mace and Elytra + Mace
+kits are our own combinations. Minecart and NethPot did not exist as modes before this version.
+References: https://wiki.ronlab.site/content/minecraftwiki_en_all_maxi_2025-11/ (Tutorial:PvP_(Java_Edition), Lunge,
+Wind_Burst, Enchanting/Levels), https://minecraft.wiki/w/Enchantment_Mechanics,
+https://feedback.minecraft.net/hc/en-us/articles/41809981427213-Minecraft-Java-Edition-1-21-11-Mounts-of-Mayhem,
+https://github.com/vtrhtfxn/pvp-trainer (and pull request 22), https://lumenpvp.com/modes,
+https://www.sportskeeda.com/minecraft/list-max-level-minecraft-enchantments,
+https://www.sportskeeda.com/minecraft/what-incompatible-enchantments-minecraft,
+https://minecraft.wiki/w/Minecart_with_tnt.
+
+The bot is a mannequin with equipment slots only, so it gets the armour, main hand and off hand of the kit, in the
+material of its Gear option. It does not use anchors, glowstone, rails, minecarts, potions or fireworks. Its armour is
+now enchanted, so the bot takes less damage than in 1.4.
+
+## Custom totems
+Resources page > **Custom totems**: seven designs with their names and a Vanilla card. Click a card to use it; the
+large preview on the left shows the card you point at (or the one in use), and the chosen card has an accent outline
+and "In use". The choice is saved in the config file (`customTotem`) and kept after a restart.
+
+| Design | Asset id | Custom model data |
+|---|---|---|
+| Ciel 1 | 483044 | 1001 |
+| Alya | 483045 | 1002 |
+| Haimiya | 483046 | 1003 |
+| Kurumi 1 | 483047 | 1004 |
+| Female Rimuru | 483048 | 1005 |
+| Kurumi 2 | 483049 | 1006 |
+| Ciel 2 | 483050 | 1007 |
+
+How it works. The JAR has the seven PNGs (`assets/tempestwings/textures/item/totem/<id>.png`, byte-identical to the
+pack), one item model each, and `assets/minecraft/items/totem_of_undying.json`, which maps model data 1001-1007 to the
+seven models (the same table as the original pack, so a server that hands out totems with that model data shows the
+same art, and no resource pack has to be enabled). A client-side mixin on `ItemModelManager` gives the item that is
+being drawn the model data of the chosen design, on a copy used for drawing only. The real stack, the server and the
+totem's effect are untouched, and a totem that already has model data from a server keeps it. The older "totem"
+resource-pack styles in the Style Library still work; the custom design wins while one is chosen.
+
 ## Visual effects
 Each is off by default, has its own switch and does no work while off.
 - **Motion blur** follows camera rotation only. It keeps no previous frames, so it cannot ghost or flip. Walking or

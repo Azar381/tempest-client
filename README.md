@@ -50,13 +50,17 @@ lands more hits, uses more technique and spaces better. Tiers do **not** get bon
 fair, only the skill changes. The ladder names come from the community tier list (mctiers.gg); the per-tier numbers
 are our own tuning, because no public source gives them.
 
-**Modes.** Sword, Axe, Mace, Spear + Mace, Crystal. Each mode uses the weapon and kit of that fight:
+**Modes.** Sword, Axe + Shield, Mace, Spear + Mace, Crystal, Elytra + Mace, Minecart, NethPot. The mode sets the kit
+the bot wears and holds, and how it fights:
 
 - Sword: sword, shield, golden apples, strafes and critical hits.
-- Axe: axe plus shield, breaks your raised shield, steps out between hits.
+- Axe + Shield: axe plus shield, breaks your raised shield, steps out between hits.
 - Mace: leaps and smashes on the way down.
 - Spear + Mace: charges from range with the spear, then leaps with the mace.
 - Crystal: places obsidian and a crystal, then detonates it. It reuses the same obsidian for the next crystal.
+- Elytra + Mace: wears an elytra and fights with the mace leaps. It cannot glide.
+- Minecart and NethPot: wear their own gear and fight with the kit weapon like the Sword bot. The bot does not place
+  rails or minecarts and does not throw potions; those items are in your kit.
 
 **Techniques.** Per-tier chances for critical hits, strafing, shield use (with a reaction delay), W-tap knockback,
 jump reset and golden apples. Harder tiers also break out of combos, wait out your shield and chain mace hits.
@@ -73,10 +77,25 @@ round by itself.
 **Tuning.** Reach, reaction and speed use the tier's own numbers until you move the sliders. "Use tier values" puts
 them back. Attack, shield, strafe, crits, W-tap, jump reset and golden apples each have a switch.
 
-**Your kit.** Give kit adds the matching kit to your inventory with vanilla `/give`, so cheats must be on. 
+**Your kit.** Pick a kit under "Player kit" and press Give kit. The server runs vanilla `/clear` and `/item replace`
+commands for you, and only if cheats or operator rights are on. It **replaces your whole inventory** (armour, off hand and everything
+carried), so switching kits never leaves items of the old kit behind. Every kit has enchanted armour, weapons and
+tools, a deliberate hotbar (weapon in slot 1, off hand holds the totem or shield) and full stacks of consumables.
+The full contents and enchantments of the eight kits, and their sources, are in `project/README.md`. The bot gets the
+armour, main hand and off hand of the same kit (a mannequin has no inventory, so the rest stays in your kit). Its
+armour is enchanted (Protection IV), so it takes less damage than before.
 
 Technique references: the Minecraft Wiki "Tutorials/Player versus Player" page. Spear numbers come from a third-party
 guide; the spear is not a ranked tier mode.
+
+## Custom totems
+
+The menu page Resources starts with a **Custom totems** gallery: seven anime Totem of Undying designs (Ciel 1, Alya,
+Haimiya, Kurumi 1, Female Rimuru, Kurumi 2, Ciel 2) plus a Vanilla card. Click a card to use that design; the big
+preview shows the one you point at, or the one in use. The choice is saved and kept after a restart. It changes how
+every Totem of Undying is drawn on your client (hand, inventory, dropped, worn, the pop on screen). The item is not
+changed, so totem behaviour is the vanilla one and it works on servers that do not know the mod. The artwork is the
+original pack's, unchanged, inside the JAR; no resource pack has to be enabled.
 
 ## Compatibility
 

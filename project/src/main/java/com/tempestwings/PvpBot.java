@@ -94,16 +94,20 @@ public final class PvpBot {
         return PracticeBot.statsLine();
     }
 
-    /** Replaces your whole inventory with your chosen kit (vanilla /clear and /item, so it needs cheats or operator). */
+    /**
+     * Replaces your whole inventory with your chosen kit. The server runs vanilla /clear and /item replace for you, and
+     * only if you have cheats or operator rights.
+     */
     public static void giveKit(MinecraftClient mc) {
         if (mc.player == null) {
             return;
         }
-        int mode = WingConfig.myKit == 0 ? WingConfig.botMode : WingConfig.myKit - 1;
-        for (String command : Kits.commands(mode, "@s")) {
-            mc.player.networkHandler.sendChatCommand(command);
+        if (!ClientPlayNetworking.canSend(Training.Request.ID)) {
+            mc.player.sendMessage(Text.literal("This server has no TEMPEST training module"), true);
+            return;
         }
-        mc.player.sendMessage(Text.literal(BotCommand.MODES.get(BotCommand.clamp(mode, BotCommand.MODES))
-                + " kit requested (needs cheats on)"), true);
+        int[] values = settings().toArray();
+        values[1] = WingConfig.myKit == 0 ? WingConfig.botMode : WingConfig.myKit - 1;
+        ClientPlayNetworking.send(new Training.Request(Training.Action.KIT, BotCommand.Settings.of(values)));
     }
 }

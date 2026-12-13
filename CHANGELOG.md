@@ -9,12 +9,20 @@ The project has not yet published a verified stable release.
 Built and smoke-tested by CI. Not yet tested in game by a person.
 
 ### Added
+- Eight PvP kits (Sword, Axe + Shield, Mace, Spear + Mace, Crystal, Elytra + Mace, Minecart, NethPot) with
+  level-legal enchantments, full hotbars and inventories. The Crystal kit has respawn anchors and glowstone.
+  Elytra + Mace, Minecart and NethPot are new practice modes.
+- Custom totems: seven anime Totem of Undying designs in a Resources page gallery, saved after a restart, drawn
+  in the hand, inventory and totem pop without a resource pack. A server that uses model data 1001-1007 shows them too.
 - Training module that runs on the server (same JAR), with personalities, adaptive difficulty and a Training page.
 - Video recording through FFmpeg with markers, a clip timeline and trimmed export.
 - Bloom, sun rays, fullbright, rain splashes, ground mist, blade trail, enchantment glint packs, held item size.
 - Favourite wing styles with hover preview, dropdowns, tooltips, draggable scrollbar, space bar in the keystrokes box.
 
 ### Changed
+- Give kit replaces your whole inventory with the chosen kit (`/clear` then `/item replace`), so no items of the
+  previous kit stay. The practice bot wears the enchanted armour and holds the enchanted weapon of its kit, so it takes
+  less damage than before.
 - Motion blur is a camera-rotation blur with no history frames.
 - Menu scrolling is smooth and stays inside the content panel.
 

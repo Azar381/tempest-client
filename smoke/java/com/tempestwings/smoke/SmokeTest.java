@@ -817,8 +817,8 @@ public class SmokeTest implements FabricClientGameTest {
 
         // in the game: the held totem takes the look of each design, and differs from the vanilla one and each other
         server.runCommand("item replace entity @a weapon.mainhand with minecraft:totem_of_undying");
+        // the hand stays on screen with the hud, F1 would hide it; the diff only looks at the lower right
         ctx.runOnClient(mc -> {
-            mc.options.hudHidden = true;
             mc.options.setPerspective(Perspective.FIRST_PERSON);
             mc.player.setYaw(0f);
             mc.player.setPitch(25f);
@@ -850,7 +850,10 @@ public class SmokeTest implements FabricClientGameTest {
 
         // the totem still does its job with a design chosen
         ctx.runOnClient(mc -> WingConfig.customTotem = 1);
+        // a totem in either hand saves you, the main hand first: empty it so the off hand one is the one used
+        server.runCommand("item replace entity @a weapon.mainhand with minecraft:air");
         server.runCommand("item replace entity @a weapon.offhand with minecraft:totem_of_undying");
+        ctx.waitTicks(20);
         server.runOnServer(s -> player(s).setHealth(10f));
         server.runCommand("damage @a 50");
         ctx.waitTicks(4);
@@ -858,10 +861,7 @@ public class SmokeTest implements FabricClientGameTest {
                 && player(s).getOffHandStack().isEmpty()
                 && player(s).hasStatusEffect(net.minecraft.entity.effect.StatusEffects.REGENERATION));
         check(popped, "a custom totem still saves you from a lethal hit and is used up");
-        ctx.runOnClient(mc -> {
-            WingConfig.customTotem = -1;
-            mc.options.hudHidden = false;
-        });
+        ctx.runOnClient(mc -> WingConfig.customTotem = -1);
         server.runOnServer(s -> player(s).setHealth(POOL));
         server.runCommand("clear @a");
         server.runCommand("effect clear @a");

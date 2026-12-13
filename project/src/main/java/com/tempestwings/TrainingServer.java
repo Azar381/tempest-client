@@ -64,6 +64,17 @@ public final class TrainingServer implements ModInitializer {
                 PracticeBot.sendStatus(player);
                 player.sendMessage(Text.literal(PracticeBot.statsLine()), false);
             }
+            // runs on the server, not as a chat command, so a long /item line is never dropped on the way
+            case KIT -> {
+                if (!server.getPlayerManager().isOperator(player.getPlayerConfigEntry())) {
+                    player.sendMessage(Text.literal("Give kit needs cheats on (operator rights)"), true);
+                    return;
+                }
+                for (String command : Kits.commands(settings.mode(), player.getUuidAsString())) {
+                    server.getCommandManager().parseAndExecute(server.getCommandSource(), command);
+                }
+                player.sendMessage(Text.literal(BotCommand.MODES.get(settings.mode()) + " kit given"), true);
+            }
         }
     }
 
