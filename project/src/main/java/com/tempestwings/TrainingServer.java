@@ -70,7 +70,8 @@ public final class TrainingServer implements ModInitializer {
                     player.sendMessage(Text.literal("Give kit needs cheats on (operator rights)"), true);
                     return;
                 }
-                for (String command : Kits.commands(settings.mode(), player.getUuidAsString())) {
+                // by name: /clear takes players only and refuses a UUID selector
+                for (String command : Kits.commands(settings.mode(), player.getName().getString())) {
                     server.getCommandManager().parseAndExecute(server.getCommandSource(), command);
                 }
                 player.sendMessage(Text.literal(BotCommand.MODES.get(settings.mode()) + " kit given"), true);
