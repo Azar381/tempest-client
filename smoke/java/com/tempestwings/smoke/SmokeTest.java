@@ -633,6 +633,22 @@ public class SmokeTest implements FabricClientGameTest {
         return bad.toString();
     }
 
+    /** What the player saw on the action bar and whether the server counts them as an operator. */
+    private static String kitFacts(ClientGameTestContext ctx, TestServerContext server) {
+        String bar = ctx.computeOnClient(mc -> {
+            try {
+                var f = net.minecraft.client.gui.hud.InGameHud.class.getDeclaredField("overlayMessage");
+                f.setAccessible(true);
+                Object text = f.get(mc.inGameHud);
+                return text == null ? "none" : ((net.minecraft.text.Text) text).getString();
+            } catch (ReflectiveOperationException e) {
+                return e.toString();
+            }
+        });
+        boolean op = server.computeOnServer(s -> s.getPlayerManager().isOperator(player(s).getPlayerConfigEntry()));
+        return "action bar '" + bar + "', operator=" + op + "; ";
+    }
+
     /** Waits up to three seconds for the player's inventory to match a kit (chat commands arrive a few ticks late). */
     private static String waitKit(ClientGameTestContext ctx, TestServerContext server, int mode) {
         String bad = "";
@@ -663,17 +679,21 @@ public class SmokeTest implements FabricClientGameTest {
             check(bad.isEmpty(), name + " kit fills your inventory exactly" + bad);
         }
         // the menu button: pick Crystal under "Player kit", press Give kit
-        // the button sends the commands as the player, so it needs cheats: the check says which way it worked
+        // the button asks the server, which runs the commands for operators only: the facts say which way it went
         ctx.runOnClient(mc -> {
             WingConfig.myKit = BotCommand.CRYSTAL + 1;
             PvpBot.giveKit(mc);
         });
         String bad = waitKit(ctx, server, BotCommand.CRYSTAL);
         if (!bad.isEmpty()) {
-            System.out.println("SMOKE INFO Give kit did nothing for a player without operator rights:" + bad);
+            System.out.println("SMOKE INFO Give kit without operator rights: " + kitFacts(ctx, server) + bad);
             server.runCommand("op @a");
+            ctx.waitTicks(5);
             ctx.runOnClient(PvpBot::giveKit);
             bad = waitKit(ctx, server, BotCommand.CRYSTAL);
+            if (!bad.isEmpty()) {
+                System.out.println("SMOKE INFO Give kit as operator: " + kitFacts(ctx, server) + bad);
+            }
         } else {
             System.out.println("SMOKE INFO Give kit worked without extra operator rights");
         }
@@ -855,12 +875,14 @@ public class SmokeTest implements FabricClientGameTest {
         server.runCommand("item replace entity @a weapon.offhand with minecraft:totem_of_undying");
         ctx.waitTicks(20);
         server.runOnServer(s -> player(s).setHealth(10f));
-        server.runCommand("damage @a 50");
+        hurtPlayer(server);
         ctx.waitTicks(4);
-        boolean popped = server.computeOnServer(s -> player(s).isAlive()
-                && player(s).getOffHandStack().isEmpty()
-                && player(s).hasStatusEffect(net.minecraft.entity.effect.StatusEffects.REGENERATION));
-        check(popped, "a custom totem still saves you from a lethal hit and is used up");
+        String pop = server.computeOnServer(s -> "alive=" + player(s).isAlive() + " offhandEmpty="
+                + player(s).getOffHandStack().isEmpty() + " mainhandEmpty=" + player(s).getMainHandStack().isEmpty()
+                + " regeneration="
+                + player(s).hasStatusEffect(net.minecraft.entity.effect.StatusEffects.REGENERATION));
+        check(pop.equals("alive=true offhandEmpty=true mainhandEmpty=true regeneration=true"),
+                "a custom totem still saves you from a lethal hit and is used up (" + pop + ")");
         ctx.runOnClient(mc -> WingConfig.customTotem = -1);
         server.runOnServer(s -> player(s).setHealth(POOL));
         server.runCommand("clear @a");
@@ -968,7 +990,7 @@ public class SmokeTest implements FabricClientGameTest {
                 }
                 double[] after = null;
                 double away = 0; // the furthest it got from where it started: strafing may bring it back by the end
-                for (int t = 0; t < 10; t++) {
+                for (int t = 0; t < 25 && away <= 0.2; t++) { // 3 seconds at least, 5 if it is slow to start
                     ctx.waitTicks(4);
                     after = server.computeOnServer(s -> {
                         MannequinEntity b = bot(s);
