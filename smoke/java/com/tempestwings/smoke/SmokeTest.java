@@ -991,8 +991,10 @@ public class SmokeTest implements FabricClientGameTest {
                     continue;
                 }
                 double[] after = null;
-                double away = 0; // the furthest it got from where it started: strafing may bring it back by the end
-                for (int t = 0; t < 25 && away <= 0.2; t++) { // 3 seconds at least, 5 if it is slow to start
+                // the distance it walked in total: at its ideal range a bot may hover, which is movement too
+                double walked = 0;
+                double[] last = start;
+                for (int t = 0; t < 25 && walked <= 0.2; t++) { // 3 seconds at least, 5 if it is slow to start
                     ctx.waitTicks(4);
                     after = server.computeOnServer(s -> {
                         MannequinEntity b = bot(s);
@@ -1003,10 +1005,11 @@ public class SmokeTest implements FabricClientGameTest {
                     if (after == null) {
                         break;
                     }
-                    away = Math.max(away, Math.hypot(after[0] - start[0], after[1] - start[1]));
+                    walked += Math.hypot(after[0] - last[0], after[1] - last[1]);
+                    last = after;
                 }
                 boolean alive = after != null;
-                boolean moves = alive && away > 0.2;
+                boolean moves = alive && walked > 0.2;
                 boolean named = server.computeOnServer(SmokeTest::botName).contains("PvP Bot [" + label + "]");
                 if (alive && moves && named) {
                     passed++;
