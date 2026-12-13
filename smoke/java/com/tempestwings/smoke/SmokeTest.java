@@ -687,7 +687,8 @@ public class SmokeTest implements FabricClientGameTest {
         String bad = waitKit(ctx, server, BotCommand.CRYSTAL);
         if (!bad.isEmpty()) {
             System.out.println("SMOKE INFO Give kit without operator rights: " + kitFacts(ctx, server) + bad);
-            server.runCommand("op @a");
+            // /op only exists on dedicated servers, so make the player an operator through the player manager
+            server.runOnServer(s -> s.getPlayerManager().addToOperators(player(s).getPlayerConfigEntry()));
             ctx.waitTicks(5);
             ctx.runOnClient(PvpBot::giveKit);
             bad = waitKit(ctx, server, BotCommand.CRYSTAL);
@@ -698,6 +699,7 @@ public class SmokeTest implements FabricClientGameTest {
             System.out.println("SMOKE INFO Give kit worked without extra operator rights");
         }
         check(bad.isEmpty(), "the Give kit button gives the Crystal kit" + bad);
+        server.runOnServer(s -> s.getPlayerManager().removeFromOperators(player(s).getPlayerConfigEntry()));
         ctx.runOnClient(mc -> WingConfig.myKit = 0);
         boolean anchors = server.computeOnServer(s -> {
             int anchor = 0;
