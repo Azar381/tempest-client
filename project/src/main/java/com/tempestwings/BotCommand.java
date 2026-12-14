@@ -131,7 +131,8 @@ public final class BotCommand {
 
     /**
      * The fighting style a mode plays with. Elytra + Mace leaps like Mace; Minecart and NethPot fight with a sword.
-     * The bot cannot glide, lay rails or throw potions: it wears and holds the kit and fights in the same way.
+     * On top of that the Minecart bot lays TNT carts and the NethPot bot heals with potions ({@link BotBrain}).
+     * The bot cannot glide.
      */
     public static int behaviour(int mode) {
         return switch (clamp(mode, MODES)) {

@@ -234,6 +234,42 @@ public class SelfCheck {
         must(run(BotCommand.SWORD, 0, 4.0, 300, far, 4)[0] > 0, "reach override reaches further");
         must(run(BotCommand.SWORD, 0, 4.0, 300, near, 4)[0] == 0, "reach override does not reach");
 
+        // you out of reach above the bot: no hits, however close you are on the map
+        BotBrain.Senses above = senses(1.0);
+        above.rise = 5;
+        BotBrain high = new BotBrain(new java.util.Random(4), BotCommand.tier(9));
+        for (int i = 0; i < 100; i++) {
+            must(!high.tick(above, plain(BotCommand.SWORD, 9)).hit, "hit through vertical distance");
+        }
+        // rushed, the spear bot swaps to the mace and keeps hitting
+        BotBrain rushed = new BotBrain(new java.util.Random(4), BotCommand.tier(9));
+        int maceHits = 0;
+        for (int i = 0; i < 200; i++) {
+            BotBrain.Senses s = senses(1.0);
+            s.onGround = false; // no leap: ground combat only
+            BotBrain.Action a = rushed.tick(s, plain(BotCommand.SPEAR, 9));
+            if (a.hit && a.mace) maceHits++;
+        }
+        must(maceHits > 0, "rushed spear bot never hits");
+        // NethPot pots when low, Minecart lays carts, and jump reset works on a bot already knocked into the air
+        BotBrain kits = new BotBrain(new java.util.Random(4), BotCommand.tier(9));
+        int potted = 0, laid = 0, blown = 0, resets = 0;
+        for (int i = 0; i < 400; i++) {
+            BotBrain.Senses s = senses(3.0);
+            s.health = i < 200 ? 0.3 : 1;
+            s.hasPots = true;
+            s.hasCarts = true;
+            s.onGround = i % 2 == 0;
+            s.justHurt = i % 20 == 0;
+            BotBrain.Action a = kits.tick(s, opts(BotCommand.SWORD, 9, true, false));
+            if (a.pot) potted++;
+            if (a.placeCrystal) laid++;
+            if (a.detonate) blown++;
+            if (a.jumpReset) resets++;
+        }
+        must(potted > 1 && laid > 1 && blown > 1 && resets > 1,
+                "kit behaviour " + potted + "/" + laid + "/" + blown + "/" + resets);
+
         // a reset round starts clean
         BotBrain brain = new BotBrain(new java.util.Random(2), BotCommand.tier(6));
         for (int i = 0; i < 120; i++) brain.tick(senses(3.0), opts(BotCommand.CRYSTAL, 6, true, true));

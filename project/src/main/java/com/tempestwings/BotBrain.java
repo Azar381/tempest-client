@@ -23,6 +23,12 @@ public final class BotBrain {
         public boolean targetCharged;
         public boolean targetBlocking;
         public boolean hasShield;
+        /** Vertical gap between the bot's eyes and your hitbox; 0 when you are level with them. */
+        public double rise;
+        /** The kit heals with splash potions (NethPot). */
+        public boolean hasPots;
+        /** The kit attacks with TNT minecarts (Minecart). */
+        public boolean hasCarts;
     }
 
     public enum Swing { NONE, MELEE, SMASH, CHARGE }
@@ -44,6 +50,12 @@ public final class BotBrain {
         public boolean charging;
         public boolean placeCrystal;
         public boolean detonate;
+        /** Take the sting out of the knockback just received. */
+        public boolean jumpReset;
+        /** The healing potion is in hand. */
+        public boolean potting;
+        /** It breaks on this tick. */
+        public boolean pot;
     }
 
     /** The settings from the menu, read fresh every tick so changes apply at once. */
@@ -81,11 +93,15 @@ public final class BotBrain {
     private int chargeCooldown;
     private int fuse;
     private int crystalCooldown;
+    private int pots;
+    private int potTicks;
+    private int potRest;
 
     public BotBrain(Random random, BotCommand.Tier tier) {
         this.random = random;
         this.tier = tier;
         this.apples = tier.apples();
+        this.pots = 4 + tier.apples() * 4;
         this.leapCooldown = tier.leapTicks() / 3;
     }
 
@@ -119,6 +135,9 @@ public final class BotBrain {
         chargeCooldown = 0;
         fuse = 0;
         crystalCooldown = 0;
+        pots = 4 + tier.apples() * 4;
+        potTicks = 0;
+        potRest = 0;
     }
 
     /** An axe hit the raised shield. */
@@ -145,15 +164,18 @@ public final class BotBrain {
         }
         if (fuse > 0 && --fuse == 0) {
             a.detonate = true;
-            crystalCooldown = o.tier().crystalCycle();
+            crystalCooldown = o.tier().crystalCycle() * (s.hasCarts ? 4 : 1); // carts are slower to lay
         }
         if (leapAge >= 0) {
             fly(s, o, a);
             return a;
         }
+        if (pot(s, o, a)) {
+            return a;
+        }
         if (eat(s, o)) {
             a.eating = true;
-            a.forward = -0.6f;
+            a.forward = -0.2f; // a player eating walks at a fifth of full speed
             return a;
         }
         shield(s, o);
@@ -175,14 +197,16 @@ public final class BotBrain {
         leapCooldown = Math.max(0, leapCooldown - 1);
         chargeCooldown = Math.max(0, chargeCooldown - 1);
         crystalCooldown = Math.max(0, crystalCooldown - 1);
+        potRest = Math.max(0, potRest - 1);
         if (sprintPause > 0 && --sprintPause == 0) {
             sprintCharged = true;
         }
     }
 
     private void hurt(Senses s, Options o, Action a) {
-        if (o.jumpReset() && s.onGround && random.nextFloat() < o.tier().jumpReset()) {
-            a.jump = true;
+        // no ground check: the knockback has already lifted the bot by the time it is seen
+        if (o.jumpReset() && random.nextFloat() < o.tier().jumpReset()) {
+            a.jumpReset = true;
         }
         strafeDir = -strafeDir;
         hurtStreak = hurtWindow > 0 ? hurtStreak + 1 : 1;
@@ -191,6 +215,24 @@ public final class BotBrain {
             retreat = 10; // being comboed: get out and reset
             hurtStreak = 0;
         }
+    }
+
+    private boolean pot(Senses s, Options o, Action a) {
+        if (potTicks == 0) {
+            if (!s.hasPots || pots == 0 || potRest > 0 || eatTicks > 0 || s.health >= o.tier().healAt() + 0.15f) {
+                return false;
+            }
+            pots--;
+            potTicks = 4 + o.reaction();
+            chargeTicks = 0;
+        }
+        a.potting = true;
+        a.forward = -0.2f;
+        if (--potTicks == 0) {
+            a.pot = true;
+            potRest = 20;
+        }
+        return true;
     }
 
     private boolean wantsApple(Senses s, Options o) {
@@ -319,14 +361,17 @@ public final class BotBrain {
             charge(s, o, a);
             return;
         }
-        if (mode == BotCommand.CRYSTAL && fuse == 0 && crystalCooldown == 0 && s.canSee && s.aimed
+        if ((mode == BotCommand.CRYSTAL || s.hasCarts) && fuse == 0 && crystalCooldown == 0 && s.canSee && s.aimed
                 && s.distance > 1.8 && s.distance < 5.5) {
             a.placeCrystal = true;
-            fuse = Math.max(2, t.crystalDelay());
+            fuse = Math.max(2, t.crystalDelay()) + (s.hasCarts ? 10 : 0);
         }
 
-        double reach = mode == BotCommand.SPEAR ? o.reach() + 1.5 : o.reach();
-        boolean in = s.canSee && s.distance <= reach && !(mode == BotCommand.SPEAR && s.distance < 2);
+        // a spear cannot hit point blank: swap to the mace when rushed
+        boolean close = mode == BotCommand.SPEAR && s.distance < 2;
+        a.mace = close;
+        double reach = mode == BotCommand.SPEAR && !close ? o.reach() + 1.5 : o.reach();
+        boolean in = s.canSee && Math.hypot(s.distance, s.rise) <= reach;
         inRange = in ? inRange + 1 : 0;
 
         boolean soon = cooldown <= 6 && s.distance <= reach + 0.8;
@@ -360,7 +405,7 @@ public final class BotBrain {
         if (a.hit && o.wtap() && random.nextFloat() < t.wtap()) {
             sprintPause = 3;
         }
-        cooldown = BotCommand.weaponTicks(mode) + (t.slop() > 0 ? random.nextInt(t.slop() + 1) : 0);
+        cooldown = (close ? 33 : BotCommand.weaponTicks(mode)) + (t.slop() > 0 ? random.nextInt(t.slop() + 1) : 0);
         crit = false;
         critRolled = false;
         ready = 0;
@@ -375,7 +420,7 @@ public final class BotBrain {
         a.forward = 1;
         a.strafe = 0;
         a.sprint = true;
-        if (s.distance <= o.reach() + 0.8 && s.aimed) {
+        if (Math.hypot(s.distance, s.rise) <= o.reach() + 0.8 && s.aimed) {
             a.swing = Swing.CHARGE;
             a.hit = random.nextFloat() < o.tier().accuracy();
             cooldown = BotCommand.weaponTicks(o.mode());
@@ -390,7 +435,7 @@ public final class BotBrain {
         leapAge++;
         a.mace = true;
         a.forward = 1;
-        if (o.attack() && s.falling && s.canSee && s.distance <= 3.4) {
+        if (o.attack() && s.falling && s.canSee && Math.hypot(s.distance, s.rise) <= 3.4) {
             a.swing = Swing.SMASH;
             a.hit = random.nextFloat() < o.tier().accuracy();
             land(o);

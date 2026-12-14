@@ -28,6 +28,8 @@ public final class TrainingServer implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPING.register(PracticeBot::clear);
         // hit stats and shield hits
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(PracticeBot::allowDamage);
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, base, done, blocked) ->
+                PracticeBot.afterDamage(entity));
         // "nobody dies": fires after armour and before totems
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
                 PracticeBot.allowDeath(entity, source));

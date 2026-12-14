@@ -24,6 +24,7 @@ import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
+import net.minecraft.entity.vehicle.TntMinecartEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
@@ -78,7 +79,8 @@ public class SmokeTest implements FabricClientGameTest {
         int n = 0;
         BlockPos at = player(s).getBlockPos();
         for (BlockPos p : BlockPos.iterate(at.add(-12, -2, -12), at.add(12, 4, 12))) {
-            if (player(s).getEntityWorld().getBlockState(p).isOf(Blocks.OBSIDIAN)) {
+            if (player(s).getEntityWorld().getBlockState(p).isOf(Blocks.OBSIDIAN)
+                    || player(s).getEntityWorld().getBlockState(p).isOf(Blocks.RAIL)) {
                 n++;
             }
         }
@@ -623,13 +625,8 @@ public class SmokeTest implements FabricClientGameTest {
         }
         Kits.Piece weapon = Kits.weapon(mode);
         bad.append(problem(b.getMainHandStack(), weapon, weapon.itemIn(material), false));
-        int fight = BotCommand.behaviour(mode);
-        boolean offhand = fight == BotCommand.MACE || fight == BotCommand.SPEAR || fight == BotCommand.CRYSTAL
-                || fight == BotCommand.AXE || mode == BotCommand.CART || mode == BotCommand.NETHPOT;
         Kits.Piece off = Kits.piece(mode, Kits.OFFHAND);
-        if (offhand) {
-            bad.append(problem(b.getOffHandStack(), off, off.item(), false));
-        }
+        bad.append(problem(b.getOffHandStack(), off, off.item(), false));
         return bad.toString();
     }
 
@@ -1066,6 +1063,7 @@ public class SmokeTest implements FabricClientGameTest {
             double maxVy = 0;
             int air = 0;
             boolean sawCrystal = false;
+            boolean sawCart = false;
             for (int t = 0; t < 160; t++) {
                 ctx.waitTicks(1);
                 double[] now = server.computeOnServer(s -> {
@@ -1073,8 +1071,9 @@ public class SmokeTest implements FabricClientGameTest {
                     boolean c = tagged(s).stream().anyMatch(e -> e instanceof EndCrystalEntity);
                     double lostNow = POOL - player(s).getHealth();
                     player(s).setHealth(POOL);
+                    boolean cart = tagged(s).stream().anyMatch(e -> e instanceof TntMinecartEntity);
                     return b == null ? null : new double[] {b.getX(), b.getY(), b.getZ(), lostNow, c ? 1 : 0,
-                            b.getVelocity().y, b.isOnGround() ? 1 : 0};
+                            b.getVelocity().y, b.isOnGround() ? 1 : 0, cart ? 1 : 0};
                 });
                 if (now == null) {
                     break;
@@ -1083,6 +1082,7 @@ public class SmokeTest implements FabricClientGameTest {
                 moved = Math.max(moved, Math.hypot(now[0] - start[0], now[2] - start[2]));
                 lost += now[3];
                 sawCrystal |= now[4] > 0;
+                sawCart |= now[7] > 0;
                 maxVy = Math.max(maxVy, now[5]);
                 air += now[6] > 0.5 ? 0 : 1;
             }
@@ -1105,7 +1105,11 @@ public class SmokeTest implements FabricClientGameTest {
             if (mode == BotCommand.CRYSTAL) {
                 check(sawCrystal, "crystal bot places a crystal" + facts);
             }
+            if (mode == BotCommand.CART) {
+                check(sawCart, "minecart bot lays a TNT cart" + facts);
+            }
         }
+        healing(ctx, server);
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
         // gear options
@@ -1208,8 +1212,28 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.runOnClient(PvpBot::resetRound);
         ctx.waitTicks(5);
         check(server.computeOnServer(s -> tagged(s).isEmpty()), "Reset round after Remove bots starts nothing");
-        check(server.computeOnServer(s -> obsidian(s) == 0), "no obsidian left behind");
+        check(server.computeOnServer(s -> obsidian(s) == 0), "no obsidian or rail left behind");
         rounds(ctx, server);
+    }
+
+    /** A hurt bot really heals: the apple is eaten to the end, and the NethPot bot breaks a potion. */
+    private void healing(ClientGameTestContext ctx, TestServerContext server) {
+        for (int mode : new int[] {BotCommand.SWORD, BotCommand.NETHPOT}) {
+            summon(ctx, server, 4, mode, true);
+            ctx.waitTicks(70);
+            server.runOnServer(s -> bot(s).setHealth(10f));
+            boolean healed = false;
+            for (int t = 0; t < 60 && !healed; t++) {
+                ctx.waitTicks(2);
+                // golden apples give absorption; a potion only gives health, before any apple could be eaten
+                healed = server.computeOnServer(s -> {
+                    player(s).setHealth(POOL);
+                    MannequinEntity b = bot(s);
+                    return b != null && (mode == BotCommand.SWORD ? b.getAbsorptionAmount() > 0 : b.getHealth() >= 17);
+                });
+            }
+            check(healed, BotCommand.MODES.get(mode) + " bot heals itself when hurt");
+        }
     }
 
     private static void hurtBot(TestServerContext server) {
@@ -1299,6 +1323,16 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(60); // the next bot arrives while you are still dead
         respawn(ctx);
         check(PvpBot.statsText().startsWith("Round 2:"), "both down counts one round (" + PvpBot.statsText() + ")");
+
+        summon(ctx, server, 4, BotCommand.SWORD, true);
+        ctx.runOnClient(mc -> WingConfig.botResetOnDeath = false);
+        ctx.waitTicks(70);
+        hurtPlayer(server);
+        ctx.waitTicks(10);
+        respawn(ctx);
+        ctx.waitTicks(60);
+        check(server.computeOnServer(s -> bot(s) == null), "auto reset off: no next round after you die");
+        ctx.runOnClient(mc -> WingConfig.botResetOnDeath = true);
 
         summon(ctx, server, 4, BotCommand.SWORD, false);
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = true);

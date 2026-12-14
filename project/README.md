@@ -139,7 +139,7 @@ https://www.sportskeeda.com/minecraft/what-incompatible-enchantments-minecraft,
 https://minecraft.wiki/w/Minecart_with_tnt.
 
 The bot is a mannequin with equipment slots only, so it gets the armour, main hand and off hand of the kit, in the
-material of its Gear option. It does not use anchors, glowstone, rails, minecarts, potions or fireworks. Its armour is
+material of its Gear option. It does not use anchors, glowstone or fireworks, and it cannot glide. Its armour is
 now enchanted, so the bot takes less damage than in 1.4.
 
 ## Custom totems

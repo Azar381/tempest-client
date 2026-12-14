@@ -28,6 +28,14 @@ Built and smoke-tested by CI. Not yet tested in game by a person.
 
 ### Fixed
 - TEMPEST particles are no longer hidden by particle filter mods that cancel `addParticle` (not run with them yet).
+- Practice bot: golden apples are eaten to the end; the Sword bot carries its shield; sprint hits push you away instead
+  of pulling you in; sprint hits and critical timing work while the bot stands on the ground; jump reset has an effect;
+  100% speed is vanilla player speed; no hits through large height differences; "Copy my gear" keeps your weapon;
+  turning Moves off lowers the shield; it no longer freezes 40 to 64 blocks away.
+- Practice bot rounds: "Auto reset" off now stops after your death; a "Nobody dies" save counts one round instead of
+  one per hit; an adaptive tier change applies to the next round; blocked hits are not counted; absorption is counted.
+- Spear bot swings the mace when rushed; mace leaps reach further; the crystal bot moves its obsidian when you move;
+  Minecart and NethPot bots use TNT carts and healing potions.
 
 ## 1.4.0-beta (unreleased)
 

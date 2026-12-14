@@ -56,11 +56,12 @@ the bot wears and holds, and how it fights:
 - Sword: sword, shield, golden apples, strafes and critical hits.
 - Axe + Shield: axe plus shield, breaks your raised shield, steps out between hits.
 - Mace: leaps and smashes on the way down.
-- Spear + Mace: charges from range with the spear, then leaps with the mace.
-- Crystal: places obsidian and a crystal, then detonates it. It reuses the same obsidian for the next crystal.
+- Spear + Mace: charges from range with the spear, then leaps with the mace. Rushed point blank, it swings the mace.
+- Crystal: places obsidian and a crystal, then detonates it. It reuses the obsidian while you stay next to it.
 - Elytra + Mace: wears an elytra and fights with the mace leaps. It cannot glide.
-- Minecart and NethPot: wear their own gear and fight with the kit weapon like the Sword bot. The bot does not place
-  rails or minecarts and does not throw potions; those items are in your kit.
+- Minecart: fights with the sword and lays a rail and TNT cart beside you, which it detonates after a short fuse.
+  The blast hurts only you and breaks no blocks.
+- NethPot: fights with the sword and breaks a healing potion at its own feet when hurt (8 to 20 potions by tier).
 
 **Techniques.** Per-tier chances for critical hits, strafing, shield use (with a reaction delay), W-tap knockback,
 jump reset and golden apples. Harder tiers also break out of combos, wait out your shield and chain mace hits.
@@ -71,8 +72,9 @@ at summon).
 **Round.** The bot counts down 3 seconds, then fights. Its name tag shows tier, mode and health, and the action bar
 shows round, health, hits and damage. **Reset round** starts the same fight again and keeps the round number.
 **Nobody dies** stops either side from being finished: a fatal hit heals the bot to full, and a fatal hit on you leaves
-you on 1 HP (half a heart). Armour is applied first and a held totem still pops. **Auto reset on death** starts the next
-round by itself.
+you on 1 HP (half a heart). Armour is applied first and a held totem still pops. Each save counts one round and the
+countdown starts again. **Auto reset on death** starts the next round by itself; with it off, the bot leaves after you
+die until you press Reset round.
 
 **Tuning.** Reach, reaction and speed use the tier's own numbers until you move the sliders. "Use tier values" puts
 them back. Attack, shield, strafe, crits, W-tap, jump reset and golden apples each have a switch.
