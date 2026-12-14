@@ -12,7 +12,7 @@ Built and smoke-tested by CI. Not yet tested in game by a person.
 - Eight PvP kits (Sword, Axe + Shield, Mace, Spear + Mace, Crystal, Elytra + Mace, Minecart, NethPot) with
   level-legal enchantments, full hotbars and inventories. The Crystal kit has respawn anchors and glowstone.
   Elytra + Mace, Minecart and NethPot are new practice modes.
-- Custom totems: seven anime Totem of Undying designs in a Resources page gallery, saved after a restart, drawn
+- Custom totems: seven anime Totem of Undying designs in a Style Library page gallery, saved after a restart, drawn
   in the hand, inventory and totem pop without a resource pack. A server that uses model data 1001-1007 shows them too.
 - Training module that runs on the server (same JAR), with personalities, adaptive difficulty and a Training page.
 - Video recording through FFmpeg with markers, a clip timeline and trimmed export.

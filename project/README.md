@@ -143,7 +143,7 @@ material of its Gear option. It does not use anchors, glowstone, rails, minecart
 now enchanted, so the bot takes less damage than in 1.4.
 
 ## Custom totems
-Resources page > **Custom totems**: seven designs with their names and a Vanilla card. Click a card to use it; the
+Style Library page > **Custom totems**: seven designs with their names and a Vanilla card. Click a card to use it; the
 large preview on the left shows the card you point at (or the one in use), and the chosen card has an accent outline
 and "In use". The choice is saved in the config file (`customTotem`) and kept after a restart.
 

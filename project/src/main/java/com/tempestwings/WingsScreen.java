@@ -1383,8 +1383,11 @@ public class WingsScreen extends Screen {
             icon(ctx, all[i].icon(), sx + 13, y + (nh - 7) / 2, sel ? acc : th[5]);
             String label = all[i].title;
             text(ctx, label, sx + 25, y + (nh - 8) / 2, sel ? th[4] : Ui.alpha(th[4], 0.74f + 0.26f * light));
-            textRight(ctx, Integer.toString(countOf(all[i])), sx + railW - 8, y + (nh - 8) / 2,
-                    Ui.alpha(th[5], sel ? 1f : 0.6f));
+            String count = Integer.toString(countOf(all[i]));
+            // a long label would run into the count on this rail: leave the count out
+            if (textRenderer.getWidth(label) + textRenderer.getWidth(count) <= railW - 36) {
+                textRight(ctx, count, sx + railW - 8, y + (nh - 8) / 2, Ui.alpha(th[5], sel ? 1f : 0.6f));
+            }
             if (groupStart) {
                 text(ctx, "CLIENT", sx + 12, y - 12, Ui.alpha(th[5], 0.75f));
             }

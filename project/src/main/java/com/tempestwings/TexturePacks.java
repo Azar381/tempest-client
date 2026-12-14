@@ -14,7 +14,7 @@ import net.minecraft.util.Identifier;
 /**
  * The texture packs that ship inside the mod jar (src/main/resources/resourcepacks/&lt;pack&gt;). Each one is
  * registered with Fabric API as a normal resource pack, so it also shows up in the vanilla Resource Packs
- * screen. The menu (Resources page) picks at most one pack per category, so e.g. two totem styles never fight.
+ * screen. The menu (Style Library page) picks at most one pack per category, so e.g. two totem styles never fight.
  * ARMOR has no bundled styles: armor comes from creator packs the player installs (see the README).
  */
 public final class TexturePacks {
