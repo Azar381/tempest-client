@@ -650,9 +650,18 @@ public final class WingConfig {
             try (Writer out = Files.newBufferedWriter(tmp)) {
                 p.store(out, "TEMPEST CLIENT - open the menu with F10 or Right Ctrl (rebind in the Keybinds page)");
             }
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+            swap(tmp, target);
         } catch (IOException ignored) {
             // settings just won't persist
+        }
+    }
+
+    /** Moves tmp over target in one step; falls back to a plain replace where the file system cannot do that. */
+    static void swap(Path tmp, Path target) throws IOException {
+        try {
+            Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.nio.file.AtomicMoveNotSupportedException e) {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 }

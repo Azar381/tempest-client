@@ -78,8 +78,13 @@ public final class PlayStats {
     }
 
     private static synchronized void write(Properties p) {
-        try (Writer out = Files.newBufferedWriter(file())) {
-            p.store(out, "TEMPEST CLIENT usage stats (time the client has been open)");
+        Path target = file();
+        Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
+        try {
+            try (Writer out = Files.newBufferedWriter(tmp)) {
+                p.store(out, "TEMPEST CLIENT usage stats (time the client has been open)");
+            }
+            WingConfig.swap(tmp, target);
         } catch (IOException ignored) {
             // stats just won't persist
         }

@@ -27,25 +27,47 @@ public final class HudOverlay {
     private static final long[] RIGHT = new long[32];
     private static int leftHead;
     private static int rightHead;
+    /** True once the mouse mixin delivered a press; until then (mixin failed to apply) key state is the fallback. */
+    private static boolean rawMouse;
     private static boolean leftDown;
     private static boolean rightDown;
 
+    /** A physical mouse press (from the mouse mixin): button 0 is left, 1 is right. Counts real clicks, not key state. */
+    public static void click(int button) {
+        rawMouse = true;
+        if (MinecraftClient.getInstance().currentScreen == null) {
+            record(button);
+        }
+    }
+
+    private static void record(int button) {
+        long now = System.currentTimeMillis();
+        if (button == 0) {
+            LEFT[leftHead++ & 31] = now;
+        } else if (button == 1) {
+            RIGHT[rightHead++ & 31] = now;
+        }
+    }
+
     /**
-     * Counts key presses (rising edges) for the CPS box. Runs every frame: sampling once per tick would cap the
-     * reading at 10 clicks per second.
+     * Counts presses of attack / use when they are bound to a keyboard key (mouse buttons arrive through
+     * {@link #click}). Runs every frame: sampling once per tick would cap the reading at 10 clicks per second.
      */
     private static void sampleClicks(MinecraftClient mc) {
-        boolean l = mc.options.attackKey.isPressed();
-        boolean r = mc.options.useKey.isPressed();
-        long now = System.currentTimeMillis();
+        boolean l = mc.options.attackKey.isPressed() && !(rawMouse && mouseBound(mc.options.attackKey));
+        boolean r = mc.options.useKey.isPressed() && !(rawMouse && mouseBound(mc.options.useKey));
         if (l && !leftDown) {
-            LEFT[leftHead++ & 31] = now;
+            record(0);
         }
         if (r && !rightDown) {
-            RIGHT[rightHead++ & 31] = now;
+            record(1);
         }
         leftDown = l;
         rightDown = r;
+    }
+
+    private static boolean mouseBound(net.minecraft.client.option.KeyBinding key) {
+        return key.getBoundKeyTranslationKey().startsWith("key.mouse");
     }
 
     private static int cps(long[] ring) {

@@ -815,7 +815,7 @@ public class WingsScreen extends Screen {
         List<Row> keys = new ArrayList<>();
         keys.add(new Section("Keys"));
         String[] labels = {"Summon / dismiss wings", "Open menu (+1: quick panel)", "Open menu (second key)", "Next wing style", "Replay reveal",
-                "Wing takeoff animation", "Camera: orbit", "Camera: cinematic sequence", "Camera: low angle", "Zoom"};
+                "Wing takeoff animation", "Camera: orbit", "Camera: cinematic sequence", "Camera: low angle", "Zoom", "Recording: start / stop", "Recording: add marker"};
         List<KeyBinding> kb = TempestWingsClient.keys();
         for (int i = 0; i < kb.size() && i < labels.length; i++) {
             keys.add(new Bind(labels[i], kb.get(i)));

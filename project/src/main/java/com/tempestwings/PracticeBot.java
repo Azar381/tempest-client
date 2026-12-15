@@ -339,6 +339,11 @@ final class PracticeBot {
         }
         if (target.getEntityWorld() != p.bot.getEntityWorld()) {
             p.clearCrystal();
+            // you changed dimension or respawned in another one: once you stand again, the bot comes to you
+            if (target.isAlive() && target.isOnGround()) {
+                p.bot.discard();
+                spawn(server, target);
+            }
             return;
         }
         ServerWorld world = (ServerWorld) p.bot.getEntityWorld();
@@ -628,8 +633,8 @@ final class PracticeBot {
     }
 
     private void move(BotBrain.Action a) {
-        if (!bot.isOnGround()) {
-            return; // keep momentum in the air
+        if (!bot.isOnGround() || bot.hurtTime > 5) {
+            return; // keep momentum in the air, and the knockback of a fresh hit
         }
         double yaw = Math.toRadians(bot.getYaw());
         double fx = -Math.sin(yaw);

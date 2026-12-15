@@ -14,6 +14,7 @@
     "InGameOverlayRendererMixin",
     "ItemModelManagerMixin",
     "LightmapMixin",
+    "MouseMixin",
     "ParticleManagerAccessor",
     "PostEffectPassAccessor",
     "PostEffectProcessorAccessor",

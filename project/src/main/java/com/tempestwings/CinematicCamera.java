@@ -4,6 +4,9 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.option.Perspective;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.hit.HitResult;
+import net.minecraft.util.math.Vec3d;
+import net.minecraft.world.RaycastContext;
 
 /**
  * Cinematic camera. It only overrides the render camera (see CameraMixin); the player's own yaw/pitch and the mouse
@@ -46,6 +49,8 @@ public final class CinematicCamera {
     private static float fromYaw;
     private static float fromPitch;
     private static final float[] EV = new float[3];
+    /** Fraction of the way from the player to the wanted camera that is free of blocks (smoothed). */
+    private static float clip = 1f;
 
     /** Result of {@link #apply}; read by the mixin right after it returns true. */
     public static double outX;
@@ -98,6 +103,7 @@ public final class CinematicCamera {
         dist = WingConfig.camDistance;
         height = WingConfig.camHeight;
         lowAngle = false;
+        clip = 1f;
         baseYaw = mc.player.getYaw();
         path = CameraPath.parse(WingConfig.camSequence);
         lastNs = System.nanoTime();
@@ -236,6 +242,14 @@ public final class CinematicCamera {
         lastOutYaw = yaw;
         lastOutPitch = pitch;
 
+        // terrain: pull the camera in along its line to the player so it never sits inside a wall.
+        // Scaling the offset keeps yaw and pitch, so the shot keeps its framing.
+        float free = freeFraction(mc, p, fx, fy, fz, camX, camY, camZ);
+        clip = free < clip ? free : clip + (free - clip) * (1f - (float) Math.exp(-4f * dt));
+        camX = fx + (camX - fx) * clip;
+        camY = fy + (camY - fy) * clip;
+        camZ = fz + (camZ - fz) * clip;
+
         float e = CameraPath.ease(blend, WingConfig.camEase);
         outX = cx + (camX - cx) * e;
         outY = cy + (camY - cy) * e;
@@ -243,5 +257,26 @@ public final class CinematicCamera {
         outYaw = lerpAngle(cyaw, yaw, e);
         outPitch = cpitch + (pitch - cpitch) * e;
         return true;
+    }
+
+    /** How much of the line from the player (fx..) to the camera (cx..) is open air; 1 = all of it. */
+    private static float freeFraction(MinecraftClient mc, Entity p, double fx, double fy, double fz, double cx,
+                                      double cy, double cz) {
+        if (mc.world == null) {
+            return 1f;
+        }
+        // shortcut: two Vec3d and a context per frame while a shot runs; nothing at all when the camera is off
+        Vec3d from = new Vec3d(fx, fy, fz);
+        Vec3d to = new Vec3d(cx, cy, cz);
+        double total = from.distanceTo(to);
+        if (total < 1.0e-3) {
+            return 1f;
+        }
+        var hit = mc.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.VISUAL,
+                RaycastContext.FluidHandling.NONE, p));
+        if (hit.getType() == HitResult.Type.MISS) {
+            return 1f;
+        }
+        return (float) Math.max(0.1, (from.distanceTo(hit.getPos()) - 0.25) / total);
     }
 }
