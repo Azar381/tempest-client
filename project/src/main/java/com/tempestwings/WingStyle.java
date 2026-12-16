@@ -33,7 +33,10 @@ public enum WingStyle {
     GALAXY("galaxy", "Galaxy", 0x7A6CFF, Family.FEATHERS, 0.60f,
             ParticleTypes.ENCHANT, 0.25f, ParticleTypes.END_ROD, 0.10f),
     FAIRY("fairy", "Fairy", 0xFF9AE6, Family.INSECT, 0.55f,
-            ParticleTypes.CHERRY_LEAVES, 0.15f, ParticleTypes.END_ROD, 0.12f);
+            ParticleTypes.CHERRY_LEAVES, 0.15f, ParticleTypes.END_ROD, 0.12f),
+    /** One slot for the player's own wing pictures (see {@link CustomWings}); a copy of Fairy until one is chosen. */
+    CUSTOM("custom", "Custom", 0xE6E6E6, Family.INSECT, 0.55f,
+            ParticleTypes.END_ROD, 0.10f, null, 0f);
 
     /** Only used for the label in the settings screen. */
     public enum Family {
@@ -84,9 +87,11 @@ public enum WingStyle {
         this.particle2 = particle2;
         this.particleChance2 = particleChance2;
         this.wingTexture = Identifier.of(TempestWingsClient.MOD_ID, "textures/wings/" + id + ".png");
-        this.armTexture = Identifier.of(TempestWingsClient.MOD_ID, "textures/wings/" + id + "_arm.png");
+        // the custom slot has no ring or bone art of its own: it borrows Fairy's
+        String borrowed = id.equals("custom") ? "fairy" : id;
+        this.armTexture = Identifier.of(TempestWingsClient.MOD_ID, "textures/wings/" + borrowed + "_arm.png");
         this.iconTexture = Identifier.of(TempestWingsClient.MOD_ID, "textures/wings/" + id + "_icon.png");
-        this.ringTexture = Identifier.of(TempestWingsClient.MOD_ID, "textures/wings/" + id + "_circle.png");
+        this.ringTexture = Identifier.of(TempestWingsClient.MOD_ID, "textures/wings/" + borrowed + "_circle.png");
     }
 
     public WingStyle next() {

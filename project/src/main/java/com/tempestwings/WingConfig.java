@@ -87,6 +87,9 @@ public final class WingConfig {
     public static int recFps = 30;
     /** Recording height: 0 native, 1 720p, 2 480p. */
     public static int recHeight = 1;
+    public static int recAudio; // 0 off, 1 default capture device, 2 named device
+    public static String recAudioDevice = "";
+    public static int recAudioOffset; // ms, negative moves the sound earlier
     public static boolean recBadge = true;
 
     // ---- cinematic camera ----
@@ -212,6 +215,9 @@ public final class WingConfig {
     public static int bgPreset = 0;
     /** Picture file in the backgrounds folder (used by background preset 6) and how it is fitted. */
     public static String bgImage = "";
+    /** The picture file worn by the custom wing slot, and the favourite files (comma separated). */
+    public static String customWing = "";
+    public static String customFavs = "";
     public static int bgFit = 0;
     public static float bgDark = 0f;
     public static int winStyle = 0;
@@ -360,6 +366,12 @@ public final class WingConfig {
         adaptiveTier = num(p, "adaptiveTier", 3, 0, 9);
         recFps = num(p, "recFps", 30, 10, 60);
         recHeight = num(p, "recHeight", 1, 0, 2);
+        recAudio = num(p, "recAudio", 0, 0, 2);
+        recAudioDevice = p.getProperty("recAudioDevice", "").trim();
+        if (recAudioDevice.length() > 120) {
+            recAudioDevice = "";
+        }
+        recAudioOffset = num(p, "recAudioOffset", 0, -500, 500);
         recBadge = Boolean.parseBoolean(p.getProperty("recBadge", "true"));
         blurStrength = flt(p, "blurStrength", 0.4f, 0f, 1f);
         fireLowerPx = num(p, "fireLowerPx", 0, 0, 16);
@@ -419,6 +431,8 @@ public final class WingConfig {
         cloudSat = num(p, "cloudSat", 40, 0, 100);
         bgPreset = num(p, "bgPreset", 0, 0, 6);
         bgImage = p.getProperty("bgImage", "").trim();
+        customWing = FxMath.wingName(p.getProperty("customWing", "").trim()) ? p.getProperty("customWing").trim() : "";
+        customFavs = p.getProperty("customFavs", "").trim();
         bgFit = num(p, "bgFit", 0, 0, 2);
         bgDark = flt(p, "bgDark", 0f, 0f, 0.8f);
         winStyle = num(p, "winStyle", 0, 0, 2);
@@ -486,6 +500,9 @@ public final class WingConfig {
         adaptiveTier = 3;
         recFps = 30;
         recHeight = 1;
+        recAudio = 0;
+        recAudioDevice = "";
+        recAudioOffset = 0;
         recBadge = true;
         blurStrength = 0.4f;
         fireLowerPx = 0;
@@ -542,6 +559,8 @@ public final class WingConfig {
         cloudSat = 40;
         bgPreset = 0;
         bgImage = "";
+        customWing = "";
+        customFavs = "";
         bgFit = 0;
         bgDark = 0f;
         winStyle = 0;
@@ -646,6 +665,9 @@ public final class WingConfig {
         p.setProperty("adaptiveTier", Integer.toString(adaptiveTier));
         p.setProperty("recFps", Integer.toString(recFps));
         p.setProperty("recHeight", Integer.toString(recHeight));
+        p.setProperty("recAudio", Integer.toString(recAudio));
+        p.setProperty("recAudioDevice", recAudioDevice);
+        p.setProperty("recAudioOffset", Integer.toString(recAudioOffset));
         p.setProperty("recBadge", Boolean.toString(recBadge));
         p.setProperty("blurStrength", Float.toString(blurStrength));
         p.setProperty("fireLowerPx", Integer.toString(fireLowerPx));
@@ -702,6 +724,8 @@ public final class WingConfig {
         p.setProperty("cloudSat", Integer.toString(cloudSat));
         p.setProperty("bgPreset", Integer.toString(bgPreset));
         p.setProperty("bgImage", bgImage);
+        p.setProperty("customWing", customWing);
+        p.setProperty("customFavs", customFavs);
         p.setProperty("bgFit", Integer.toString(bgFit));
         p.setProperty("bgDark", Float.toString(bgDark));
         p.setProperty("winStyle", Integer.toString(winStyle));

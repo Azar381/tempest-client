@@ -30,6 +30,7 @@ public final class WingModels {
         add("crystal", new FeatherWing(FeatherWing.SWEPT), 0.55f);
         add("galaxy", new FeatherWing(FeatherWing.CLASSIC), 0.60f);
         add("fairy", new StripWing(WingGeometry.INSECT), 0.55f);
+        add("custom", new StripWing(WingGeometry.INSECT), 0.55f);
     }
 
     /** The rig for a style id (falls back to the first style if the id is unknown). */

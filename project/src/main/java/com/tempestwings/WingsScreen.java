@@ -647,7 +647,18 @@ public class WingsScreen extends Screen {
         rec.add(new Choice("Video size", () -> List.of("Window size", "720p", "480p"), () -> WingConfig.recHeight,
                 i -> WingConfig.recHeight = i));
         rec.add(new Toggle("REC badge (shows in video)", () -> WingConfig.recBadge, v -> WingConfig.recBadge = v));
-        rec.add(new Note("F9 starts and stops, F4 adds a marker. Video only, no sound. Needs FFmpeg installed."));
+        rec.add(new Section("Sound"));
+        rec.add(new Choice("Sound", () -> List.of("Off", "Default device", "Named device"), () -> WingConfig.recAudio,
+                i -> WingConfig.recAudio = i));
+        rec.add(new Info("Device", () -> WingConfig.recAudioDevice.isEmpty() ? "none set" : WingConfig.recAudioDevice));
+        rec.add(new Action("Name", "Use clipboard", () -> Recorder.deviceFromClipboard(MinecraftClient.getInstance())));
+        rec.add(new Action("Devices", "List devices", () -> Recorder.listDevices(MinecraftClient.getInstance()), true));
+        rec.add(new Slider("Sound offset", -500f, 500f, 10f, () -> (float) WingConfig.recAudioOffset,
+                v -> WingConfig.recAudioOffset = Math.round(v), v -> Math.round(v) + " ms"));
+        rec.add(new Note("Sound comes from a capture device, so game audio needs a loopback one (a Monitor on Linux, "
+                + "Stereo Mix on Windows, BlackHole on macOS); the default device is usually the microphone. "
+                + "Windows needs a named device. Move the offset if sound and picture drift apart."));
+        rec.add(new Note("F9 starts and stops, F4 adds a marker. Needs FFmpeg installed."));
 
         rec.add(new Section("Your recordings"));
         rec.add(new Choice("Recording", Recorder::recordings, Recorder::selectedIndex, Recorder::select));
@@ -746,6 +757,19 @@ public class WingsScreen extends Screen {
         for (int i = 0; i < styles.size(); i += 3) {
             wings.add(new StyleRow(i));
         }
+        wings.add(new Section("Custom wings"));
+        wings.add(new Choice("Wing file", CustomWings::labels, CustomWings::selectedIndex, CustomWings::select));
+        wings.add(new Toggle("Favourite file", () -> CustomWings.favourite(WingConfig.customWing), v -> {
+            if (!WingConfig.customWing.isEmpty() && CustomWings.favourite(WingConfig.customWing) != v) {
+                CustomWings.toggleFavourite(WingConfig.customWing);
+            }
+        }));
+        wings.add(new Info("Picture", () -> CustomWings.status.isEmpty() ? "none chosen" : CustomWings.status));
+        wings.add(new Action("Folder", "Open folder", CustomWings::openFolder));
+        wings.add(new Action("Files", "Rescan folder", CustomWings::rescan, true));
+        wings.add(new Note("Put PNG files (32 to 2048 px a side, up to 4 MB) in the folder and press Rescan. Draw one "
+                + "wing: left edge at the body, right edge the tip, top the leading edge. The other side is mirrored. "
+                + "Picking a file wears it as the Custom style."));
         pages.put(Page.WINGS, wings);
 
         List<Row> fx = new ArrayList<>();
@@ -1758,6 +1782,9 @@ public class WingsScreen extends Screen {
                 break;
             }
             WingStyle st = styles.get(idx);
+            if (st == WingStyle.CUSTOM) {
+                CustomWings.ensure();
+            }
             int x = p.x() + i * (cw + gap);
             int y = p.y();
             boolean sel = WingConfig.style == st;

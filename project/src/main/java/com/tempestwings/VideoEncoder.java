@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -41,19 +42,79 @@ public final class VideoEncoder {
     }
 
     public static List<String> encodeCommand(String ffmpeg, int width, int height, int fps, int maxHeight, String out) {
+        return encodeCommand(ffmpeg, width, height, fps, maxHeight, out, List.of());
+    }
+
+    /** {@code audio} is an input from {@link #audioInput}; empty records video only. */
+    public static List<String> encodeCommand(String ffmpeg, int width, int height, int fps, int maxHeight, String out,
+            List<String> audio) {
         // H.264 needs even sides; never scale up
         String scale = maxHeight > 0
                 ? "scale=-2:'trunc(min(" + maxHeight + ",ih)/2)*2'"
                 : "scale='trunc(iw/2)*2':'trunc(ih/2)*2'";
-        return List.of(ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba",
-                "-s", width + "x" + height, "-r", Integer.toString(fps), "-i", "-", "-an", "-vf", scale,
-                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p", out);
+        List<String> c = new ArrayList<>(List.of(ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
+                "rgba", "-s", width + "x" + height, "-r", Integer.toString(fps), "-i", "-"));
+        c.addAll(audio);
+        if (audio.isEmpty()) {
+            c.add("-an");
+        } else {
+            // a live device never ends: stop with the video; async resampling keeps sound and picture together
+            c.addAll(List.of("-map", "0:v", "-map", "1:a", "-c:a", "aac", "-b:a", "160k", "-af", "aresample=async=1",
+                    "-shortest"));
+        }
+        c.addAll(List.of("-vf", scale, "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23", "-pix_fmt", "yuv420p",
+                out));
+        return c;
+    }
+
+    /**
+     * FFmpeg input arguments for a capture device; empty if audio is off or the platform needs a name (Windows).
+     * mode 0 off, 1 default device, 2 the named one. A negative offset moves the sound earlier.
+     */
+    public static List<String> audioInput(String os, int mode, String device, int offsetMs) {
+        String name = device.trim();
+        boolean named = mode == 2 && !name.isEmpty();
+        String os2 = os.toLowerCase(Locale.ROOT);
+        String format;
+        String spec;
+        if (mode == 0) {
+            return List.of();
+        } else if (os2.contains("win")) {
+            if (!named) {
+                return List.of(); // dshow has no default capture device
+            }
+            format = "dshow";
+            spec = "audio=" + name;
+        } else if (os2.contains("mac")) {
+            format = "avfoundation";
+            spec = ":" + (named ? name : "0");
+        } else {
+            format = "pulse";
+            spec = named ? name : "default";
+        }
+        return List.of("-thread_queue_size", "1024", "-itsoffset", String.format(Locale.ROOT, "%.3f", offsetMs / 1000.0),
+                "-f", format, "-i", spec);
+    }
+
+    /** The FFmpeg call that prints this platform's capture devices; its output is the answer. */
+    public static List<String> deviceListCommand(String ffmpeg, String os) {
+        String os2 = os.toLowerCase(Locale.ROOT);
+        return os2.contains("win") ? List.of(ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy")
+                : os2.contains("mac") ? List.of(ffmpeg, "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "")
+                : List.of(ffmpeg, "-hide_banner", "-sources", "pulse");
     }
 
     public static List<String> clipCommand(String ffmpeg, String in, String out, float start, float end) {
+        // -c:a only matters if the recording has sound
         return List.of(ffmpeg, "-y", "-loglevel", "error", "-ss", String.format(Locale.ROOT, "%.2f", start), "-i", in,
-                "-t", String.format(Locale.ROOT, "%.2f", end - start), "-an", "-c:v", "libx264", "-preset", "veryfast",
-                "-crf", "20", "-pix_fmt", "yuv420p", out);
+                "-t", String.format(Locale.ROOT, "%.2f", end - start), "-c:a", "aac", "-b:a", "160k", "-c:v", "libx264",
+                "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", out);
+    }
+
+    /** Next to the recording: name.mp4 gives name_clip_a-b.mp4. Only the extension is touched. */
+    public static String clipName(String video, int from, int to) {
+        int dot = video.toLowerCase(Locale.ROOT).endsWith(".mp4") ? video.length() - 4 : video.length();
+        return video.substring(0, dot) + "_clip_" + from + "-" + to + ".mp4";
     }
 
     /** Output frames owed by now; the next captured picture is written that many times, so playback is real time. */

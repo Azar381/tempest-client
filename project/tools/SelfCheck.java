@@ -299,6 +299,32 @@ public class SelfCheck {
         BotCommand.Settings bad = BotCommand.Settings.of(new int[] {99, -4, 50, 100000, 1, 9999, 0, 1, -1}).clamped();
         must(bad.equals(new BotCommand.Settings(9, 0, 5, 100, true, 60, 1, 70, 1023)), "settings clamped " + bad);
 
+        // custom wing pictures: header checks come before any decoding, names are plain, thumbnails keep their shape
+        byte[] png = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
+                "src/main/resources/assets/tempestwings/textures/wings/fairy.png"));
+        int[] dim = FxMath.pngSize(png);
+        must(dim != null && dim[0] == 512 && dim[1] == 256, "png size read");
+        must(FxMath.wingProblem(png.length, png) == null, "bundled wing passes");
+        must(FxMath.wingProblem(5L << 20, png) != null, "big file refused");
+        must(FxMath.wingProblem(10, new byte[] {1, 2, 3}) != null && FxMath.pngSize(new byte[40]) == null, "junk refused");
+        byte[] bomb = png.clone();
+        bomb[16] = 0x7F; // width over two billion: must be refused from the header alone
+        must(FxMath.wingProblem(png.length, bomb) != null, "huge picture refused");
+        byte[] tiny = png.clone();
+        tiny[19] = 8;
+        tiny[18] = 0;
+        tiny[17] = 0;
+        tiny[16] = 0;
+        must(FxMath.wingProblem(png.length, tiny) != null, "tiny picture refused");
+        must(FxMath.wingName("my wing_1.PNG") && !FxMath.wingName("../x.png") && !FxMath.wingName("a/b.png")
+                && !FxMath.wingName(".hidden.png") && !FxMath.wingName("a.jpg") && !FxMath.wingName("a,b.png"), "wing names");
+        int[] red = new int[4 * 2];
+        java.util.Arrays.fill(red, 0xFFFF0000);
+        int[] th = FxMath.thumb(red, 4, 2, 8, 8);
+        must(th[0] == 0 && th[2 * 8 + 0] == 0xFFFF0000 && th[5 * 8 + 7] == 0xFFFF0000 && th[6 * 8] == 0, "thumb centred, shape kept");
+        int[] edge = {0xFFFF0000, 0x00000000};
+        must(FxMath.thumb(edge, 2, 1, 1, 1)[0] == 0x7FFF0000 || FxMath.thumb(edge, 2, 1, 1, 1)[0] == 0x80FF0000, "thumb alpha weighted");
+
         // recorder: pacing keeps real time, the side file survives junk, and FFmpeg really produces a video
         must(VideoEncoder.due(0, 30, 0) == 1 && VideoEncoder.due(1_000_000_000L, 30, 1) == 30, "frames due");
         must(VideoEncoder.due(10, 30, 5) == 0, "never negative");
@@ -306,6 +332,16 @@ public class SelfCheck {
         float[] meta = VideoEncoder.parseMeta(VideoEncoder.meta(12.5f, java.util.List.of(3f, 7f)));
         must(meta.length == 3 && meta[0] == 12.5f && meta[2] == 7f, "side file");
         must(VideoEncoder.parseMeta("junk")[0] == 0f && VideoEncoder.parseMeta("junk").length == 1, "junk side file");
+        must(VideoEncoder.audioInput("Linux", 0, "x", 0).isEmpty(), "audio off");
+        must(VideoEncoder.audioInput("Linux", 1, "ignored", 0).contains("default"), "pulse default");
+        must(VideoEncoder.audioInput("Linux", 2, " mon.monitor ", -120).containsAll(java.util.List.of("mon.monitor", "-0.120", "pulse")),
+                "pulse named, sound moved earlier");
+        must(VideoEncoder.audioInput("Windows 11", 1, "", 0).isEmpty(), "dshow needs a name");
+        must(VideoEncoder.audioInput("Windows 11", 2, "Stereo Mix", 0).contains("audio=Stereo Mix"), "dshow named");
+        must(VideoEncoder.audioInput("Mac OS X", 1, "", 0).contains(":0"), "mac default");
+        must(VideoEncoder.deviceListCommand("ffmpeg", "Linux").contains("pulse"), "device list");
+        must(VideoEncoder.clipName("/a.mp4/rec.mp4", 3, 9).equals("/a.mp4/rec_clip_3-9.mp4"), "clip name keeps folder");
+        must(VideoEncoder.clipName("rec", 1, 2).equals("rec_clip_1-2.mp4"), "clip name without extension");
         if (VideoEncoder.run(java.util.List.of("ffmpeg", "-version")) == null) {
             for (int maxHeight : VideoEncoder.HEIGHTS) {
                 java.io.File video = java.io.File.createTempFile("tempest", ".mp4");
@@ -326,6 +362,27 @@ public class SelfCheck {
                 video.delete();
                 clip.delete();
             }
+            // audio: a generated tone stands in for the capture device; the file must carry a sound track, clips keep it
+            java.io.File av = java.io.File.createTempFile("tempest", ".mp4");
+            VideoEncoder withSound = new VideoEncoder(VideoEncoder.encodeCommand("ffmpeg", 64, 48, 20, 0, av.getPath(),
+                    java.util.List.of("-f", "lavfi", "-i", "sine=frequency=440:duration=5")), av);
+            int[] grey = new int[64 * 48];
+            java.util.Arrays.fill(grey, 0xFF808080);
+            for (int i = 0; i < 10; i++) {
+                while (!withSound.offer(grey, 4)) {
+                    Thread.sleep(5);
+                }
+            }
+            String avError = withSound.finish();
+            must(avError == null && av.length() > 0, "encode with sound: " + avError);
+            must(VideoEncoder.run(java.util.List.of("ffmpeg", "-i", av.getPath(), "-map", "0:a", "-f", "null", "-")) == null,
+                    "sound track present");
+            java.io.File avClip = java.io.File.createTempFile("tempest", ".mp4");
+            must(VideoEncoder.run(VideoEncoder.clipCommand("ffmpeg", av.getPath(), avClip.getPath(), 0.5f, 1.5f)) == null
+                    && VideoEncoder.run(java.util.List.of("ffmpeg", "-i", avClip.getPath(), "-map", "0:a", "-f", "null", "-")) == null,
+                    "clip keeps sound");
+            av.delete();
+            avClip.delete();
             must(VideoEncoder.run(java.util.List.of("ffmpeg", "-i", "no-such-file.mp4", "x.mp4")) != null, "errors surface");
         } else {
             System.out.println("FFmpeg not installed: encode checks skipped");

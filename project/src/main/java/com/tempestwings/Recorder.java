@@ -23,8 +23,8 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 
 /**
- * Records what is on screen to MP4 through the player's own FFmpeg (video only, no sound). While idle it costs one
- * null check per frame. Playback opens in the system's video player.
+ * Records what is on screen to MP4 through the player's own FFmpeg, with sound from a capture device if one is set up.
+ * While idle it costs one null check per frame. Playback opens in the system's video player.
  */
 public final class Recorder {
     private Recorder() {}
@@ -115,11 +115,17 @@ public final class Recorder {
         width = mc.getFramebuffer().textureWidth;
         height = mc.getFramebuffer().textureHeight;
         fps = WingConfig.recFps;
+        List<String> audio = VideoEncoder.audioInput(System.getProperty("os.name", ""), WingConfig.recAudio,
+                WingConfig.recAudioDevice, WingConfig.recAudioOffset);
+        if (WingConfig.recAudio != 0 && audio.isEmpty()) {
+            say(mc, status = "Sound needs a device name here: copy it, then use 'Use clipboard' on the Record page");
+            return;
+        }
         try {
             Files.createDirectories(folder());
             file = folder().resolve(LocalDateTime.now().format(NAME) + ".mp4").toFile();
             encoder = new VideoEncoder(VideoEncoder.encodeCommand(ffmpeg(), width, height, fps,
-                    VideoEncoder.HEIGHTS[WingConfig.recHeight], file.getPath()), file);
+                    VideoEncoder.HEIGHTS[WingConfig.recHeight], file.getPath(), audio), file);
         } catch (IOException e) {
             say(mc, status = "Recording failed: " + e.getMessage());
             return;
@@ -289,6 +295,43 @@ public final class Recorder {
         }
     }
 
+    /** Takes the capture device name from the clipboard (the menu has no text boxes). */
+    public static void deviceFromClipboard(MinecraftClient mc) {
+        String text = mc.keyboard.getClipboard().trim();
+        if (text.isEmpty() || text.length() > 120 || text.indexOf('\n') >= 0) {
+            say(mc, "Copy one device name first (one line, up to 120 characters)");
+            return;
+        }
+        WingConfig.recAudioDevice = text;
+        WingConfig.recAudio = 2;
+        say(mc, "Sound device set");
+    }
+
+    /** Writes FFmpeg's list of capture devices to a text file and opens it. */
+    public static void listDevices(MinecraftClient mc) {
+        if (!findFfmpeg()) {
+            say(mc, status = "FFmpeg not found: install it, or put it in the game folder");
+            return;
+        }
+        List<String> command = VideoEncoder.deviceListCommand(ffmpeg(), System.getProperty("os.name", ""));
+        CompletableFuture.runAsync(() -> {
+            File out = folder().resolve("audio-devices.txt").toFile();
+            try {
+                Files.createDirectories(folder());
+                Process p = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(out).start();
+                p.getOutputStream().close();
+                if (!p.waitFor(20, TimeUnit.SECONDS)) {
+                    p.destroyForcibly();
+                }
+                mc.execute(() -> Util.getOperatingSystem().open(out));
+            } catch (IOException e) {
+                mc.execute(() -> say(mc, "Could not list devices: " + e.getMessage()));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+    }
+
     public static void openFolder() {
         try {
             Files.createDirectories(folder());
@@ -306,7 +349,7 @@ public final class Recorder {
             say(mc, "Pick a recording and at least half a second (FFmpeg required)");
             return;
         }
-        File clip = new File(video.getPath().replace(".mp4", "_clip_" + (int) from + "-" + (int) to + ".mp4"));
+        File clip = new File(VideoEncoder.clipName(video.getPath(), (int) from, (int) to));
         String bin = ffmpeg();
         status = "Exporting";
         work = CompletableFuture.runAsync(() -> finished(mc, clip,
