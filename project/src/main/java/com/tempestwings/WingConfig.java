@@ -37,6 +37,13 @@ public final class WingConfig {
     /** Play the burst-out reveal when the wings are summoned. */
     public static boolean reveal = true;
     public static boolean sounds = true;
+    /** Menu language: the name of a file in config/tempestclient-lang, "" for English. */
+    public static String language = "";
+    /** Wing sounds: volume 0..1 on top of the game's own sliders, and one switch per animation. */
+    public static float soundVolume = 1f;
+    public static boolean soundCharge = true;
+    public static boolean soundBurst = true;
+    public static boolean soundFlap = true;
     /** Show the wings on your character while the menu is open (so you can look at them in third person). */
     public static boolean previewInMenu = true;
     public static float scale = 1.0f;
@@ -192,9 +199,20 @@ public final class WingConfig {
     public static boolean hideWeather = false;
     /** 0 normal, 1 always day, 2 always night, 3 sunset. */
     public static int timeMode = 0;
+    /** Overworld sky and cloud colour (client view only): on/off, hue 0..360, saturation %, how strongly the sky is tinted %. */
+    public static boolean skyOn = false;
+    public static int skyHue = 210;
+    public static int skySat = 70;
+    public static int skyStrength = 100;
+    public static boolean cloudOn = false;
+    public static int cloudHue = 330;
+    public static int cloudSat = 40;
 
     // ---- menu look ----
     public static int bgPreset = 0;
+    /** Picture file in the backgrounds folder (used by background preset 6) and how it is fitted. */
+    public static String bgImage = "";
+    public static int bgFit = 0;
     public static float bgDark = 0f;
     public static int winStyle = 0;
     public static int menuSize = 1;
@@ -277,9 +295,17 @@ public final class WingConfig {
         Properties p = new Properties();
         try (Reader in = Files.newBufferedReader(file)) {
             p.load(in);
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
+            // unreadable or hand-damaged file: keep it aside for the user, run on the current values
+            try {
+                Files.copy(file, file.resolveSibling(file.getFileName() + ".corrupt"), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException ignored) {
+                // nothing more to do
+            }
             return;
         }
+        language = p.getProperty("language", "").trim();
+        Lang.select(language);
         enabled = bool(p, "enabled", true);
         particles = bool(p, "particles", true);
         ring = bool(p, "ring", true);
@@ -306,6 +332,10 @@ public final class WingConfig {
         botResetOnDeath = bool(p, "botResetOnDeath", true);
         reveal = bool(p, "reveal", true);
         sounds = bool(p, "sounds", true);
+        soundVolume = flt(p, "soundVolume", 1f, 0f, 1f);
+        soundCharge = bool(p, "soundCharge", true);
+        soundBurst = bool(p, "soundBurst", true);
+        soundFlap = bool(p, "soundFlap", true);
         previewInMenu = bool(p, "previewInMenu", true);
         style = WingStyle.byId(p.getProperty("style", "void"));
         scale = flt(p, "scale", 1.0f, MIN_SCALE, MAX_SCALE);
@@ -380,7 +410,16 @@ public final class WingConfig {
         xhOutline = bool(p, "xhOutline", true);
         hideWeather = bool(p, "hideWeather", false);
         timeMode = num(p, "timeMode", 0, 0, 3);
-        bgPreset = num(p, "bgPreset", 0, 0, 5);
+        skyOn = bool(p, "skyOn", false);
+        skyHue = num(p, "skyHue", 210, 0, 360);
+        skySat = num(p, "skySat", 70, 0, 100);
+        skyStrength = num(p, "skyStrength", 100, 0, 100);
+        cloudOn = bool(p, "cloudOn", false);
+        cloudHue = num(p, "cloudHue", 330, 0, 360);
+        cloudSat = num(p, "cloudSat", 40, 0, 100);
+        bgPreset = num(p, "bgPreset", 0, 0, 6);
+        bgImage = p.getProperty("bgImage", "").trim();
+        bgFit = num(p, "bgFit", 0, 0, 2);
         bgDark = flt(p, "bgDark", 0f, 0f, 0.8f);
         winStyle = num(p, "winStyle", 0, 0, 2);
         menuSize = num(p, "menuSize", 1, 0, 2);
@@ -394,6 +433,8 @@ public final class WingConfig {
 
     /** Back to factory settings (the wings stay summoned or not, as they were). */
     public static void reset() {
+        language = "";
+        Lang.select("");
         enabled = true;
         particles = true;
         ring = true;
@@ -420,6 +461,10 @@ public final class WingConfig {
         botResetOnDeath = true;
         reveal = true;
         sounds = true;
+        soundVolume = 1f;
+        soundCharge = true;
+        soundBurst = true;
+        soundFlap = true;
         previewInMenu = true;
         scale = 1f;
         flapSpeed = 1f;
@@ -488,7 +533,16 @@ public final class WingConfig {
         xhOutline = true;
         hideWeather = false;
         timeMode = 0;
+        skyOn = false;
+        skyHue = 210;
+        skySat = 70;
+        skyStrength = 100;
+        cloudOn = false;
+        cloudHue = 330;
+        cloudSat = 40;
         bgPreset = 0;
+        bgImage = "";
+        bgFit = 0;
         bgDark = 0f;
         winStyle = 0;
         menuSize = 1;
@@ -564,6 +618,11 @@ public final class WingConfig {
         p.setProperty("botResetOnDeath", Boolean.toString(botResetOnDeath));
         p.setProperty("reveal", Boolean.toString(reveal));
         p.setProperty("sounds", Boolean.toString(sounds));
+        p.setProperty("language", language);
+        p.setProperty("soundVolume", Float.toString(soundVolume));
+        p.setProperty("soundCharge", Boolean.toString(soundCharge));
+        p.setProperty("soundBurst", Boolean.toString(soundBurst));
+        p.setProperty("soundFlap", Boolean.toString(soundFlap));
         p.setProperty("previewInMenu", Boolean.toString(previewInMenu));
         p.setProperty("style", style.id);
         p.setProperty("scale", Float.toString(scale));
@@ -634,7 +693,16 @@ public final class WingConfig {
         p.setProperty("xhOutline", Boolean.toString(xhOutline));
         p.setProperty("hideWeather", Boolean.toString(hideWeather));
         p.setProperty("timeMode", Integer.toString(timeMode));
+        p.setProperty("skyOn", Boolean.toString(skyOn));
+        p.setProperty("skyHue", Integer.toString(skyHue));
+        p.setProperty("skySat", Integer.toString(skySat));
+        p.setProperty("skyStrength", Integer.toString(skyStrength));
+        p.setProperty("cloudOn", Boolean.toString(cloudOn));
+        p.setProperty("cloudHue", Integer.toString(cloudHue));
+        p.setProperty("cloudSat", Integer.toString(cloudSat));
         p.setProperty("bgPreset", Integer.toString(bgPreset));
+        p.setProperty("bgImage", bgImage);
+        p.setProperty("bgFit", Integer.toString(bgFit));
         p.setProperty("bgDark", Float.toString(bgDark));
         p.setProperty("winStyle", Integer.toString(winStyle));
         p.setProperty("menuSize", Integer.toString(menuSize));

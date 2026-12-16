@@ -36,7 +36,7 @@ import net.minecraft.text.Text;
  */
 public class WingsScreen extends Screen {
     // ---------------------------------------------------------------- palette and metrics
-    private static final String[] BG_NAMES = {"Game", "Sunset", "Starry Night", "Aurora", "Galaxy Nebula", "Blue Sky"};
+    private static final String[] BG_NAMES = {"Game", "Sunset", "Starry Night", "Aurora", "Galaxy Nebula", "Blue Sky", "Custom image"};
     /** max width and height of the panel for Compact, Normal and Large */
     private static final int[][] MENU_DIMS = {{420, 290}, {520, 340}, {620, 400}};
     private static final int HEADER = 62;
@@ -153,15 +153,17 @@ public class WingsScreen extends Screen {
     private static final class Note extends Row {
         List<String> lines = List.of();
         private int wrappedFor = -1;
+        private int wrappedGen = -1;
 
         Note(String title) {
             super(title);
         }
 
         void wrap(net.minecraft.client.font.TextRenderer tr, int width) {
-            if (width != wrappedFor) {
+            if (width != wrappedFor || wrappedGen != Lang.gen) {
                 wrappedFor = width;
-                lines = tr.getTextHandler().wrapLines(title, width, Style.EMPTY).stream()
+                wrappedGen = Lang.gen;
+                lines = tr.getTextHandler().wrapLines(Lang.tr(title), width, Style.EMPTY).stream()
                         .map(StringVisitable::getString).toList();
             }
         }
@@ -441,6 +443,7 @@ public class WingsScreen extends Screen {
     public void removed() {
         WingConfig.previewStyle = null;
         Ui.forget(); // hover states are keyed by this screen's rows
+        BgImages.release();
         WingConfig.save();
     }
 
@@ -702,7 +705,21 @@ public class WingsScreen extends Screen {
         world.add(new Section("Time"));
         world.add(new Choice("Time of day", () -> List.of(WorldFx.TIMES), () -> WingConfig.timeMode,
                 i -> WingConfig.timeMode = i));
-        world.add(new Note("Only changes what you see. The server keeps its own weather and time."));
+        world.add(new Section("Sky and clouds"));
+        world.add(new Toggle("Custom sky colour", () -> WingConfig.skyOn, v -> WingConfig.skyOn = v));
+        world.add(new Slider("Sky hue", 0f, 360f, 5f, () -> WingConfig.skyHue, v -> WingConfig.skyHue = Math.round(v),
+                v -> Math.round(v) + "\u00b0"));
+        world.add(new Slider("Sky saturation", 0f, 100f, 5f, () -> WingConfig.skySat,
+                v -> WingConfig.skySat = Math.round(v), v -> Math.round(v) + "%"));
+        world.add(new Slider("Sky strength", 0f, 100f, 5f, () -> WingConfig.skyStrength,
+                v -> WingConfig.skyStrength = Math.round(v), v -> Math.round(v) + "%"));
+        world.add(new Toggle("Custom cloud colour", () -> WingConfig.cloudOn, v -> WingConfig.cloudOn = v));
+        world.add(new Slider("Cloud hue", 0f, 360f, 5f, () -> WingConfig.cloudHue,
+                v -> WingConfig.cloudHue = Math.round(v), v -> Math.round(v) + "\u00b0"));
+        world.add(new Slider("Cloud saturation", 0f, 100f, 5f, () -> WingConfig.cloudSat,
+                v -> WingConfig.cloudSat = Math.round(v), v -> Math.round(v) + "%"));
+        world.add(new Note("Overworld only. Day, sunset, night and rain keep their own brightness; the colour fades in "
+                + "and out. The server keeps its own weather and time."));
         pages.put(Page.WORLD, world);
 
         List<Row> wings = new ArrayList<>();
@@ -737,7 +754,15 @@ public class WingsScreen extends Screen {
         fx.add(new Toggle("Particles", () -> WingConfig.particles, v -> WingConfig.particles = v));
         fx.add(new Toggle("Rune circle", () -> WingConfig.ring, v -> WingConfig.ring = v));
         fx.add(new Toggle("Second wing pair", () -> WingConfig.secondPair, v -> WingConfig.secondPair = v));
+        fx.add(new Section("Sounds"));
         fx.add(new Toggle("Sounds", () -> WingConfig.sounds, v -> WingConfig.sounds = v));
+        fx.add(new Slider("Wing volume", 0f, 1f, 0.05f, () -> WingConfig.soundVolume, v -> WingConfig.soundVolume = v,
+                WingsScreen::pct));
+        fx.add(new Toggle("Charge sound", () -> WingConfig.soundCharge, v -> WingConfig.soundCharge = v));
+        fx.add(new Toggle("Burst sound", () -> WingConfig.soundBurst, v -> WingConfig.soundBurst = v));
+        fx.add(new Toggle("Flap sound", () -> WingConfig.soundFlap, v -> WingConfig.soundFlap = v));
+        fx.add(new Note("Wing sounds play in the game's Players sound category, so the Master and Players sliders in "
+                + "Options > Music & Sounds apply on top of this volume."));
         fx.add(new Section("Behaviour"));
         fx.add(new Toggle("Reveal animation", () -> WingConfig.reveal, v -> WingConfig.reveal = v));
         fx.add(new Toggle("Takeoff when gliding", () -> WingConfig.autoTakeoff, v -> WingConfig.autoTakeoff = v));
@@ -844,8 +869,42 @@ public class WingsScreen extends Screen {
         ui.add(new Choice("Menu size", () -> List.of("Compact", "Normal", "Large"), () -> WingConfig.menuSize,
                 i -> WingConfig.menuSize = i));
         ui.add(new Choice("Background", () -> List.of(BG_NAMES), () -> WingConfig.bgPreset, i -> WingConfig.bgPreset = i));
+        ui.add(new Choice("Picture", () -> {
+            List<String> names = new ArrayList<>();
+            names.add("None");
+            names.addAll(BgImages.files());
+            return names;
+        }, () -> BgImages.files().indexOf(WingConfig.bgImage) + 1, i -> {
+            WingConfig.bgImage = i <= 0 ? "" : BgImages.files().get(i - 1);
+            if (i > 0) {
+                WingConfig.bgPreset = 6;
+            }
+        }));
+        ui.add(new Choice("Picture fit", () -> List.of(BgImages.FITS), () -> WingConfig.bgFit, i -> WingConfig.bgFit = i));
+        ui.add(new Info("Picture status", () -> BgImages.status.isEmpty() ? "-" : BgImages.status));
+        ui.add(new Action("Folder", "Open folder", BgImages::openFolder));
+        ui.add(new Action("Rescan", "Rescan folder", BgImages::rescan, true));
+        ui.add(new Note("Put png or jpg pictures (up to 4096 px, 24 MB) in the folder, rescan, then pick one. "
+                + "The Background above switches to Custom image by itself."));
         ui.add(new Slider("Background darkening", 0f, 0.8f, 0.05f, () -> WingConfig.bgDark,
                 v -> WingConfig.bgDark = v, WingsScreen::pct));
+        ui.add(new Section("Language"));
+        ui.add(new Choice("Language", () -> {
+            List<String> names = new ArrayList<>();
+            names.add("English");
+            names.addAll(languages());
+            return names;
+        }, () -> languages().indexOf(WingConfig.language) + 1, i -> {
+            WingConfig.language = i <= 0 ? "" : languages().get(i - 1);
+            Lang.select(WingConfig.language);
+        }));
+        ui.add(new Info("Language status", () -> Lang.status.isEmpty() ? "English" : Lang.status));
+        ui.add(new Action("Template", "Write template.json", () -> Lang.exportTemplate(allTexts())));
+        ui.add(new Action("Folder", "Open language folder", Lang::openFolder, true));
+        ui.add(new Action("Rescan", "Rescan languages", () -> languages = null, true));
+        ui.add(new Note("A language is a JSON file in the folder: {\"English text\": \"translation\"}. Write the "
+                + "template, copy it to a name such as Deutsch.json, translate what you like and pick it here. "
+                + "Texts you leave out stay English."));
         ui.add(new Section("Typography"));
         ui.add(new Toggle("Text shadow", () -> WingConfig.textShadow, v -> WingConfig.textShadow = v));
         ui.add(new Section("Profiles"));
@@ -1035,20 +1094,54 @@ public class WingsScreen extends Screen {
         }
     }
 
+    private static List<String> languages;
+
+    private static List<String> languages() {
+        if (languages == null) {
+            languages = Lang.available();
+        }
+        return languages;
+    }
+
+    /** Every fixed text of the menu pages, for the language template. */
+    private java.util.Set<String> allTexts() {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        for (Page pg : Page.values()) {
+            out.add(pg.title);
+            out.add(pg.blurb());
+        }
+        for (List<Row> rows : pages.values()) {
+            for (Row r : rows) {
+                out.add(r.title);
+                if (r instanceof Action a) {
+                    out.add(a.label);
+                } else if (r instanceof Choice ch) {
+                    out.addAll(ch.names.get());
+                }
+            }
+        }
+        out.addAll(List.of(Modules.CATEGORIES));
+        for (Modules.Mod m : Modules.ALL) {
+            out.add(m.name());
+            out.add(m.about());
+        }
+        return out;
+    }
+
     private void text(DrawContext ctx, String s, int x, int y, int argb) {
         int col = c(argb);
         if ((col >>> 24) < 8) {
             return; // the game draws text with a near-zero alpha as fully opaque, so skip the first fade frames
         }
-        ctx.drawText(textRenderer, s, x, y, col, WingConfig.textShadow);
+        ctx.drawText(textRenderer, Lang.tr(s), x, y, col, WingConfig.textShadow);
     }
 
     private void textRight(DrawContext ctx, String s, int right, int y, int argb) {
-        text(ctx, s, right - textRenderer.getWidth(s), y, argb);
+        text(ctx, s, right - textRenderer.getWidth(Lang.tr(s)), y, argb);
     }
 
     private void textCenter(DrawContext ctx, String s, int cx, int y, int argb) {
-        text(ctx, s, cx - textRenderer.getWidth(s) / 2, y, argb);
+        text(ctx, s, cx - textRenderer.getWidth(Lang.tr(s)) / 2, y, argb);
     }
 
     private static boolean inside(double mx, double my, int x, int y, int w, int h) {
@@ -1223,7 +1316,7 @@ public class WingsScreen extends Screen {
     }
 
     private void drawTooltip(DrawContext ctx, int mx, int my, int[] th) {
-        List<String> lines = textRenderer.getTextHandler().wrapLines(hint, 150, Style.EMPTY).stream()
+        List<String> lines = textRenderer.getTextHandler().wrapLines(Lang.tr(hint), 150, Style.EMPTY).stream()
                 .map(StringVisitable::getString).toList();
         int w = lines.stream().mapToInt(textRenderer::getWidth).max().orElse(0) + 10;
         int h = lines.size() * 10 + 6;
@@ -1323,6 +1416,16 @@ public class WingsScreen extends Screen {
                     rrect(ctx, x + 14, y - 9, 44, 20, 10, Ui.alpha(0xFFFFFF, 0.78f));
                 }
             }
+            case 6 -> {
+                if (BgImages.ready()) {
+                    int[] r = FxMath.layout(WingConfig.bgFit, width, height, BgImages.width(), BgImages.height());
+                    ctx.fill(0, 0, width, height, c(0xFF000000));
+                    ctx.drawTexture(RenderPipelines.GUI_TEXTURED, BgImages.id(), r[0], r[1], (float) r[4], (float) r[5],
+                            r[2], r[3], r[6], r[7], BgImages.width(), BgImages.height(), c(0xFFFFFFFF));
+                } else {
+                    grad(ctx, 0, 0, width, height, 0xFF0B0B0D, 0xFF1B1B21);
+                }
+            }
             default -> {
                 // Game: the world stays visible
             }
@@ -1385,7 +1488,7 @@ public class WingsScreen extends Screen {
             text(ctx, label, sx + 25, y + (nh - 8) / 2, sel ? th[4] : Ui.alpha(th[4], 0.74f + 0.26f * light));
             String count = Integer.toString(countOf(all[i]));
             // a long label would run into the count on this rail: leave the count out
-            if (textRenderer.getWidth(label) + textRenderer.getWidth(count) <= railW - 36) {
+            if (textRenderer.getWidth(Lang.tr(label)) + textRenderer.getWidth(count) <= railW - 36) {
                 textRight(ctx, count, sx + railW - 8, y + (nh - 8) / 2, Ui.alpha(th[5], sel ? 1f : 0.6f));
             }
             if (groupStart) {
@@ -1439,8 +1542,8 @@ public class WingsScreen extends Screen {
         boolean inContent = inside(mx, my, contentLeft, contentTop, contentWidth, contentBottom - contentTop);
 
         if (r instanceof Section) {
-            text(ctx, r.title.toUpperCase(Locale.ROOT), x, y + 6, Ui.alpha(acc, 0.9f));
-            int lx = x + textRenderer.getWidth(r.title.toUpperCase(Locale.ROOT)) + 8;
+            text(ctx, Lang.tr(r.title).toUpperCase(Locale.ROOT), x, y + 6, Ui.alpha(acc, 0.9f));
+            int lx = x + textRenderer.getWidth(Lang.tr(r.title).toUpperCase(Locale.ROOT)) + 8;
             ctx.fill(lx, y + 10, x + w, y + 11, c(Ui.alpha(0xFFFFFF, 0.06f)));
             return;
         }
@@ -1484,7 +1587,7 @@ public class WingsScreen extends Screen {
             int iy = y + (h - 8) / 2;
             text(ctx, r.title, x + 2, iy, th[5]);
             String v = info.value.get();
-            int room = w - 24 - textRenderer.getWidth(r.title);
+            int room = w - 24 - textRenderer.getWidth(Lang.tr(r.title));
             textRight(ctx, Ui.fit(textRenderer, v, Math.max(20, room)), x + w - 2, iy, th[4]);
             ctx.fill(x, y + h - 1, x + w, y + h, c(Ui.alpha(0xFFFFFF, 0.05f)));
             return;
@@ -1543,7 +1646,7 @@ public class WingsScreen extends Screen {
                     : b.key.getBoundKeyLocalizedText().getString();
             textCenter(ctx, Ui.fit(textRenderer, label, pwid - 10), bx + pwid / 2, by + 6, listen ? acc : th[4]);
         } else if (r instanceof Action act) {
-            int pwid = Math.max(88, Math.min(w / 2, textRenderer.getWidth(act.label) + 24));
+            int pwid = Math.max(88, Math.min(w / 2, textRenderer.getWidth(Lang.tr(act.label)) + 24));
             int bx = x + w - 10 - pwid;
             int by = y + (h - 20) / 2;
             boolean hot = inContent && inside(mx, my, bx, by, pwid, 20);
@@ -1812,7 +1915,7 @@ public class WingsScreen extends Screen {
                 listening = b;
             }
         } else if (r instanceof Action a) {
-            int pwid = Math.max(88, Math.min(p.w() / 2, textRenderer.getWidth(a.label) + 24));
+            int pwid = Math.max(88, Math.min(p.w() / 2, textRenderer.getWidth(Lang.tr(a.label)) + 24));
             if (inside(mx, my, p.x() + p.w() - 10 - pwid, p.y(), pwid + 10, p.h())) {
                 a.run.run();
                 WingConfig.save();

@@ -56,14 +56,14 @@ public final class WingParticles {
             double backZ = -cos;
 
             if (WingConfig.sounds) {
-                if ((events & WingAnimator.EV_CHARGE) != 0) {
+                if ((events & WingAnimator.EV_CHARGE) != 0 && WingConfig.soundCharge) {
                     sound(world, player, SoundEvents.BLOCK_BEACON_ACTIVATE, 0.8f, 1.7f);
                 }
-                if ((events & WingAnimator.EV_BURST) != 0) {
+                if ((events & WingAnimator.EV_BURST) != 0 && WingConfig.soundBurst) {
                     sound(world, player, SoundEvents.ENTITY_ENDER_DRAGON_FLAP, 1.6f, 0.6f);
                     sound(world, player, SoundEvents.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 0.7f);
                 }
-                if ((events & WingAnimator.EV_FLAP) != 0) {
+                if ((events & WingAnimator.EV_FLAP) != 0 && WingConfig.soundFlap) {
                     sound(world, player, SoundEvents.ENTITY_ENDER_DRAGON_FLAP, 0.9f, 0.9f + rng.nextFloat() * 0.2f);
                 }
             }
@@ -105,8 +105,9 @@ public final class WingParticles {
 
     private static void sound(ClientWorld world, AbstractClientPlayerEntity player, SoundEvent event,
                               float volume, float pitch) {
+        // the PLAYERS category keeps Minecraft's own Players and Master volume sliders in charge; this scales on top
         world.playSoundClient(player.getX(), player.getY() + 1.0, player.getZ(), event, SoundCategory.PLAYERS,
-                volume, pitch, true);
+                volume * WingConfig.soundVolume, pitch, true);
     }
 
     /** Energy streaming into the back while the wings charge. */

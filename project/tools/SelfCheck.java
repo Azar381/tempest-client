@@ -153,6 +153,18 @@ public class SelfCheck {
     }
 
     public static void main(String[] args) throws Exception {
+        // sky tint: off returns the input, night stays dark, alpha kept; picture layout keeps its bounds
+        must(FxMath.tint(0xFF336699, 120, 100, 0f) == 0xFF336699, "tint off");
+        int day = FxMath.tint(0x80FFFFFF, 120, 100, 1f);
+        must((day >>> 24) == 0x80 && (day >> 8 & 255) == 255 && (day >> 16 & 255) == 0, "tint day is green, alpha kept");
+        must((FxMath.tint(0xFF0A0A14, 120, 100, 1f) >> 8 & 255) < 30, "tint night stays dark");
+        for (int fit = 0; fit < 3; fit++) {
+            int[] r = FxMath.layout(fit, 800, 450, 1000, 1000);
+            must(r[0] >= 0 && r[1] >= 0 && r[0] + r[2] <= 800 && r[1] + r[3] <= 450, "layout on screen " + fit);
+            must(r[4] >= 0 && r[5] >= 0 && r[4] + r[6] <= 1000 && r[5] + r[7] <= 1000, "layout in picture " + fit);
+        }
+        must(FxMath.layout(0, 800, 450, 1000, 1000)[7] == 563, "fill crops a square to 16:9");
+
         // camera presets
         must(CameraPath.PRESETS.length == CameraPath.PRESET_NAMES.length, "preset names");
         for (String p : CameraPath.PRESETS) must(CameraPath.valid(p), "preset " + p);

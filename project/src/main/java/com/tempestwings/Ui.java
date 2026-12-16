@@ -92,15 +92,15 @@ final class Ui {
         if ((argb >>> 24) < 8) {
             return;
         }
-        ctx.drawText(tr, s, x, y, argb, WingConfig.textShadow);
+        ctx.drawText(tr, Lang.tr(s), x, y, argb, WingConfig.textShadow);
     }
 
     static void textRight(DrawContext ctx, TextRenderer tr, String s, int right, int y, int argb) {
-        text(ctx, tr, s, right - tr.getWidth(s), y, argb);
+        text(ctx, tr, s, right - tr.getWidth(Lang.tr(s)), y, argb);
     }
 
     static void textCenter(DrawContext ctx, TextRenderer tr, String s, int cx, int y, int argb) {
-        text(ctx, tr, s, cx - tr.getWidth(s) / 2, y, argb);
+        text(ctx, tr, s, cx - tr.getWidth(Lang.tr(s)) / 2, y, argb);
     }
 
     static boolean inside(double mx, double my, int x, int y, int w, int h) {
@@ -108,6 +108,7 @@ final class Ui {
     }
 
     static String fit(TextRenderer tr, String value, int maxWidth) {
+        value = Lang.tr(value);
         if (tr.getWidth(value) <= maxWidth) {
             return value;
         }

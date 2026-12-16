@@ -35,8 +35,8 @@ public final class PlayStats {
         Properties p = new Properties();
         try (Reader in = Files.newBufferedReader(file())) {
             p.load(in);
-        } catch (IOException e) {
-            // first launch: all zeros
+        } catch (IOException | IllegalArgumentException e) {
+            // first launch, or a damaged file: all zeros
         }
         baseTotal = num(p, "totalSeconds");
         launches = (int) num(p, "launches") + 1;

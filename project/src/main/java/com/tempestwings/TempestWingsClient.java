@@ -155,6 +155,7 @@ public class TempestWingsClient implements ClientModInitializer {
             VisualFx.tick(client);
             Zoom.tick(client, zoomKey);
             WorldFx.tick(client);
+            SkyFx.tick(client);
             PlayStats.tick();
         });
 

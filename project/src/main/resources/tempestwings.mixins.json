@@ -13,11 +13,14 @@
     "HeldItemRendererMixin",
     "InGameOverlayRendererMixin",
     "ItemModelManagerMixin",
+    "CloudRendererMixin",
+    "FogRendererMixin",
     "LightmapMixin",
     "MouseMixin",
     "ParticleManagerAccessor",
     "PostEffectPassAccessor",
     "PostEffectProcessorAccessor",
+    "SkyRenderingMixin",
     "WorldMixin"
   ],
   "injectors": {
