@@ -665,6 +665,7 @@ public class WingsScreen extends Screen {
         rec.add(new Timeline());
         rec.add(new Note("Left click the bar to set the clip start, right click for the end. Clicks snap to markers."));
         rec.add(new Action("Preview", "Play", () -> Recorder.play(MinecraftClient.getInstance())));
+        rec.add(new Action("In game", "Play here (no sound)", () -> Recorder.playInGame(MinecraftClient.getInstance()), true));
         rec.add(new Action("Clip", "Export clip", () -> Recorder.exportClip(MinecraftClient.getInstance()), true));
         rec.add(new Action("Folder", "Open folder", Recorder::openFolder, true));
         pages.put(Page.RECORD, rec);
@@ -820,6 +821,27 @@ public class WingsScreen extends Screen {
                 v -> WingConfig.totemPct = Math.round(v), v -> Math.round(v) + "%"));
         vis.add(new Slider("Other item size", 50f, 150f, 5f, () -> WingConfig.heldPct,
                 v -> WingConfig.heldPct = Math.round(v), v -> Math.round(v) + "%"));
+        vis.add(new Slider("Item left / right", -30f, 30f, 1f, () -> (float) WingConfig.heldX,
+                v -> WingConfig.heldX = Math.round(v), v -> Math.round(v) + " cm"));
+        vis.add(new Slider("Item up / down", -30f, 30f, 1f, () -> (float) WingConfig.heldY,
+                v -> WingConfig.heldY = Math.round(v), v -> Math.round(v) + " cm"));
+        vis.add(new Slider("Item distance", -30f, 30f, 1f, () -> (float) WingConfig.heldZ,
+                v -> WingConfig.heldZ = Math.round(v), v -> Math.round(v) + " cm"));
+        vis.add(new Slider("Item tilt", -45f, 45f, 1f, () -> (float) WingConfig.heldTilt,
+                v -> WingConfig.heldTilt = Math.round(v), v -> Math.round(v) + " deg"));
+        vis.add(new Slider("Swing feel", 50f, 200f, 5f, () -> (float) WingConfig.swingPct,
+                v -> WingConfig.swingPct = Math.round(v), v -> Math.round(v) + "%"));
+        vis.add(new Note("Position and tilt move the item in your hand (not shield or empty hand). Swing feel above 100% "
+                + "starts the swing slower and finishes it faster; the swing keeps its length and your hits are unchanged."));
+        vis.add(new Section("Dropped items"));
+        vis.add(new Slider("Dropped item size", 50f, 200f, 5f, () -> (float) WingConfig.groundPct,
+                v -> WingConfig.groundPct = Math.round(v), v -> Math.round(v) + "%"));
+        vis.add(new Slider("Dropped item height", 0f, 50f, 1f, () -> (float) WingConfig.groundLift,
+                v -> WingConfig.groundLift = Math.round(v), v -> Math.round(v) + " cm"));
+        vis.add(new Section("Enchantment glint"));
+        vis.add(new Toggle("Enchantment glint", () -> WingConfig.glint, v -> WingConfig.glint = v));
+        vis.add(new Note("Turn it off to hide the purple shine on enchanted items. Only the drawing changes. "
+                + "Other glint looks come from the Style Library packs."));
         vis.add(new Section("Totem pop"));
         vis.add(new Slider("Totem pop size", 30f, 150f, 5f, () -> WingConfig.totemPopPct,
                 v -> WingConfig.totemPopPct = Math.round(v), v -> Math.round(v) + "%"));

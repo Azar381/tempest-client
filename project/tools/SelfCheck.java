@@ -299,6 +299,10 @@ public class SelfCheck {
         BotCommand.Settings bad = BotCommand.Settings.of(new int[] {99, -4, 50, 100000, 1, 9999, 0, 1, -1}).clamped();
         must(bad.equals(new BotCommand.Settings(9, 0, 5, 100, true, 60, 1, 70, 1023)), "settings clamped " + bad);
 
+        // swing feel: the ends stay put, it only reshapes the middle
+        must(FxMath.swingCurve(0f, 2f) == 0f && FxMath.swingCurve(1f, 2f) == 1f && FxMath.swingCurve(1.3f, 0.5f) == 1f, "swing ends");
+        must(FxMath.swingCurve(0.5f, 2f) < 0.5f && FxMath.swingCurve(0.5f, 0.5f) > 0.5f && FxMath.swingCurve(0.5f, 1f) == 0.5f, "swing shape");
+
         // custom wing pictures: header checks come before any decoding, names are plain, thumbnails keep their shape
         byte[] png = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(
                 "src/main/resources/assets/tempestwings/textures/wings/fairy.png"));
@@ -381,6 +385,17 @@ public class SelfCheck {
             must(VideoEncoder.run(VideoEncoder.clipCommand("ffmpeg", av.getPath(), avClip.getPath(), 0.5f, 1.5f)) == null
                     && VideoEncoder.run(java.util.List.of("ffmpeg", "-i", avClip.getPath(), "-map", "0:a", "-f", "null", "-")) == null,
                     "clip keeps sound");
+            // the in-game player reads this: raw RGBA frames of the box size, black bars at the sides of a 4:3 picture
+            Process preview = new ProcessBuilder(VideoEncoder.previewCommand("ffmpeg", av.getPath(), 0f, 64, 36))
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            byte[] raw = preview.getInputStream().readAllBytes();
+            preview.waitFor();
+            int frame = 64 * 36 * 4;
+            must(raw.length >= frame && raw.length % frame == 0, "preview gives whole frames (" + raw.length + ")");
+            int mid = (18 * 64 + 32) * 4;
+            int bar = (18 * 64 + 2) * 4;
+            must((raw[mid] & 255) > 90 && (raw[mid] & 255) < 170 && (raw[bar] & 255) < 40 && (raw[bar + 3] & 255) == 255,
+                    "preview picture and bars");
             av.delete();
             avClip.delete();
             must(VideoEncoder.run(java.util.List.of("ffmpeg", "-i", "no-such-file.mp4", "x.mp4")) != null, "errors surface");

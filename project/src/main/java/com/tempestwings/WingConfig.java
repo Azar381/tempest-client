@@ -71,6 +71,18 @@ public final class WingConfig {
     public static boolean fullbright = false;
     /** First-person size of every held item except shield and totem. */
     public static int heldPct = 100;
+    /** First-person item position (hundredths of a block: right, up, away) and tilt in degrees. */
+    public static int heldX;
+    public static int heldY;
+    public static int heldZ;
+    public static int heldTilt;
+    /** Swing feel in percent: 100 is vanilla, above starts the swing slower, below faster. */
+    public static int swingPct = 100;
+    /** Dropped items: size in percent and height in hundredths of a block. */
+    public static int groundPct = 100;
+    public static int groundLift;
+    /** False hides the enchantment glint on every item you see. */
+    public static boolean glint = true;
     public static boolean bladeFx = false;
     public static int bladeColor = 0;
     public static boolean rainFx = false;
@@ -355,6 +367,14 @@ public final class WingConfig {
         sunRaysStrength = flt(p, "sunRaysStrength", 0.5f, 0f, 1f);
         fullbright = bool(p, "fullbright", false);
         heldPct = num(p, "heldPct", 100, 50, 150);
+        heldX = num(p, "heldX", 0, -30, 30);
+        heldY = num(p, "heldY", 0, -30, 30);
+        heldZ = num(p, "heldZ", 0, -30, 30);
+        heldTilt = num(p, "heldTilt", 0, -45, 45);
+        swingPct = num(p, "swingPct", 100, 50, 200);
+        groundPct = num(p, "groundPct", 100, 50, 200);
+        groundLift = num(p, "groundLift", 0, 0, 50);
+        glint = bool(p, "glint", true);
         bladeFx = bool(p, "bladeFx", false);
         bladeColor = num(p, "bladeColor", 0, 0, 6);
         rainFx = bool(p, "rainFx", false);
@@ -491,6 +511,14 @@ public final class WingConfig {
         sunRaysStrength = 0.5f;
         fullbright = false;
         heldPct = 100;
+        heldX = 0;
+        heldY = 0;
+        heldZ = 0;
+        heldTilt = 0;
+        swingPct = 100;
+        groundPct = 100;
+        groundLift = 0;
+        glint = true;
         bladeFx = false;
         bladeColor = 0;
         rainFx = false;
@@ -654,6 +682,14 @@ public final class WingConfig {
         p.setProperty("sunRaysStrength", Float.toString(sunRaysStrength));
         p.setProperty("fullbright", Boolean.toString(fullbright));
         p.setProperty("heldPct", Integer.toString(heldPct));
+        p.setProperty("heldX", Integer.toString(heldX));
+        p.setProperty("heldY", Integer.toString(heldY));
+        p.setProperty("heldZ", Integer.toString(heldZ));
+        p.setProperty("heldTilt", Integer.toString(heldTilt));
+        p.setProperty("swingPct", Integer.toString(swingPct));
+        p.setProperty("groundPct", Integer.toString(groundPct));
+        p.setProperty("groundLift", Integer.toString(groundLift));
+        p.setProperty("glint", Boolean.toString(glint));
         p.setProperty("bladeFx", Boolean.toString(bladeFx));
         p.setProperty("bladeColor", Integer.toString(bladeColor));
         p.setProperty("rainFx", Boolean.toString(rainFx));

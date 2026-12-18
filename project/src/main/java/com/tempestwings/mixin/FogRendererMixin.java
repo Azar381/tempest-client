@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.tempestwings.MixinProof;
 import com.tempestwings.SkyFx;
 
 import net.minecraft.block.enums.CameraSubmersionType;
@@ -20,6 +21,7 @@ public abstract class FogRendererMixin {
             at = @At("RETURN"))
     private void tempest$fog(Camera camera, float tickProgress, ClientWorld world, int viewDistance, float skyDarkness,
                              CallbackInfoReturnable<Vector4f> cir) {
+        MixinProof.hit(MixinProof.FOG);
         if (SkyFx.skyActive() && camera.getSubmersionType() == CameraSubmersionType.NONE) {
             SkyFx.fog(cir.getReturnValue());
         }

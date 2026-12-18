@@ -332,6 +332,18 @@ public final class Recorder {
         });
     }
 
+    /** Plays the selected recording in a screen of its own (no sound). */
+    public static void playInGame(MinecraftClient mc) {
+        File video = selectedFile();
+        if (!video.isFile()) {
+            say(mc, "Nothing recorded yet");
+        } else if (!findFfmpeg()) {
+            say(mc, status = "FFmpeg not found: install it, or put it in the game folder");
+        } else {
+            mc.setScreen(new RecordingPlayerScreen(mc.currentScreen, ffmpeg(), video, timeline()));
+        }
+    }
+
     public static void openFolder() {
         try {
             Files.createDirectories(folder());

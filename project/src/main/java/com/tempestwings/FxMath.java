@@ -47,6 +47,11 @@ public final class FxMath {
         int rh = Math.min(ih, (int) Math.round(sh / cover));
         return new int[] {0, 0, sw, sh, (iw - rw) / 2, (ih - rh) / 2, rw, rh};
     }
+    /** Reshapes the swing animation's progress (0 to 1) without moving its ends: k above 1 starts slow, below 1 fast. */
+    public static float swingCurve(float progress, float k) {
+        return progress <= 0f ? 0f : progress >= 1f ? 1f : (float) Math.pow(progress, k);
+    }
+
     // ---------------------------------------------------------------- custom wing pictures
 
     public static final long WING_MAX_BYTES = 4L << 20;

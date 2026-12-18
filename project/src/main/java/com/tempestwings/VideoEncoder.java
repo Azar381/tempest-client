@@ -111,6 +111,14 @@ public final class VideoEncoder {
                 "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p", out);
     }
 
+    /** Decodes a recording to raw RGBA frames of w x h (black bars keep its shape) on stdout, in real time. */
+    public static List<String> previewCommand(String ffmpeg, String in, float start, int w, int h) {
+        return List.of(ffmpeg, "-loglevel", "error", "-re", "-ss", String.format(Locale.ROOT, "%.2f", start), "-i", in,
+                "-an", "-vf", "scale=" + w + ":" + h + ":force_original_aspect_ratio=decrease,pad=" + w + ":" + h
+                        + ":(ow-iw)/2:(oh-ih)/2,fps=30",
+                "-f", "rawvideo", "-pix_fmt", "rgba", "-");
+    }
+
     /** Next to the recording: name.mp4 gives name_clip_a-b.mp4. Only the extension is touched. */
     public static String clipName(String video, int from, int to) {
         int dot = video.toLowerCase(Locale.ROOT).endsWith(".mp4") ? video.length() - 4 : video.length();

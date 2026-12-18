@@ -102,6 +102,8 @@ public class SmokeTest implements FabricClientGameTest {
             wings(ctx, server);
             blur(ctx, server);
             effects(ctx, server);
+            tweaks(ctx, server);
+            customWing(ctx, server);
             recording(ctx);
             styles();
             bots(ctx, server);
@@ -489,6 +491,210 @@ public class SmokeTest implements FabricClientGameTest {
             WingConfig.mistFx = false;
             mc.options.hudHidden = false;
         });
+    }
+
+    /** Mean red minus mean blue of the top third of a picture: a blue sky is negative, a red one positive. */
+    private static double redOverBlue(java.nio.file.Path png) {
+        try {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+            double sum = 0;
+            int n = 0;
+            for (int y = 0; y < img.getHeight() / 3; y += 3) {
+                for (int x = 0; x < img.getWidth(); x += 3) {
+                    int c = img.getRGB(x, y);
+                    sum += (c >> 16 & 255) - (c & 255);
+                    n++;
+                }
+            }
+            return sum / n;
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    private static int count(java.nio.file.Path png, java.util.function.IntPredicate pixel) {
+        try {
+            java.awt.image.BufferedImage img = javax.imageio.ImageIO.read(png.toFile());
+            int n = 0;
+            for (int y = 0; y < img.getHeight(); y += 2) {
+                for (int x = 0; x < img.getWidth(); x += 2) {
+                    n += pixel.test(img.getRGB(x, y)) ? 1 : 0;
+                }
+            }
+            return n;
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * The mixin config does not require its handlers, so a broken one fails silently: each one must prove it ran in the
+     * real game, and the settings must change what is drawn.
+     */
+    private void tweaks(ClientGameTestContext ctx, TestServerContext server) {
+        server.runCommand("time set noon");
+        server.runCommand("item replace entity @a weapon.mainhand with diamond_sword");
+        ctx.runOnClient(mc -> {
+            mc.options.hudHidden = false; // F1 hides the hand
+            mc.options.setPerspective(Perspective.FIRST_PERSON);
+            mc.player.setYaw(0f);
+            mc.player.setPitch(-35f);
+            WingConfig.skyOn = false;
+            WingConfig.cloudOn = false;
+        });
+        ctx.waitTicks(40);
+        java.nio.file.Path plain = ctx.takeScreenshot("t0_sky_off");
+        ctx.runOnClient(mc -> {
+            WingConfig.skyOn = true;
+            WingConfig.skyHue = 0;
+            WingConfig.skySat = 100;
+            WingConfig.skyStrength = 100;
+            WingConfig.cloudOn = true;
+        });
+        ctx.waitTicks(60); // the fade takes a second
+        java.nio.file.Path red = ctx.takeScreenshot("t1_sky_red");
+        double before = redOverBlue(plain);
+        double after = redOverBlue(red);
+        check(after > before + 40, "custom sky colour changes the sky (" + Math.round(before) + " to " + Math.round(after) + ")");
+        check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.SKY)) > 0, "sky mixin runs");
+        check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.FOG)) > 0, "fog mixin runs");
+        check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.CLOUD)) > 0, "cloud mixin runs");
+        ctx.runOnClient(mc -> {
+            WingConfig.skyOn = false;
+            WingConfig.cloudOn = false;
+            mc.player.setPitch(15f);
+        });
+
+        // a real mouse press reaches the CPS counter through the mixin
+        String cps = ctx.computeOnClient(mc -> {
+            try {
+                Object input = null;
+                for (var c : net.minecraft.client.input.MouseInput.class.getDeclaredConstructors()) {
+                    Object[] args = new Object[c.getParameterCount()];
+                    for (int i = 0; i < args.length; i++) {
+                        args[i] = 0;
+                    }
+                    input = c.newInstance(args);
+                    break;
+                }
+                var m = net.minecraft.client.Mouse.class.getDeclaredMethod("onMouseButton", long.class,
+                        net.minecraft.client.input.MouseInput.class, int.class);
+                m.setAccessible(true);
+                m.invoke(mc.mouse, mc.getWindow().getHandle(), input, 1);
+                String text = com.tempestwings.HudOverlay.text(mc, 4);
+                m.invoke(mc.mouse, mc.getWindow().getHandle(), input, 0);
+                return text;
+            } catch (ReflectiveOperationException e) {
+                return "error " + e;
+            }
+        });
+        check(cps.matches("[1-9]\\d* \\|.*") && com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.MOUSE) > 0,
+                "a mouse press counts as a click (" + cps + ")");
+
+        // held item: the position setting moves it, and the handler ran
+        ctx.waitTicks(30);
+        java.nio.file.Path home = ctx.takeScreenshot("t2_hand_default");
+        ctx.runOnClient(mc -> {
+            WingConfig.heldX = -25;
+            WingConfig.heldY = 20;
+            WingConfig.heldTilt = 30;
+        });
+        ctx.waitTicks(10);
+        java.nio.file.Path moved = ctx.takeScreenshot("t3_hand_moved");
+        double shift = handDiff(home, moved);
+        check(shift > 2.0, "held item position and tilt change the picture (" + Math.round(shift * 10) / 10.0 + ")");
+        check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.HELD)) > 0, "held item mixin runs");
+        ctx.runOnClient(mc -> {
+            WingConfig.heldX = 0;
+            WingConfig.heldY = 0;
+            WingConfig.heldTilt = 0;
+        });
+
+        // a dropped item in front of the player: its size setting must reach the renderer
+        server.runCommand("execute as @a at @s run summon item ~ ~1 ~3 {Item:{id:\"minecraft:diamond_block\",count:1},PickupDelay:32767,NoGravity:1b}");
+        ctx.runOnClient(mc -> mc.player.setPitch(5f));
+        ctx.waitTicks(30);
+        java.nio.file.Path small = ctx.takeScreenshot("t4_drop_default");
+        ctx.runOnClient(mc -> {
+            WingConfig.groundPct = 200;
+            WingConfig.groundLift = 20;
+        });
+        ctx.waitTicks(10);
+        java.nio.file.Path big = ctx.takeScreenshot("t5_drop_big");
+        double grown = handDiff(small, big);
+        say("dropped item picture difference " + Math.round(grown * 10) / 10.0);
+        check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.GROUND)) > 0, "ground item mixin runs");
+        check(grown > 0.5 || count(big, c -> (c >> 16 & 255) > 20) != count(small, c -> (c >> 16 & 255) > 20),
+                "dropped item size and height change the picture");
+        ctx.runOnClient(mc -> {
+            WingConfig.groundPct = 100;
+            WingConfig.groundLift = 0;
+        });
+        server.runCommand("kill @e[type=item]");
+
+        // the glint switch answers the question the renderer asks, and puts it back
+        boolean glint = ctx.computeOnClient(mc -> {
+            WingConfig.glint = true;
+            boolean on = Items.ENCHANTED_GOLDEN_APPLE.getDefaultStack().hasGlint();
+            WingConfig.glint = false;
+            boolean off = Items.ENCHANTED_GOLDEN_APPLE.getDefaultStack().hasGlint();
+            WingConfig.glint = true;
+            return on && !off && Items.ENCHANTED_GOLDEN_APPLE.getDefaultStack().hasGlint();
+        });
+        check(glint, "glint switch hides the glint and restores it");
+        server.runCommand("item replace entity @a weapon.mainhand with air");
+    }
+
+    /** A picture dropped into the wings folder is validated, loaded, and is what the wings are drawn with. */
+    private void customWing(ClientGameTestContext ctx, TestServerContext server) {
+        try {
+            java.nio.file.Files.createDirectories(com.tempestwings.CustomWings.folder());
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(256, 128, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 128; y++) {
+                for (int x = 0; x < 256; x++) {
+                    img.setRGB(x, y, 0xFFFF00FF);
+                }
+            }
+            javax.imageio.ImageIO.write(img, "png", com.tempestwings.CustomWings.folder().resolve("smoke magenta.png").toFile());
+            java.nio.file.Files.writeString(com.tempestwings.CustomWings.folder().resolve("not a wing.png"), "plain text");
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+        float oldGlow = ctx.computeOnClient(mc -> WingConfig.glow);
+        server.runCommand("item replace entity @a armor.chest with elytra");
+        ctx.runOnClient(mc -> {
+            mc.options.hudHidden = true;
+            mc.options.setPerspective(Perspective.THIRD_PERSON_BACK);
+            mc.player.setYaw(0f);
+            mc.player.setPitch(5f);
+            WingConfig.enabled = true;
+            WingConfig.wingsActive = true;
+            WingConfig.glow = 0f;
+            com.tempestwings.CustomWings.rescan();
+            com.tempestwings.CustomWings.select(com.tempestwings.CustomWings.files().indexOf("smoke magenta.png"));
+        });
+        ctx.waitTicks(80);
+        java.nio.file.Path shot = ctx.takeScreenshot("w0_custom_wing");
+        int magenta = count(shot, c -> (c >> 16 & 255) > 200 && (c >> 8 & 255) < 70 && (c & 255) > 200);
+        check(magenta > 150, "your own wing picture is what the wings are drawn with (" + magenta + " magenta pixels)");
+        check(com.tempestwings.CustomWings.status.startsWith("smoke magenta.png (256x128)"),
+                "wing picture status (" + com.tempestwings.CustomWings.status + ")");
+        check(ctx.computeOnClient(mc -> com.tempestwings.CustomWings.files().contains("not a wing.png")),
+                "a broken file is listed but refused when chosen");
+        ctx.runOnClient(mc -> {
+            com.tempestwings.CustomWings.select(com.tempestwings.CustomWings.files().indexOf("not a wing.png"));
+        });
+        ctx.waitTicks(30);
+        check(com.tempestwings.CustomWings.status.contains("not a PNG"),
+                "a file that is not a PNG is refused (" + com.tempestwings.CustomWings.status + ")");
+        ctx.runOnClient(mc -> {
+            WingConfig.wingsActive = false;
+            WingConfig.glow = oldGlow;
+            WingConfig.style = com.tempestwings.WingStyle.VOID;
+            WingConfig.customWing = "";
+            mc.options.hudHidden = false;
+        });
+        server.runCommand("item replace entity @a armor.chest with air");
     }
 
     private static String sh(String... command) {

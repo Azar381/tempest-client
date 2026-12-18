@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.tempestwings.HudOverlay;
+import com.tempestwings.MixinProof;
 
 import net.minecraft.client.Mouse;
 import net.minecraft.client.input.MouseInput;
@@ -15,6 +16,7 @@ import net.minecraft.client.input.MouseInput;
 public abstract class MouseMixin {
     @Inject(method = "onMouseButton(JLnet/minecraft/client/input/MouseInput;I)V", at = @At("HEAD"))
     private void tempest$click(long window, MouseInput input, int action, CallbackInfo ci) {
+        MixinProof.hit(MixinProof.MOUSE);
         if (action == 1) {
             HudOverlay.click(input.button());
         }

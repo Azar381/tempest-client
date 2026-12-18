@@ -27,7 +27,7 @@ import net.minecraft.util.Util;
  * the two small texture uploads happen on it. Until a picture is ready the slot shows the bundled placeholder.
  * Only names that pass {@link FxMath#wingName} from the folder listing are ever turned into paths.
  */
-final class CustomWings {
+public final class CustomWings {
     private CustomWings() {}
 
     static final Identifier WING = Identifier.of(TempestWingsClient.MOD_ID, "textures/wings/custom.png");
@@ -42,14 +42,14 @@ final class CustomWings {
     private static String failed = "";
     private static boolean loading;
     /** One line for the menu: what happened with the picture last. */
-    static String status = "";
+    public static String status = "";
 
-    static Path folder() {
+    public static Path folder() {
         return FabricLoader.getInstance().getConfigDir().resolve("tempestclient-wings");
     }
 
     /** Favourites first, then by name; cached until {@link #rescan()} or a favourite changes. */
-    static List<String> files() {
+    public static List<String> files() {
         if (files == null) {
             rescan();
         }
@@ -62,7 +62,7 @@ final class CustomWings {
         return labels.isEmpty() ? List.of("none yet") : labels;
     }
 
-    static void rescan() {
+    public static void rescan() {
         List<String> found = new ArrayList<>();
         try {
             Files.createDirectories(folder());
@@ -99,7 +99,7 @@ final class CustomWings {
     }
 
     /** Picks a file and wears it. */
-    static void select(int index) {
+    public static void select(int index) {
         List<String> all = files();
         if (all.isEmpty()) {
             return;

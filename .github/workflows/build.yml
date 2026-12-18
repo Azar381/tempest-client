@@ -153,7 +153,10 @@ jobs:
               "PlayStats", "Modules", "mixin/GameRendererMixin",
               "mixin/WorldMixin", "PostFx", "Fx", "Training", "TrainingServer",
               "Recorder", "VideoEncoder", "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor",
-              "Kits", "Totems", "mixin/ItemModelManagerMixin"
+              "Kits", "Totems", "mixin/ItemModelManagerMixin",
+              "SkyFx", "FxMath", "BgImages", "Lang", "CustomWings", "ItemFx", "MixinProof",
+              "mixin/MouseMixin", "mixin/SkyRenderingMixin", "mixin/CloudRendererMixin", "mixin/FogRendererMixin",
+              "mixin/HeldItemRendererMixin", "mixin/ItemEntityRendererMixin", "mixin/ItemStackMixin"
           ]
 
           # the seven custom totem designs: asset id and custom model data, as the pack ships them
@@ -219,6 +222,21 @@ jobs:
                   raise SystemExit(f"ERROR: totem item definition maps {mapped}, expected {expected}.")
               if '"ItemModelManagerMixin"' not in archive.read("tempestwings.mixins.json").decode():
                   raise SystemExit("ERROR: ItemModelManagerMixin is not registered.")
+
+              # defaultRequire is 0, so a mixin class that is shipped but not listed (or listed but missing) would
+              # simply never run: the two sets must be the same
+              config = json.loads(archive.read("tempestwings.mixins.json"))
+              listed = set(config.get("mixins", []) + config.get("client", []) + config.get("server", []))
+              shipped = {
+                  PurePosixPath(name).stem
+                  for name in names
+                  if name.startswith("com/tempestwings/mixin/") and name.endswith(".class") and "$" not in name
+              }
+              if listed != shipped:
+                  raise SystemExit(
+                      "ERROR: mixin config and mixin classes differ: "
+                      f"only listed {sorted(listed - shipped)}, only shipped {sorted(shipped - listed)}."
+                  )
 
               packs = {
                   PurePosixPath(name).parts[1]
