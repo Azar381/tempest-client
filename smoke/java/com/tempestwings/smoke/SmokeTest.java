@@ -643,6 +643,20 @@ public class SmokeTest implements FabricClientGameTest {
         });
         check(glint, "glint switch hides the glint and restores it");
         server.runCommand("item replace entity @a weapon.mainhand with air");
+
+        // the forced time of day must still work on 1.21.11 (it reworked world clocks): night over a noon server
+        server.runCommand("time set noon");
+        ctx.runOnClient(mc -> {
+            WingConfig.timeMode = 0;
+            mc.player.setPitch(-10f);
+        });
+        ctx.waitTicks(40);
+        double day = brightness(ctx.takeScreenshot("t6_day"));
+        ctx.runOnClient(mc -> WingConfig.timeMode = 2);
+        ctx.waitTicks(40);
+        double night = brightness(ctx.takeScreenshot("t7_forced_night"));
+        ctx.runOnClient(mc -> WingConfig.timeMode = 0);
+        check(night < day * 0.7, "forced night darkens a noon server (" + Math.round(day) + " to " + Math.round(night) + ")");
     }
 
     /** A picture dropped into the wings folder is validated, loaded, and is what the wings are drawn with. */

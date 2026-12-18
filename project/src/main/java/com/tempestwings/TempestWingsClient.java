@@ -56,6 +56,8 @@ public class TempestWingsClient implements ClientModInitializer {
         return menuKey.matchesKey(input) || guiKey.matchesKey(input);
     }
 
+    private static net.minecraft.client.world.ClientWorld lastWorld;
+
     @Override
     public void onInitializeClient() {
         WingConfig.load();
@@ -107,6 +109,11 @@ public class TempestWingsClient implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(TempestWingsClient::menuChord);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // wing state is keyed by entity id, and ids repeat in the next world: never carry it over
+            if (client.world != lastWorld) {
+                lastWorld = client.world;
+                WingAnimator.INSTANCE.clear();
+            }
             while (guiKey.wasPressed()) {
                 if (client.currentScreen == null) {
                     client.setScreen(new WingsScreen());

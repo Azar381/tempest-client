@@ -320,6 +320,17 @@ jobs:
             echo "SHEET-BEGIN"; base64 -w 400 sheet.jpg; echo "SHEET-END"
           fi
 
+      - name: Upload smoke test screenshots
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-screenshots
+          path: |
+            **/screenshots/*.png
+            smoke.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Boot a dedicated server with the mod
         if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
         shell: bash
@@ -336,3 +347,90 @@ jobs:
           kill $pid 2>/dev/null || true
           grep -E 'tempest|Done \(|ERROR|Exception' server.log | head -60
           grep -q 'Done (' server.log
+
+  # The same client smoke test with other rendering mods installed next to TEMPEST. A red leg here is information
+  # about compatibility, so it does not fail the run; read the job to see which check broke.
+  compat:
+    name: Smoke test with ${{ matrix.mods }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        mods: ['sodium', 'sodium sodium-extra', 'sodium iris']
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Smoke test with the mods
+        shell: bash
+        run: |
+          rsync -a --exclude build --exclude .gradle --exclude README.md project/ ./
+          chmod +x ./gradlew
+          mkdir -p src/gametest
+          cp -r smoke/java smoke/resources src/gametest/
+          python3 - "${{ matrix.mods }}" >> build.gradle <<'PY'
+          import json, sys, urllib.parse, urllib.request
+
+          def versions(project):
+              query = urllib.parse.urlencode({"game_versions": '["1.21.11"]', "loaders": '["fabric"]'})
+              with urllib.request.urlopen(f"https://api.modrinth.com/v2/project/{project}/version?{query}") as r:
+                  return json.load(r)
+
+          wanted, lines, seen = list(sys.argv[1:][0].split()), [], set()
+          while wanted:
+              project = wanted.pop(0)
+              if project in seen:
+                  continue
+              seen.add(project)
+              newest = versions(project)[0]
+              lines.append(f'    modLocalRuntime "maven.modrinth:{project}:{newest["version_number"]}"')
+              print(f"// {project} {newest['version_number']}", file=sys.stderr)
+              for dep in newest["dependencies"]:
+                  # Fabric API is already there; other required mods come along by their project id
+                  if dep["dependency_type"] == "required" and dep["project_id"] not in ("P7dR8mSH",):
+                      wanted.append(dep["project_id"])
+          print('repositories { maven { name = "Modrinth"; url = "https://api.modrinth.com/maven"; content { includeGroup "maven.modrinth" } } }')
+          print("dependencies {")
+          print("\n".join(lines))
+          print("}")
+          print("fabricApi {")
+          print("  configureTests {")
+          print("    createSourceSet = true")
+          print('    modId = "tempestsmoke"')
+          print("    enableGameTests = false")
+          print("    enableClientGameTests = true")
+          print("    eula = true")
+          print("  }")
+          print("}")
+          PY
+          tail -20 build.gradle
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick ffmpeg > /dev/null
+          xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1 || true
+          grep -E 'SMOKE (FAIL|DONE)|AssertionError|Mixin.*(WARN|ERROR)|InjectionError|Incompatible|Could not resolve' smoke.log | cut -c1-240 | head -60
+          grep -c 'SMOKE PASS' smoke.log || true
+          grep -q 'SMOKE DONE' smoke.log
+          if grep -q 'SMOKE FAIL' smoke.log; then exit 1; fi
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: compat-${{ strategy.job-index }}
+          path: |
+            **/screenshots/*.png
+            smoke.log
+          if-no-files-found: warn
+          retention-days: 7

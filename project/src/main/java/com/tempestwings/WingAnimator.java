@@ -314,6 +314,11 @@ public final class WingAnimator {
         states.remove(id);
     }
 
+    /** Forgets everyone: a new world or dimension starts with no wings out and no queued triggers. */
+    public void clear() {
+        states.clear();
+    }
+
     /** The last known state for a player id, or null if they were never rendered. */
     public State peek(int id) {
         return states.get(id);
