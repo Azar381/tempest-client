@@ -7,8 +7,9 @@ TEMPEST CLIENT bundles an animated **Wing System**, a cinematic **camera**, **HU
 jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/time** overrides, a texture **Style Library**
 (26 built-in packs), **training** against a practice bot and **video recording**, all behind one menu.
 
-> Status: **beta, not tested in game.** Follow [Manual test checklist](#manual-test-checklist) before relying on a
-> feature, and see [Known limitations](#known-limitations).
+> Status: **beta, built and smoke-tested by CI, not tested in game by a person.** Follow
+> [Manual test checklist](#manual-test-checklist) before relying on a feature, and see
+> [Known limitations](#known-limitations). What CI covers is listed in [Testing](#testing).
 
 ## Keys
 
@@ -43,8 +44,15 @@ Interface. Type in the search box to find any setting.
   There is no friends list: the game has no friends API, so none is shown. Usage times live in
   `config/tempestclient-stats.properties` and are not touched by "Reset all settings".
 - **Interface**: theme, accent, opacity, corner radius, window style (Modern, Glass, Flat), menu size (Compact, Normal,
-  Large), background (Game, Sunset, Starry Night, Aurora, Galaxy Nebula, Blue Sky) with a darkening slider, three profiles.
-  The backgrounds are drawn by code, not images. Game keeps the world visible.
+  Large), background (Game, Sunset, Starry Night, Aurora, Galaxy Nebula, Blue Sky, Custom image) with a darkening
+  slider, three profiles. The first six backgrounds are drawn by code; Game keeps the world visible.
+  - **Custom image**: put PNG or JPG files in `config/tempestclient-backgrounds` (button "Open folder"), pick the file
+    in the list ("Rescan" after adding files) and a fit: Fill (crop), Fit or Stretch. The darkening slider applies on top.
+    The file is read and decoded off the render thread, limited in size, and its texture is freed when you pick
+    another file or leave the preset. A missing or invalid file falls back to the Game background.
+  - **Language**: the menu is in English. Put `name.json` files in `config/tempestclient-lang` (`"name"` is shown in
+    the selector, `"translation"` maps an English text to yours). Anything a file lacks stays English; a broken file is
+    ignored. No translations are bundled, only the mechanism.
 
 ## Wing System
 - **Wings only show while you wear an elytra** (or another item with the glider component). Summoning them without
@@ -57,6 +65,20 @@ Interface. Type in the search box to find any setting.
   Wither (membrane), Fairy (insect). Wing size 0.5x-3x, flap speed 0.25x-3x.
 - Animations: reveal burst, idle breathing, folding when sneaking, running sweep, flapping in the air, gliding beat,
   and the **takeoff** (spread, hard flaps, settle, 1.3 s) on its own key.
+- **Sound options** (Wings page): volume, and separate switches for the charge, burst and flap sounds.
+  They scale with Minecraft's own sound sliders; with sound off in Minecraft nothing plays.
+- Animation state is dropped when the world changes, so a pending takeoff cannot carry into another world.
+
+### Custom wings (the 15th slot)
+Style **Custom** wears a picture of your own.
+- Folder: `config/tempestclient-wings` (button "Open folder", "Rescan" after adding files). Up to 64 files are listed,
+  favourites first (the "Favourite file" switch).
+- Format: one **PNG** of one wing, laid flat. Left edge is the body side, right edge the tip, top is the leading edge;
+  the other wing is mirrored. 32 to 2048 px on each side, at most 4 MB, file names of plain letters, digits, spaces,
+  `. _ -` ending in `.png`, 64 characters at most. A file that fails the check is refused with the reason on the page.
+- The preview card shows a thumbnail made from the picture (alpha-weighted, shape kept). The file is read, checked and
+  decoded off the render thread and uploaded as a dynamic texture; the choice and favourites are saved
+  (`customWing`, `customFavs`). Custom wings use the Fairy wing's shape and arm art. There are no custom meshes.
 - The vanilla elytra layer is skipped only while the wings are shown on the local player. Item icons (inventory
   slots, hotbar, chests) and dropped items are never touched.
 
@@ -79,6 +101,10 @@ Interface. Type in the search box to find any setting.
 - **Hide rain and snow**: the client reports no rain or thunder.
 - **Time of day**: Normal, Always day, Always night, Sunset. Set back to Normal and the server's next time update
   restores the real time.
+- **Sky and clouds**: tint the overworld sky and the cloud colour (hue, saturation, and for the sky a strength). Fog at
+  the horizon follows the sky tint so no seam shows. It is a colour multiplier on what the game computes, so day and
+  night, rain and sunsets still change the sky, and changes are applied each frame without a jump. Nothing is sent to
+  a server. It is on top of the vanilla sky renderer, so a mod or shader that replaces the sky may ignore it.
 
 ## Camera
 Only the render camera is moved; your yaw, pitch and mouse input are never changed. The perspective you had is
@@ -98,6 +124,16 @@ Eight boxes: FPS, Coordinates, Speed, Ping, CPS (left | right), Game time, WASD 
 Edit layout (or the quick panel): drag to move, right-click to show or hide, scroll to resize all (50-200 %), hover
 for the element name. Positions are saved and kept on screen if the window gets smaller. Ping is 0 in singleplayer
 because there is no network latency to report.
+
+## Visuals page: items
+Held and dropped items, all client side, drawing only (the stack itself is never changed).
+- **Held item**: size (existing), left/right, up/down and distance offsets (-30 to 30 cm), tilt (-45 to 45 deg) and
+  **swing feel** (50 to 200 %, how far the swing curve goes). Defaults leave vanilla untouched.
+- **Dropped items**: size (50 to 200 %) and height above the ground (0 to 50 cm).
+- **Enchantment glint** switch: off hides the glint on items you draw (hand, inventory, ground). The glint's
+  appearance can still be changed through Style Library packs; **recolouring the glint itself is not implemented**
+  (it needs a change inside Minecraft's render pipeline).
+- At defaults the hooks add nothing; the matrix changes are pushed and popped around the vanilla call.
 
 ## Style Library
 26 built-in resource packs, one chosen per category (melee, food, crystal, anchor, totem, fire, enchantment glint),
@@ -188,14 +224,33 @@ and Fabric API in the server's `mods/` folder; the page shows **Server module: R
 - The page shows this session's rounds and your all-time wins and losses.
 
 ## Recording (Record page)
-Records the screen to MP4 (H.264, **no sound**) through FFmpeg. Install it so `ffmpeg` is on your PATH, or copy the
+Records the screen to MP4 (H.264, optional AAC sound) through FFmpeg. Install it so `ffmpeg` is on your PATH, or copy the
 `ffmpeg` program into the Minecraft folder. Files go to `tempest-recordings/` in that folder.
 
 - F9 starts and stops, F4 adds a marker. Frame rate 20, 30 or 60; size: window, 720p or 480p. Resizing the window ends
   the recording.
 - The timeline shows markers; left and right click set the clip start and end, and **Export clip** writes a trimmed copy.
-- **Play** opens the file in your system's video player. There is no player inside the game.
+- **Play** opens the file in your system's video player; **Play here** uses the in-game player below.
 - The REC badge is part of the picture; switch it off for clean footage. Nothing runs while you are not recording.
+
+### Sound (Record page)
+Sound is **off by default**. Choices: Off, Default device, Named device. FFmpeg opens the capture device itself.
+- Linux: the PulseAudio/PipeWire default input (`-f pulse -i default`). macOS: the first avfoundation audio input
+  (`:0`). Windows: DirectShow needs a **device name**: press "List devices" (writes and opens
+  `tempest-recordings/audio-devices.txt`), copy the name and press "Use clipboard". Without a name on Windows the
+  recording is refused with a message instead of starting silent.
+- A default input is normally the **microphone**. To record the game's own sound, pick a loopback/"stereo mix" or
+  monitor device as the named device (OS dependent, not something the mod can set up for you).
+- "Sound offset" (-500 to 500 ms) shifts the audio against the video if your device lags. Mux settings: AAC 160 kb/s,
+  `aresample=async=1`, `-shortest`.
+- Clip export keeps the sound. If the chosen device cannot be opened, FFmpeg's error is shown and no file is kept
+  as a good recording.
+
+### Playing a recording in the game
+**Play here (no sound)** opens a small in-game player (640x360): FFmpeg decodes the file to raw frames on a background
+thread, the newest frame is copied into one texture per render, a click on the bar seeks (FFmpeg restarts at that time)
+and markers are shown. Esc returns. It plays **without sound**; "Play" still opens your system player for sound.
+Process, thread and texture are released when it closes.
 
 ### Armor (not bundled)
 No armor textures ship with the mod. Armor looks come from packs made by their creators, which you install yourself.
@@ -210,14 +265,23 @@ the zip in, move it to the selected list and press Done. The pack stays under it
 is ever bundled here, its licence must allow redistribution and its notice must be shipped with it.
 
 ## PvP practice
-Tiers LT5 to HT1 and five modes. Modes, techniques and round rules are in the
+Tiers LT5 to HT1 and eight modes. Modes, techniques and round rules are in the
 [root README](../README.md#pvp-practice-bot); how to run it is under Training above.
 
 ## Configuration
-- Main file: `config/tempestclient.properties`. A pre-rename `tempestwings.properties` (and its three profile files) is
+- Main file: `config/tempestclient.properties`. It is written to a temporary file and swapped in, so a crash cannot
+  leave half a file; unreadable values fall back to their defaults one by one and never reset the rest. A pre-rename `tempestwings.properties` (and its three profile files) is
   copied automatically on first start; the old file is left in place.
 - Profiles: `config/tempestclient-profile-1.properties` to `-3` (Interface page).
 - Missing entries fall back to defaults, so old configs keep working.
+- Keys added in 1.5.0-beta (all optional; every range is clamped on load): `skyOn skyHue skySat skyStrength cloudOn
+  cloudHue cloudSat`, `bgPreset` (0 to 6) `bgImage bgFit`, `language`, `soundVolume soundCharge soundBurst soundFlap`,
+  `recAudio` (0 to 2) `recAudioDevice recAudioOffset`, `customWing customFavs`, `heldX heldY heldZ heldTilt swingPct`,
+  `groundPct groundLift glint`. Folders next to the config file: `tempestclient-backgrounds`, `tempestclient-lang`,
+  `tempestclient-wings`. "Reset all settings" restores defaults for all of these and leaves usage statistics alone.
+- Statistics (`config/tempestclient-stats.properties`): session, today and all-time playtime, launch count, training
+  wins and losses. Today's total rolls over at local midnight; playtime is written from the client tick, not from a
+  worker thread.
 - The internal mod id and Java package are still `tempestwings` on purpose: renaming them would break resource-pack
   ids and saved keybindings. Only the public name changed.
 

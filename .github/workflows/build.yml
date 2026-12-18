@@ -296,7 +296,20 @@ jobs:
               pid=$(jcmd -l | awk '/devlaunchinjector|KnotClient/ { print $1; exit }')
               jcmd "$pid" Thread.print > threads.txt || true
             fi ) &
-          xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1
+          # The runner's software GL sometimes stalls world generation. Only that one timeout is retried (twice at most);
+          # any SMOKE FAIL or other error stops at once, and each failed attempt is kept as smoke-attempt-N.log.
+          for attempt in 1 2 3; do
+            for attempt in 1 2 3; do
+            xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1 || true
+            grep -q 'SMOKE DONE' smoke.log && break
+            if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
+            echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
+          done
+            grep -q 'SMOKE DONE' smoke.log && break
+            if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
+            echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
+            cp smoke.log "smoke-attempt-$attempt.log"
+          done
           # a run in which the test never started must not pass
           grep -q 'SMOKE DONE' smoke.log
 
@@ -418,7 +431,12 @@ jobs:
           PY
           tail -20 build.gradle
           sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick ffmpeg > /dev/null
-          xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1 || true
+          for attempt in 1 2 3; do
+            xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1 || true
+            grep -q 'SMOKE DONE' smoke.log && break
+            if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
+            echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
+          done
           grep -E 'SMOKE (FAIL|DONE)|AssertionError|Mixin.*(WARN|ERROR)|InjectionError|Incompatible|Could not resolve' smoke.log | cut -c1-240 | head -60
           grep -c 'SMOKE PASS' smoke.log || true
           grep -q 'SMOKE DONE' smoke.log
