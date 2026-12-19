@@ -437,6 +437,8 @@ jobs:
           done
           grep -E 'SMOKE (FAIL|DONE)|AssertionError|Mixin.*(WARN|ERROR)|InjectionError|Incompatible|Could not resolve' smoke.log | cut -c1-240 | head -60
           grep -c 'SMOKE PASS' smoke.log || true
+          # without SMOKE DONE the build or the game died early: show why
+          grep -q 'SMOKE DONE' smoke.log || grep -vE '^\s*$' smoke.log | tail -60 | cut -c1-240
           grep -q 'SMOKE DONE' smoke.log
           if grep -q 'SMOKE FAIL' smoke.log; then exit 1; fi
 
