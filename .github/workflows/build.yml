@@ -296,15 +296,12 @@ jobs:
               pid=$(jcmd -l | awk '/devlaunchinjector|KnotClient/ { print $1; exit }')
               jcmd "$pid" Thread.print > threads.txt || true
             fi ) &
+          # which kind of host this is, to tell a bad machine from a bad commit when the world stalls
+          lscpu | grep -E 'Model name|^CPU\(s\)' || true
           # The runner's software GL sometimes stalls world generation. Only that one timeout is retried (twice at most);
           # any SMOKE FAIL or other error stops at once, and each failed attempt is kept as smoke-attempt-N.log.
           for attempt in 1 2 3; do
-            for attempt in 1 2 3; do
             xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1 || true
-            grep -q 'SMOKE DONE' smoke.log && break
-            if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
-            echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
-          done
             grep -q 'SMOKE DONE' smoke.log && break
             if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
             echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
@@ -323,7 +320,7 @@ jobs:
             echo '--- screens while loading ---'
             grep 'World loading finished' smoke.log | sed 's/.*finished: //; s/@.*//' | uniq -c | head -20
             echo '--- stuck threads ---'
-            awk '/^"(Render thread|Server thread|Test thread|Netty|Client thread)/ { n = 28 } n > 0 { print substr($0, 1, 200); n-- }' threads.txt | head -220
+            awk '/^"(Render thread|Server thread|Test thread|Netty|Client thread|Worker-Main|IO-Worker|Chunk)/ { n = 28 } n > 0 { print substr($0, 1, 200); n-- }' threads.txt | head -500
           fi
           echo '--- first errors with their traces ---'
           awk '/\/ERROR\]|\/FATAL\]|Mixin.*WARN|unexpected exception/ && !/SoundSystem|Anisotropic|Realms/ { n = 14 } n > 0 && t++ < 90 { print substr($0, 1, 260); n-- }' smoke.log
