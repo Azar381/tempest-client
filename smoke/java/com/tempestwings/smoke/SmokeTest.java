@@ -541,6 +541,8 @@ public class SmokeTest implements FabricClientGameTest {
             mc.player.setPitch(-35f);
             WingConfig.skyOn = false;
             WingConfig.cloudOn = false;
+            // the test client may start with clouds off, and then the cloud renderer is never called
+            mc.options.getCloudRenderMode().setValue(net.minecraft.client.option.CloudRenderMode.FANCY);
         });
         ctx.waitTicks(40);
         java.nio.file.Path plain = ctx.takeScreenshot("t0_sky_off");

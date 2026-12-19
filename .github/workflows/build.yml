@@ -325,7 +325,7 @@ jobs:
           fi
           echo '--- TEMP mixin targets ---'
           jars=$(find . "$HOME/.gradle" -name '*.jar' 2>/dev/null | grep -E 'minecraft-(merged|clientOnly|common)' | grep yarn | grep -v sources | tr '\n' ':')
-          javap -p -cp "$jars" net.minecraft.client.render.CloudRenderer net.minecraft.client.render.entity.ItemEntityRenderer 2>&1 | head -60 || true
+          javap -p -cp "$jars" net.minecraft.client.render.entity.ItemEntityRenderer net.minecraft.client.render.entity.state.ItemStackEntityRenderState 2>&1 | grep -v 'field_' | head -80 || true
           grep -iE 'mixin' smoke.log | grep -vE 'MixinExtras|SpongePowered|Loaded Fabric|Compatibility level' | cut -c1-260 | head -30 || true
           echo '--- first errors with their traces ---'
           awk '/\/ERROR\]|\/FATAL\]|Mixin.*WARN|unexpected exception/ && !/SoundSystem|Anisotropic|Realms/ { n = 14 } n > 0 && t++ < 90 { print substr($0, 1, 260); n-- }' smoke.log
