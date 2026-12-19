@@ -89,6 +89,8 @@ public class SmokeTest implements FabricClientGameTest {
 
     @Override
     public void runTest(ClientGameTestContext ctx) {
+        // the loading screen blurs its background on the CPU here; on AMD runners that stalled world loading at 16%
+        ctx.runOnClient(mc -> mc.options.getMenuBackgroundBlurriness().setValue(0));
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
             sp.getClientWorld().waitForChunksRender();
             TestServerContext server = sp.getServer();
