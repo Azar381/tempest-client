@@ -271,14 +271,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: TEMP knockback in LivingEntity.damage
-        shell: bash
-        run: |
-          jars=$(find . "$HOME/.gradle" -name '*.jar' 2>/dev/null | grep -E 'minecraft-(merged|clientOnly|common)' | grep yarn | grep -v sources | tr '\n' ':')
-          javap -p -c -cp "$jars" net.minecraft.entity.LivingEntity > /tmp/le.txt 2>&1 || true
-          awk '/^  (public|protected|private).* damage\(net.minecraft.server.world.ServerWorld, net.minecraft.entity.damage.DamageSource, float\);/ {f=1; print; next} /^  [a-z].*\(.*\);$/ {f=0} f && /invoke/ && /(takeKnockback|getAttacker|getPosition|getSource|scheduleVelocityUpdate|tiltScreen|getKnockback|isIn)/' /tmp/le.txt | sed -E 's/ +/ /g' | cut -c1-200 | head -40
-          grep -n 'takeKnockback' /tmp/le.txt | head -10
-
       - name: Smoke test in a real client
         id: smoke
         shell: bash

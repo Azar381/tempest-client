@@ -1284,6 +1284,9 @@ public class SmokeTest implements FabricClientGameTest {
             double maxY = 0;
             // the lowest ground it has stood on so far: spawning over a crater or mid-fall must not fake a short leap
             double floorY = start[1];
+            // you stand still, so any distance you travel is knockback from the bot's hits
+            double[] you = server.computeOnServer(s -> new double[] {player(s).getX(), player(s).getZ()});
+            double shoved = 0;
             double moved = 0;
             double lost = 0;
             double maxVy = 0;
@@ -1299,12 +1302,13 @@ public class SmokeTest implements FabricClientGameTest {
                     player(s).setHealth(POOL);
                     boolean cart = tagged(s).stream().anyMatch(e -> e instanceof TntMinecartEntity);
                     return b == null ? null : new double[] {b.getX(), b.getY(), b.getZ(), lostNow, c ? 1 : 0,
-                            b.getVelocity().y, b.isOnGround() ? 1 : 0, cart ? 1 : 0};
+                            b.getVelocity().y, b.isOnGround() ? 1 : 0, cart ? 1 : 0, player(s).getX(), player(s).getZ()};
                 });
                 if (now == null) {
                     break;
                 }
                 floorY = Math.min(floorY, now[1]);
+                shoved = Math.max(shoved, Math.hypot(now[8] - you[0], now[9] - you[1]));
                 maxY = Math.max(maxY, now[1] - floorY);
                 moved = Math.max(moved, Math.hypot(now[0] - start[0], now[2] - start[2]));
                 lost += now[3];
@@ -1322,10 +1326,11 @@ public class SmokeTest implements FabricClientGameTest {
             say(String.format("fight %s: moved=%.1f maxRise=%.1f maxVy=%.2f air=%d damageTaken=%.1f crystal=%b "
                     + "near=%s held=%s", name, moved, maxY, maxVy, air, lost, sawCrystal,
                     near == null ? "?" : near[0], near == null ? "?" : near[1]));
-            String facts = String.format(" [rise=%.2f vy=%.2f air=%d near=%s held=%s lost=%.1f crystal=%b]",
-                    maxY, maxVy, air, near == null ? "?" : near[0], near == null ? "?" : near[1], lost, sawCrystal);
+            String facts = String.format(" [rise=%.2f vy=%.2f air=%d near=%s held=%s lost=%.1f crystal=%b shoved=%.2f]",
+                    maxY, maxVy, air, near == null ? "?" : near[0], near == null ? "?" : near[1], lost, sawCrystal, shoved);
             check(moved > 0.3, name + " bot moves" + facts);
             check(lost > 0, name + " bot damages you on Peaceful" + facts);
+            check(shoved > 0.3, name + " bot hits push you back" + facts);
             if (BotCommand.behaviour(mode) == BotCommand.MACE || mode == BotCommand.SPEAR) {
                 check(maxY > 1.4 && maxVy > 0.5, name + " bot leaps" + facts);
             }
