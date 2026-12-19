@@ -1153,6 +1153,30 @@ public class SmokeTest implements FabricClientGameTest {
         check(armoured == 0, "no bundled armour textures (uses the player's own pack)");
     }
 
+    private static double distanceToBot(MinecraftServer s) {
+        LivingEntity b = bot(s);
+        ServerPlayerEntity p = player(s);
+        return b == null ? 99 : Math.hypot(b.getX() - p.getX(), b.getZ() - p.getZ());
+    }
+
+    /** Hits the bot once as you, and returns how much farther from you it gets within ten ticks. */
+    private double pushedBy(ClientGameTestContext ctx, TestServerContext server) {
+        double before = server.computeOnServer(s -> {
+            double d = distanceToBot(s);
+            LivingEntity b = bot(s);
+            if (b != null) {
+                player(s).attack(b);
+            }
+            return d;
+        });
+        double most = 0;
+        for (int t = 0; t < 10; t++) {
+            ctx.waitTicks(1);
+            most = Math.max(most, server.computeOnServer(s -> distanceToBot(s)) - before);
+        }
+        return most;
+    }
+
     private void summon(ClientGameTestContext ctx, TestServerContext server, int tier, int mode, boolean moves) {
         server.runCommand("effect clear @a");
         server.runCommand("effect give @a instant_health 1 10");
@@ -1341,6 +1365,16 @@ public class SmokeTest implements FabricClientGameTest {
                 check(sawCart, "minecart bot lays a TNT cart" + facts);
             }
         }
+        // your hits must knock the bot back, standing in the countdown and again in the middle of a fight
+        summon(ctx, server, 4, BotCommand.SWORD, true);
+        double stood = pushedBy(ctx, server);
+        check(stood > 0.4, String.format("your hit knocks the bot back while it stands [pushed=%.2f]", stood));
+        ctx.waitTicks(70);
+        for (int t = 0; t < 120 && server.computeOnServer(s -> distanceToBot(s)) > 3.2; t++) {
+            ctx.waitTicks(1);
+        }
+        double fighting = pushedBy(ctx, server);
+        check(fighting > 0.4, String.format("your hit knocks the bot back in a fight [pushed=%.2f]", fighting));
         healing(ctx, server);
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
