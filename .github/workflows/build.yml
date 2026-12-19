@@ -435,7 +435,7 @@ jobs:
             if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
             echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
           done
-          grep -E 'SMOKE (FAIL|DONE)|AssertionError|Mixin.*(WARN|ERROR)|InjectionError|Incompatible|Could not resolve' smoke.log | cut -c1-240 | head -60
+          grep -E 'SMOKE (FAIL|DONE)|AssertionError|Mixin.*(WARN|ERROR)|InjectionError|Incompatible|Could not resolve' smoke.log | cut -c1-240 | head -60 || true
           grep -c 'SMOKE PASS' smoke.log || true
           # without SMOKE DONE the build or the game died early: show why
           grep -q 'SMOKE DONE' smoke.log || grep -vE '^\s*$' smoke.log | tail -60 | cut -c1-240
