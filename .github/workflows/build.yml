@@ -271,12 +271,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: TEMP ItemEntityRenderer call graph
-        shell: bash
-        run: |
-          jars=$(find . "$HOME/.gradle" -name '*.jar' 2>/dev/null | grep -E 'minecraft-(merged|clientOnly|common)' | grep yarn | grep -v sources | tr '\n' ':')
-          javap -p -c -cp "$jars" net.minecraft.client.render.entity.ItemEntityRenderer 2>&1 | grep -E '^  [a-z].*\(|invoke.*Method (render|renderStack):' | cut -c1-330 | head -40 || true
-
       - name: Smoke test in a real client
         id: smoke
         shell: bash
@@ -329,8 +323,6 @@ jobs:
             echo '--- stuck threads ---'
             awk '/^"(Render thread|Server thread|Test thread|Netty|Client thread|Worker-Main|IO-Worker|Chunk)/ { n = 28 } n > 0 { print substr($0, 1, 200); n-- }' threads.txt | head -500
           fi
-          echo '--- mixin log lines ---'
-          grep -iE 'mixin' smoke.log | grep -vE 'MixinExtras|SpongePowered|Loaded Fabric|Compatibility level' | cut -c1-260 | head -30 || true
           echo '--- first errors with their traces ---'
           awk '/\/ERROR\]|\/FATAL\]|Mixin.*WARN|unexpected exception/ && !/SoundSystem|Anisotropic|Realms/ { n = 14 } n > 0 && t++ < 90 { print substr($0, 1, 260); n-- }' smoke.log
           mapfile -t shots < <(find . -path '*screenshots*' -name '*.png' -printf '%f %p\n' | sort | cut -d' ' -f2)
