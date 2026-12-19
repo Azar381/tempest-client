@@ -307,8 +307,9 @@ jobs:
             echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
             cp smoke.log "smoke-attempt-$attempt.log"
           done
-          # a run in which the test never started must not pass
+          # a run in which the test never started must not pass, and neither must one with a failed check
           grep -q 'SMOKE DONE' smoke.log
+          if grep -q 'SMOKE FAIL' smoke.log; then exit 1; fi
 
       - name: Show smoke test results
         if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
@@ -322,6 +323,10 @@ jobs:
             echo '--- stuck threads ---'
             awk '/^"(Render thread|Server thread|Test thread|Netty|Client thread|Worker-Main|IO-Worker|Chunk)/ { n = 28 } n > 0 { print substr($0, 1, 200); n-- }' threads.txt | head -500
           fi
+          echo '--- TEMP mixin targets ---'
+          jars=$(find . "$HOME/.gradle" -name '*.jar' 2>/dev/null | grep -E 'minecraft-(merged|clientOnly|common)' | grep yarn | grep -v sources | tr '\n' ':')
+          javap -p -cp "$jars" net.minecraft.client.render.CloudRenderer net.minecraft.client.render.entity.ItemEntityRenderer 2>&1 | head -60 || true
+          grep -iE 'mixin' smoke.log | grep -vE 'MixinExtras|SpongePowered|Loaded Fabric|Compatibility level' | cut -c1-260 | head -30 || true
           echo '--- first errors with their traces ---'
           awk '/\/ERROR\]|\/FATAL\]|Mixin.*WARN|unexpected exception/ && !/SoundSystem|Anisotropic|Realms/ { n = 14 } n > 0 && t++ < 90 { print substr($0, 1, 260); n-- }' smoke.log
           mapfile -t shots < <(find . -path '*screenshots*' -name '*.png' -printf '%f %p\n' | sort | cut -d' ' -f2)
