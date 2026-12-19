@@ -1282,6 +1282,8 @@ public class SmokeTest implements FabricClientGameTest {
             String worn = server.computeOnServer(s -> botProblems(s, kitMode));
             check(worn.isEmpty(), name + " bot wears its enchanted kit" + worn);
             double maxY = 0;
+            // the lowest ground it has stood on so far: spawning over a crater or mid-fall must not fake a short leap
+            double floorY = start[1];
             double moved = 0;
             double lost = 0;
             double maxVy = 0;
@@ -1302,7 +1304,8 @@ public class SmokeTest implements FabricClientGameTest {
                 if (now == null) {
                     break;
                 }
-                maxY = Math.max(maxY, now[1] - start[1]);
+                floorY = Math.min(floorY, now[1]);
+                maxY = Math.max(maxY, now[1] - floorY);
                 moved = Math.max(moved, Math.hypot(now[0] - start[0], now[2] - start[2]));
                 lost += now[3];
                 sawCrystal |= now[4] > 0;
