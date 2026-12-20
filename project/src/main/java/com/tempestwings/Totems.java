@@ -23,8 +23,8 @@ public final class Totems {
 
     public static final List<Totem> ALL = List.of(
             new Totem("Ciel 1", 483044, 1001),
-            new Totem("Alya", 483045, 1002),
-            new Totem("Haimiya", 483046, 1003),
+            new Totem("Haimiya", 483045, 1002),
+            new Totem("Alya", 483046, 1003),
             new Totem("Kurumi 1", 483047, 1004),
             new Totem("Female Rimuru", 483048, 1005),
             new Totem("Kurumi 2", 483049, 1006),

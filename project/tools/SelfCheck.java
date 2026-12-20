@@ -124,7 +124,7 @@ public class SelfCheck {
 
     /** The seven totem designs: the user's table, the files inside the resources, and the item definition. */
     static void totems() throws Exception {
-        String[][] table = {{"Ciel 1", "483044", "1001"}, {"Alya", "483045", "1002"}, {"Haimiya", "483046", "1003"},
+        String[][] table = {{"Ciel 1", "483044", "1001"}, {"Haimiya", "483045", "1002"}, {"Alya", "483046", "1003"}, // names were swapped before
                 {"Kurumi 1", "483047", "1004"}, {"Female Rimuru", "483048", "1005"},
                 {"Kurumi 2", "483049", "1006"}, {"Ciel 2", "483050", "1007"}};
         must(Totems.ALL.size() == 7, "seven totems");
