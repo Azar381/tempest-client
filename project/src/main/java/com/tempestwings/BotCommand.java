@@ -180,6 +180,16 @@ public final class BotCommand {
         };
     }
 
+    /**
+     * One axis of ground speed for the next tick: the bot closes 35% of the gap to {@code want}, so it speeds up and turns
+     * over a few ticks like a player and does not flip direction in one. {@code velocity} is what the game kept after
+     * friction (x0.546 on ground), so it is scaled back to what the bot moved by last tick.
+     */
+    public static double ease(double velocity, double want) {
+        double last = velocity / 0.546;
+        return last + (want - last) * 0.35;
+    }
+
     /** Mace hit after falling {@code fall} blocks: the vanilla smash bonus above 1.5 blocks. */
     public static float smashDamage(double fall) {
         if (fall <= 1.5) {

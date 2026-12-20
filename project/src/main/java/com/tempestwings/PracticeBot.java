@@ -653,7 +653,16 @@ final class PracticeBot {
             x = 0;
             z = 0;
         }
-        double vy = bot.horizontalCollision && len > 0.1 ? 0.42 : bot.getVelocity().y; // hop up one block
+        Vec3d now = bot.getVelocity();
+        x = BotCommand.ease(now.x, x);
+        z = BotCommand.ease(now.z, z);
+        double top = Math.max(speed, 1e-4);
+        double over = Math.hypot(x, z) / top;
+        if (over > 1) {
+            x /= over; // never faster than the tier's own speed, whatever the game left in the velocity
+            z /= over;
+        }
+        double vy = bot.horizontalCollision && len > 0.1 ? 0.42 : now.y; // hop up one block
         bot.setVelocity(x, vy, z);
     }
 

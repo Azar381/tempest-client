@@ -205,6 +205,15 @@ public class SelfCheck {
         must(BotCommand.material(0, 0).equals("diamond") && BotCommand.material(0, 4).equals("netherite")
                 && BotCommand.material(0, BotCommand.NETHPOT).equals("netherite"), "kit material");
         must(BotCommand.material(5, 0).equals("diamond"), "copy gear material");
+        {
+            double v = 0;
+            double first = BotCommand.ease(v, 1);
+            for (int t = 0; t < 40; t++) v = BotCommand.ease(v * 0.546, 1); // the game keeps x0.546 of each tick's move
+            must(first > 0.3 && first < 0.4 && Math.abs(v - 1) < 0.001, "ease: starts at 35% and settles on the wanted speed, got " + first + ", " + v);
+            v = 1;
+            v = BotCommand.ease(v * 0.546, -1);
+            must(v > 0 && v < 0.5, "ease: a full reversal does not flip in one tick, got " + v);
+        }
         must(BotCommand.smashDamage(1) == 6f && BotCommand.smashDamage(3) == 18f
                 && BotCommand.smashDamage(8) == 28f && BotCommand.smashDamage(10) == 30f, "smash");
 
