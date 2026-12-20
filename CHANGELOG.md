@@ -8,6 +8,13 @@ The project has not yet published a verified stable release.
 
 Built and smoke-tested by CI. Not yet tested in game by a person.
 
+### Changed
+- The menu has six pages (Home, Combat, Visuals, Textures, Player, Settings) instead of fifteen. Visuals now holds the
+  wing effects, movement effects and the world settings; Style Library is called Textures and holds the wings as the
+  Elytra texture module; Training moved into Combat; Camera, HUD and Record moved into Player.
+- The Alya and Haimiya totems had each other's names: 483045 (model data 1002) is Haimiya, 483046 (1003) is Alya.
+- The practice bot speeds up and turns over a few ticks instead of changing speed in one tick.
+
 ### Added
 - Eight PvP kits (Sword, Axe + Shield, Mace, Spear + Mace, Crystal, Elytra + Mace, Minecart, NethPot) with
   level-legal enchantments, full hotbars and inventories. The Crystal kit has respawn anchors and glowstone.

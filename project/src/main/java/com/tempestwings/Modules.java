@@ -13,7 +13,7 @@ public final class Modules {
 
     public record Mod(String name, String category, String about, BooleanSupplier on, Consumer<Boolean> set) {}
 
-    public static final String[] CATEGORIES = {"Wings", "Combat", "Movement", "Player", "Visuals", "World", "HUD"};
+    public static final String[] CATEGORIES = {"Textures", "Combat", "Visuals", "Player"};
     public static final List<Mod> ALL = new ArrayList<>();
 
     private static final String[] HUD_ABOUT = {"Frames per second", "Your block position", "Horizontal speed",
@@ -21,9 +21,9 @@ public final class Modules {
             "Attack and use buttons held"};
 
     static {
-        add("Wings", "Wings", "Enable or disable the animated wing feature",
+        add("Elytra texture", "Textures", "Draw the animated wings on your elytra",
                 () -> WingConfig.enabled, v -> WingConfig.enabled = v);
-        add("Wings out", "Wings", "Summon or dismiss your equipped elytra wings",
+        add("Wings out", "Textures", "Summon or dismiss your equipped elytra wings",
                 () -> WingConfig.wingsActive, v -> TempestWingsClient.setWings(MinecraftClient.getInstance(), v));
         add("Hit effect", "Combat", "Particles on what you swing at",
                 () -> WingConfig.hitFx, v -> WingConfig.hitFx = v);
@@ -31,9 +31,9 @@ public final class Modules {
                 () -> WingConfig.killFx, v -> WingConfig.killFx = v);
         add("Blade trail", "Combat", "An arc of dust when you swing a sword or axe",
                 () -> WingConfig.bladeFx, v -> WingConfig.bladeFx = v);
-        add("Jump circle", "Movement", "A ring of dust when you jump",
+        add("Jump circle", "Visuals", "A ring of dust when you jump",
                 () -> WingConfig.jumpFx, v -> WingConfig.jumpFx = v);
-        add("Drift", "Movement", "Dust floating around you",
+        add("Drift", "Visuals", "Dust floating around you",
                 () -> WingConfig.driftFx, v -> WingConfig.driftFx = v);
         add("Zoom", "Player", "Hold or toggle the zoom key",
                 () -> WingConfig.zoomOn, v -> WingConfig.zoomOn = v);
@@ -47,15 +47,15 @@ public final class Modules {
                 () -> WingConfig.sunRays, v -> WingConfig.sunRays = v);
         add("Fullbright", "Visuals", "See in the dark",
                 () -> WingConfig.fullbright, v -> WingConfig.fullbright = v);
-        add("Enhanced rain", "World", "Extra splashes on the ground while it rains",
+        add("Enhanced rain", "Visuals", "Extra splashes on the ground while it rains",
                 () -> WingConfig.rainFx, v -> WingConfig.rainFx = v);
-        add("Ground mist", "World", "Thin particle mist around you",
+        add("Ground mist", "Visuals", "Thin particle mist around you",
                 () -> WingConfig.mistFx, v -> WingConfig.mistFx = v);
-        add("Hide weather", "World", "No rain, snow or thunder on your screen",
+        add("Hide weather", "Visuals", "No rain, snow or thunder on your screen",
                 () -> WingConfig.hideWeather, v -> WingConfig.hideWeather = v);
         for (int i = 0; i < HudOverlay.NAMES.length; i++) {
             int n = i;
-            add("HUD: " + HudOverlay.NAMES[i], "HUD", HUD_ABOUT[i],
+            add("HUD: " + HudOverlay.NAMES[i], "Player", HUD_ABOUT[i],
                     () -> WingConfig.hudOn[n], v -> WingConfig.hudOn[n] = v);
         }
     }

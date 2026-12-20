@@ -4,7 +4,7 @@ A client mod with an optional server half: the same JAR on a Fabric server provi
 **Fabric API is the only mod dependency.** Java 21. Recording also needs [FFmpeg](https://ffmpeg.org) on your computer.
 
 TEMPEST CLIENT bundles an animated **Wing System**, a cinematic **camera**, **HUD boxes**, particle effects (hit, kill,
-jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/time** overrides, a texture **Style Library**
+jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/time** overrides, a **Textures** page
 (26 built-in packs), **training** against a practice bot and **video recording**, all behind one menu.
 
 > Status: **beta, built and smoke-tested by CI, not tested in game by a person.** Follow
@@ -15,7 +15,7 @@ jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/tim
 
 | Default | Action | Rebind |
 |---|---|---|
-| F10 (tap) | Open the menu (it opens when you release the key) | Menu > Keybinds, or Options > Controls |
+| F10 (tap) | Open the menu (it opens when you release the key) | Menu > Settings, or Options > Controls |
 | F10 + 1 | Open the quick panel. Hotbar slot 1 is not selected | follows the F10 binding; the 1 is fixed |
 | Right Ctrl | Open the menu (second key) | same |
 | R | Summon / dismiss wings (with the reveal) | same |
@@ -37,8 +37,14 @@ A second, one-screen interface: every module as a switch (hover for its descript
 HUD editor, summon bot, remove bots and stop camera.
 
 ## Menu pages
-Home - Wings - Effects - Camera - Combat - Training - Record - Movement - Visuals - Player - World - HUD - Style Library - Keybinds -
-Interface. Type in the search box to find any setting.
+Six pages: Home - Combat - Visuals - Textures - Player - Settings. Type in the search box to find any setting.
+- **Combat**: hit, kill and blade effects, then the practice bot (Training).
+- **Visuals**: motion blur, light, fire, held and dropped items, glint, totem pop; the wing effects (glow, particles,
+  sounds, behaviour); jump circle and drift; and the world (weather, time, sky and clouds).
+- **Textures**: Custom totems, the bundled style packs, and the **Elytra texture** module (wings on or off, size, flap
+  speed, wing style, custom wing files).
+- **Player**: zoom, crosshair, HUD boxes, camera shots and recording.
+- **Settings**: keybinds, then the Interface settings below.
 - **Home**: your name, current world, players online (from the tab list), time the client has been open (this session,
   today, total), launch count, saved profile slots, modules on, then every module as a switch grouped by category.
   There is no friends list: the game has no friends API, so none is shown. Usage times live in
@@ -57,7 +63,7 @@ Interface. Type in the search box to find any setting.
 ## Wing System
 - **Wings only show while you wear an elytra** (or another item with the glider component). Summoning them without
   one tells you to put one on. If you wear one, the inventory's player preview shows them too.
-- Takeoff also plays by itself when you start gliding (Effects page > Takeoff when gliding).
+- Takeoff also plays by itself when you start gliding (Visuals page > Wing behaviour > Takeoff when gliding).
 - **Water**: wing surfaces now write depth, so water behind them is no longer painted over them, and water in front
   of them (you are submerged) still covers them. The soft glow and reveal aura are light-only and can still be tinted
   by water; set Glow to 0 to remove the halo. Semi-transparent parts of membrane wings hide water behind them.
@@ -131,11 +137,11 @@ Held and dropped items, all client side, drawing only (the stack itself is never
   **swing feel** (50 to 200 %, how far the swing curve goes). Defaults leave vanilla untouched.
 - **Dropped items**: size (50 to 200 %) and height above the ground (0 to 50 cm).
 - **Enchantment glint** switch: off hides the glint on items you draw (hand, inventory, ground). The glint's
-  appearance can still be changed through Style Library packs; **recolouring the glint itself is not implemented**
+  appearance can still be changed through Textures packs; **recolouring the glint itself is not implemented**
   (it needs a change inside Minecraft's render pipeline).
 - At defaults the hooks add nothing; the matrix changes are pushed and popped around the vanilla call.
 
-## Style Library
+## Textures
 26 built-in resource packs, one chosen per category (melee, food, crystal, anchor, totem, fire, enchantment glint),
 also listed in Options > Resource Packs. Right-click a wing style card to favourite it (favourites are listed first);
 hover one to preview it on your player.
@@ -179,15 +185,15 @@ material of its Gear option. It does not use anchors, glowstone or fireworks, an
 now enchanted, so the bot takes less damage than in 1.4.
 
 ## Custom totems
-Style Library page > **Custom totems**: seven designs with their names and a Vanilla card. Click a card to use it; the
+Textures page > **Custom totems**: seven designs with their names and a Vanilla card. Click a card to use it; the
 large preview on the left shows the card you point at (or the one in use), and the chosen card has an accent outline
 and "In use". The choice is saved in the config file (`customTotem`) and kept after a restart.
 
 | Design | Asset id | Custom model data |
 |---|---|---|
 | Ciel 1 | 483044 | 1001 |
-| Alya | 483045 | 1002 |
-| Haimiya | 483046 | 1003 |
+| Haimiya | 483045 | 1002 |
+| Alya | 483046 | 1003 |
 | Kurumi 1 | 483047 | 1004 |
 | Female Rimuru | 483048 | 1005 |
 | Kurumi 2 | 483049 | 1006 |
@@ -199,7 +205,7 @@ seven models (the same table as the original pack, so a server that hands out to
 same art, and no resource pack has to be enabled). A client-side mixin on `ItemModelManager` gives the item that is
 being drawn the model data of the chosen design, on a copy used for drawing only. The real stack, the server and the
 totem's effect are untouched, and a totem that already has model data from a server keeps it. The older "totem"
-resource-pack styles in the Style Library still work; the custom design wins while one is chosen.
+resource-pack styles on the Textures page still work; the custom design wins while one is chosen.
 
 ## Visual effects
 Each is off by default, has its own switch and does no work while off.
@@ -223,7 +229,7 @@ and Fabric API in the server's `mods/` folder; the page shows **Server module: R
   down one tier after each round, two when the winner kept more than 60 % health, and remembers where you are.
 - The page shows this session's rounds and your all-time wins and losses.
 
-## Recording (Record page)
+## Recording (Player page)
 Records the screen to MP4 (H.264, optional AAC sound) through FFmpeg. Install it so `ffmpeg` is on your PATH, or copy the
 `ffmpeg` program into the Minecraft folder. Files go to `tempest-recordings/` in that folder.
 
@@ -233,7 +239,7 @@ Records the screen to MP4 (H.264, optional AAC sound) through FFmpeg. Install it
 - **Play** opens the file in your system's video player; **Play here** uses the in-game player below.
 - The REC badge is part of the picture; switch it off for clean footage. Nothing runs while you are not recording.
 
-### Sound (Record page)
+### Sound (Player page)
 Sound is **off by default**. Choices: Off, Default device, Named device. FFmpeg opens the capture device itself.
 - Linux: the PulseAudio/PipeWire default input (`-f pulse -i default`). macOS: the first avfoundation audio input
   (`:0`). Windows: DirectShow needs a **device name**: press "List devices" (writes and opens
@@ -260,7 +266,7 @@ Checked on 2026-12-08, not tested with this mod:
 |---|---|---|---|
 | Chuzume's Unobstructive Armors (smaller armor, skin stays visible) | MIT | 1.21.9 to 1.21.11 | <https://modrinth.com/resourcepack/chuzumes-unobstructive-armors> |
 
-Install: download the zip from the link, open Style Library > Armor > Resource packs, press "Open Pack Folder", drop
+Install: download the zip from the link, open Textures > Armor > Resource packs, press "Open Pack Folder", drop
 the zip in, move it to the selected list and press Done. The pack stays under its creator's licence. Before any pack
 is ever bundled here, its licence must allow redistribution and its notice must be shipped with it.
 

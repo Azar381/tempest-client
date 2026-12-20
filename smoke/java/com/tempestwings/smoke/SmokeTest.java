@@ -209,7 +209,7 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.waitTicks(15);
             ctx.takeScreenshot("g" + i + "_menu");
         }
-        for (String name : new String[] {"TRAINING", "RECORD", "VISUALS", "RESOURCES"}) {
+        for (String name : new String[] {"SETTINGS", "PLAYER", "VISUALS", "TEXTURES"}) {
             ctx.setScreen(() -> new com.tempestwings.WingsScreen());
             ctx.runOnClient(mc -> {
               try {
@@ -232,7 +232,38 @@ public class SmokeTest implements FabricClientGameTest {
                         - navY[navY.length - 1] - (int) field(mc.currentScreen, "navStep") + 2;
             });
             check(spare >= 0, "every page fits in the menu rail (" + spare + " px spare)");
-            if (name.equals("RECORD")) {
+            if (name.equals("PLAYER")) {
+                // Recording is a section far down the Player page: scroll it to the top, where the old Record page began
+                ctx.runOnClient(mc -> {
+                    try {
+                        var cls = com.tempestwings.WingsScreen.class;
+                        var place = cls.getDeclaredMethod("place", java.util.List.class);
+                        var visible = cls.getDeclaredMethod("visibleRows");
+                        place.setAccessible(true);
+                        visible.setAccessible(true);
+                        for (Object placed : (java.util.List<?>) place.invoke(mc.currentScreen, visible.invoke(mc.currentScreen))) {
+                            var rowOf = placed.getClass().getDeclaredMethod("row");
+                            rowOf.setAccessible(true);
+                            Object row = rowOf.invoke(placed);
+                            var title = row.getClass().getSuperclass().getDeclaredField("title");
+                            title.setAccessible(true);
+                            if (row.getClass().getSimpleName().equals("Section") && "Recording".equals(title.get(row))) {
+                                var y = placed.getClass().getDeclaredMethod("y");
+                                y.setAccessible(true);
+                                float at = (int) y.invoke(placed) - (int) field(mc.currentScreen, "contentTop");
+                                for (String f : new String[] {"scroll", "scrollTarget"}) {
+                                    var scroll = cls.getDeclaredField(f);
+                                    scroll.setAccessible(true);
+                                    scroll.setFloat(mc.currentScreen, at);
+                                }
+                            }
+                        }
+                    } catch (ReflectiveOperationException e) {
+                        throw new AssertionError(e);
+                    }
+                });
+                ctx.waitTicks(10);
+                ctx.takeScreenshot("g3_menu_RECORDING");
                 // the "Frame rate" value box, in window pixels at the 854x480 test size
                 ctx.getInput().setCursorPos(666, 390);
                 ctx.waitTicks(15);
@@ -994,14 +1025,14 @@ public class SmokeTest implements FabricClientGameTest {
         }
         check(found[found.length - 1], "the totem item definition maps all seven model-data values");
 
-        // the menu: the gallery is on the Style Library page; click a card, then vanilla
+        // the menu: the gallery is on the Textures page; click a card, then vanilla
         ctx.setScreen(() -> new com.tempestwings.WingsScreen());
         ctx.runOnClient(mc -> {
             try {
                 var f = com.tempestwings.WingsScreen.class.getDeclaredField("page");
                 f.setAccessible(true);
                 for (Object value : f.getType().getEnumConstants()) {
-                    if (((Enum<?>) value).name().equals("RESOURCES")) {
+                    if (((Enum<?>) value).name().equals("TEXTURES")) {
                         f.set(mc.currentScreen, value);
                     }
                 }

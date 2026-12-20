@@ -26,7 +26,7 @@ import net.minecraft.util.Identifier;
  * TEMPEST CLIENT (client-side only, needs nothing but Fabric API).
  *
  * <p>F10 (or Right Ctrl) = menu, F10 + 1 = quick panel, R = summon / dismiss the wings (they burst out of your back),
- * V = next style, G = replay the reveal. Keys can be changed in the menu (Keybinds page) or in vanilla Controls.
+ * V = next style, G = replay the reveal. Keys can be changed in the menu (Settings page) or in vanilla Controls.
  */
 public class TempestWingsClient implements ClientModInitializer {
     public static final String MOD_ID = "tempestwings";

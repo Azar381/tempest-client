@@ -118,7 +118,7 @@ public final class Recorder {
         List<String> audio = VideoEncoder.audioInput(System.getProperty("os.name", ""), WingConfig.recAudio,
                 WingConfig.recAudioDevice, WingConfig.recAudioOffset);
         if (WingConfig.recAudio != 0 && audio.isEmpty()) {
-            say(mc, status = "Sound needs a device name here: copy it, then use 'Use clipboard' on the Record page");
+            say(mc, status = "Sound needs a device name here: copy it, then use 'Use clipboard' under Recording on the Player page");
             return;
         }
         try {

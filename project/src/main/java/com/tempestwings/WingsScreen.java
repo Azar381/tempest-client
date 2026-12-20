@@ -30,8 +30,9 @@ import net.minecraft.text.Text;
 
 /**
  * The TEMPEST CLIENT menu (F10 or Right Ctrl): a floating black and charcoal panel with one crimson accent, a rail
- * down the left, section headers and setting cards on a 4 px grid. Pages: Home, Wings, Effects, Camera, Combat,
- * Movement, Visuals, Player, World, HUD, Style Library, Keybinds and Interface. Everything is drawn by hand with
+ * down the left, section headers and setting cards on a 4 px grid. Six pages: Home, Combat (with the practice bot),
+ * Visuals (effects, wing effects, movement, world), Textures (styles, totems, Elytra texture), Player (zoom, camera,
+ * HUD, recording) and Settings (keys, interface). Everything is drawn by hand with
  * {@link DrawContext#fill}, so there are no vanilla widgets and no full-screen background - the game keeps running.
  */
 public class WingsScreen extends Screen {
@@ -45,11 +46,8 @@ public class WingsScreen extends Screen {
 
     // ---------------------------------------------------------------- pages
     private enum Page {
-        HOME("Home"), WINGS("Wings"), EFFECTS("Effects"), CAMERA("Camera"), COMBAT("Combat"), TRAINING("Training"),
-        RECORD("Record"),
-        MOVEMENT("Movement"),
-        VISUALS("Visuals"), PLAYER("Player"), WORLD("World"), HUD("HUD"), RESOURCES("Style Library"),
-        KEYBINDS("Keybinds"), INTERFACE("Interface");
+        HOME("Home"), COMBAT("Combat"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
+        SETTINGS("Settings");
 
         final String title;
 
@@ -60,46 +58,28 @@ public class WingsScreen extends Screen {
         String blurb() {
             return switch (this) {
                 case HOME -> "Your session and every module";
-                case WINGS -> "Style, size and flap speed";
-                case EFFECTS -> "Glow, particles and wing behaviour";
-                case CAMERA -> "Orbit, low angle and cinematic sequences";
-                case COMBAT -> "Hit, kill and blade effects";
-                case TRAINING -> "Practice bot sessions and results";
-                case RECORD -> "Record video with your own FFmpeg";
-                case MOVEMENT -> "Jump circle and drift";
-                case VISUALS -> "Blur, fire and held items";
-                case PLAYER -> "Zoom and custom crosshair";
-                case WORLD -> "Weather and time of day";
-                case HUD -> "FPS, coordinates, keys and clicks";
-                case RESOURCES -> "One texture style per category";
-                case KEYBINDS -> "Rebind every key";
-                case INTERFACE -> "Theme, accent, shape and profiles";
+                case COMBAT -> "Hit, kill and blade effects, practice bot";
+                case VISUALS -> "Effects, wing effects, light, held items and world";
+                case TEXTURES -> "Totems, style packs and the Elytra texture";
+                case PLAYER -> "Zoom, crosshair, camera, HUD and recording";
+                case SETTINGS -> "Keybinds, theme and profiles";
             };
         }
 
         String[] icon() {
             return switch (this) {
                 case HOME -> new String[]{"...#...", "..###..", ".#####.", "#######", ".#...#.", ".#.#.#.", ".#####."};
-                case HUD -> new String[]{"##...##", "#.....#", ".......", "...#...", ".......", "#.....#", "##...##"};
                 case COMBAT -> new String[]{"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
-                case TRAINING -> new String[]{"..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."};
-                case RECORD -> new String[]{"..###..", ".#####.", "#######", "#######", "#######", ".#####.", "..###.."};
-                case CAMERA -> new String[]{"..###..", ".#####.", "#######", "#.###.#", "#.###.#", "#######", "......."};
-                case WINGS -> new String[]{"#.....#", "##...##", "###.###", ".#####.", "..###..", "...#...", "......."};
-                case EFFECTS -> new String[]{"...#...", ".#.#.#.", "..###..", "#######", "..###..", ".#.#.#.", "...#..."};
-                case MOVEMENT -> new String[]{"...#...", "....#..", "#######", "....#..", "...#...", ".......", "......."};
                 case VISUALS -> new String[]{".......", "..###..", ".#...#.", "#..#..#", ".#...#.", "..###..", "......."};
+                case TEXTURES -> new String[]{"###.###", "###.###", "###.###", ".......", "###.###", "###.###", "###.###"};
                 case PLAYER -> new String[]{"..###..", "..###..", "...#...", ".#####.", "#.###.#", "..#.#..", ".##.##."};
-                case WORLD -> new String[]{"..###..", ".#.#.#.", "#..#..#", "#######", "#..#..#", ".#.#.#.", "..###.."};
-                case RESOURCES -> new String[]{"###.###", "###.###", "###.###", ".......", "###.###", "###.###", "###.###"};
-                case KEYBINDS -> new String[]{"#######", "#.....#", "#.###.#", "#.###.#", "#.....#", "#######", "..#.#.."};
-                case INTERFACE -> new String[]{".......", "#.#####", ".......", "#####.#", ".......", "##.####", "......."};
+                case SETTINGS -> new String[]{".......", "#.#####", ".......", "#####.#", ".......", "##.####", "......."};
             };
         }
 
         /** Pages before the "Client" group in the rail. */
         boolean feature() {
-            return ordinal() < KEYBINDS.ordinal();
+            return ordinal() < SETTINGS.ordinal();
         }
     }
 
@@ -465,6 +445,15 @@ public class WingsScreen extends Screen {
         return String.format(Locale.ROOT, "%.2fx", v);
     }
 
+    @SafeVarargs
+    private static List<Row> join(List<Row>... parts) {
+        List<Row> out = new ArrayList<>();
+        for (List<Row> part : parts) {
+            out.addAll(part);
+        }
+        return out;
+    }
+
     private void buildRows() {
         List<Row> home = new ArrayList<>();
         home.add(new Section("Session"));
@@ -531,9 +520,8 @@ public class WingsScreen extends Screen {
             CinematicCamera.toggleLowAngle(MinecraftClient.getInstance());
         }));
         cam.add(new Action("Stop", "Stop camera", CinematicCamera::interrupt, true));
-        cam.add(new Note("Keys: F6 orbit, F7 sequence, F8 low angle (rebind in Keybinds). Pressing again fades out."));
+        cam.add(new Note("Keys: F6 orbit, F7 sequence, F8 low angle (rebind in Settings). Pressing again fades out."));
         cam.add(new Note("Edit the sequence keyframes in tempestclient.properties: camSequence (time,angle,distance,height;...)."));
-        pages.put(Page.CAMERA, cam);
 
         List<Row> hud = new ArrayList<>();
         hud.add(new Section("Boxes"));
@@ -546,7 +534,6 @@ public class WingsScreen extends Screen {
                 v -> WingConfig.hudScalePct = Math.round(v), v -> Math.round(v) + "%"));
         hud.add(new Action("Position", "Edit layout", () -> MinecraftClient.getInstance().setScreen(new HudEditScreen(this))));
         hud.add(new Action("Reset", "Reset positions", HudOverlay::resetPositions, true));
-        pages.put(Page.HUD, hud);
 
         List<Row> combat = new ArrayList<>();
         combat.add(new Section("Hit effect"));
@@ -569,10 +556,9 @@ public class WingsScreen extends Screen {
         combat.add(new Choice("Trail color", () -> List.of(VisualFx.COLORS), () -> WingConfig.bladeColor,
                 i -> WingConfig.bladeColor = i));
 
-        pages.put(Page.COMBAT, combat);
 
         List<Row> train = new ArrayList<>();
-        train.add(new Section("Session"));
+        train.add(new Section("Practice bot - session"));
         train.add(new Info("Server module", () -> PvpBot.available() ? "Ready" : "Not on this server"));
         train.add(new Info("Opponent", () -> PvpBot.status().active()
                 ? BotCommand.TIERS.get(BotCommand.clamp(PvpBot.status().tier(), BotCommand.TIERS))
@@ -629,7 +615,6 @@ public class WingsScreen extends Screen {
                 i -> WingConfig.myKit = i));
         train.add(new Action("My kit", "Give kit", () -> PvpBot.giveKit(MinecraftClient.getInstance())));
         train.add(new Note("Give kit needs cheats on. A crystal you hit yourself breaks blocks."));
-        pages.put(Page.TRAINING, train);
 
         List<Row> rec = new ArrayList<>();
         rec.add(new Section("Recording"));
@@ -668,7 +653,6 @@ public class WingsScreen extends Screen {
         rec.add(new Action("In game", "Play here (no sound)", () -> Recorder.playInGame(MinecraftClient.getInstance()), true));
         rec.add(new Action("Clip", "Export clip", () -> Recorder.exportClip(MinecraftClient.getInstance()), true));
         rec.add(new Action("Folder", "Open folder", Recorder::openFolder, true));
-        pages.put(Page.RECORD, rec);
 
         List<Row> move = new ArrayList<>();
         move.add(new Section("Jump circle"));
@@ -682,7 +666,6 @@ public class WingsScreen extends Screen {
         move.add(new Slider("Drift density", 1f, 8f, 1f, () -> WingConfig.driftAmount,
                 v -> WingConfig.driftAmount = Math.round(v), v -> Integer.toString(Math.round(v))));
         move.add(new Note("Jump circle is a ring of dust that spreads out when you jump. Drift floats dust around you."));
-        pages.put(Page.MOVEMENT, move);
 
         List<Row> player = new ArrayList<>();
         player.add(new Section("Zoom"));
@@ -692,7 +675,7 @@ public class WingsScreen extends Screen {
         player.add(new Slider("Zoom strength", 1.5f, 10f, 0.5f, () -> WingConfig.zoomFactor,
                 v -> WingConfig.zoomFactor = v, WingsScreen::times));
         player.add(new Toggle("Smooth zoom", () -> WingConfig.zoomSmooth, v -> WingConfig.zoomSmooth = v));
-        player.add(new Note("Default key Z, rebind it in Keybinds. Mouse sensitivity is not lowered while zoomed."));
+        player.add(new Note("Default key Z, rebind it in Settings. Mouse sensitivity is not lowered while zoomed."));
         player.add(new Section("Crosshair"));
         player.add(new Toggle("Custom crosshair", () -> WingConfig.xhOn, v -> WingConfig.xhOn = v));
         player.add(new Choice("Crosshair style", () -> List.of(CrosshairHud.STYLES), () -> WingConfig.xhStyle,
@@ -707,7 +690,6 @@ public class WingsScreen extends Screen {
                 v -> WingConfig.xhThick = Math.round(v), v -> Math.round(v) + " px"));
         player.add(new Toggle("Crosshair outline", () -> WingConfig.xhOutline, v -> WingConfig.xhOutline = v));
         player.add(new Note("Replaces the vanilla crosshair in first person, including its attack-cooldown bar."));
-        pages.put(Page.PLAYER, player);
 
         List<Row> world = new ArrayList<>();
         world.add(new Section("Weather"));
@@ -732,10 +714,9 @@ public class WingsScreen extends Screen {
                 v -> WingConfig.cloudSat = Math.round(v), v -> Math.round(v) + "%"));
         world.add(new Note("Overworld only. Day, sunset, night and rain keep their own brightness; the colour fades in "
                 + "and out. The server keeps its own weather and time."));
-        pages.put(Page.WORLD, world);
 
         List<Row> wings = new ArrayList<>();
-        wings.add(new Section("Wings"));
+        wings.add(new Section("Elytra texture"));
         wings.add(new Note("Wings only show while you wear an elytra."));
         wings.add(new Toggle("Wings enabled", () -> WingConfig.enabled, v -> WingConfig.enabled = v));
         wings.add(new Toggle("Wings out", () -> WingConfig.wingsActive,
@@ -771,15 +752,14 @@ public class WingsScreen extends Screen {
         wings.add(new Note("Put PNG files (32 to 2048 px a side, up to 4 MB) in the folder and press Rescan. Draw one "
                 + "wing: left edge at the body, right edge the tip, top the leading edge. The other side is mirrored. "
                 + "Picking a file wears it as the Custom style."));
-        pages.put(Page.WINGS, wings);
 
         List<Row> fx = new ArrayList<>();
-        fx.add(new Section("Glow and particles"));
+        fx.add(new Section("Wing glow and particles"));
         fx.add(new Slider("Glow", 0f, 1f, 0.05f, () -> WingConfig.glow, v -> WingConfig.glow = v, WingsScreen::pct));
         fx.add(new Toggle("Particles", () -> WingConfig.particles, v -> WingConfig.particles = v));
         fx.add(new Toggle("Rune circle", () -> WingConfig.ring, v -> WingConfig.ring = v));
         fx.add(new Toggle("Second wing pair", () -> WingConfig.secondPair, v -> WingConfig.secondPair = v));
-        fx.add(new Section("Sounds"));
+        fx.add(new Section("Wing sounds"));
         fx.add(new Toggle("Sounds", () -> WingConfig.sounds, v -> WingConfig.sounds = v));
         fx.add(new Slider("Wing volume", 0f, 1f, 0.05f, () -> WingConfig.soundVolume, v -> WingConfig.soundVolume = v,
                 WingsScreen::pct));
@@ -788,12 +768,10 @@ public class WingsScreen extends Screen {
         fx.add(new Toggle("Flap sound", () -> WingConfig.soundFlap, v -> WingConfig.soundFlap = v));
         fx.add(new Note("Wing sounds play in the game's Players sound category, so the Master and Players sliders in "
                 + "Options > Music & Sounds apply on top of this volume."));
-        fx.add(new Section("Behaviour"));
+        fx.add(new Section("Wing behaviour"));
         fx.add(new Toggle("Reveal animation", () -> WingConfig.reveal, v -> WingConfig.reveal = v));
         fx.add(new Toggle("Takeoff when gliding", () -> WingConfig.autoTakeoff, v -> WingConfig.autoTakeoff = v));
         fx.add(new Toggle("Preview while menu is open", () -> WingConfig.previewInMenu, v -> WingConfig.previewInMenu = v));
-        fx.add(new Toggle("Wings feature enabled", () -> WingConfig.enabled, v -> WingConfig.enabled = v));
-        pages.put(Page.EFFECTS, fx);
 
         List<Row> vis = new ArrayList<>();
         vis.add(new Section("Motion blur"));
@@ -841,11 +819,10 @@ public class WingsScreen extends Screen {
         vis.add(new Section("Enchantment glint"));
         vis.add(new Toggle("Enchantment glint", () -> WingConfig.glint, v -> WingConfig.glint = v));
         vis.add(new Note("Turn it off to hide the purple shine on enchanted items. Only the drawing changes. "
-                + "Other glint looks come from the Style Library packs."));
+                + "Other glint looks come from the Textures packs."));
         vis.add(new Section("Totem pop"));
         vis.add(new Slider("Totem pop size", 30f, 150f, 5f, () -> WingConfig.totemPopPct,
                 v -> WingConfig.totemPopPct = Math.round(v), v -> Math.round(v) + "%"));
-        pages.put(Page.VISUALS, vis);
 
         List<Row> res = new ArrayList<>();
         res.add(new Section("Custom totems"));
@@ -881,7 +858,6 @@ public class WingsScreen extends Screen {
             TexturePacks.apply();
         }));
         res.add(new Note("Changes also apply when you close the menu. The packs are in Options > Resource Packs too."));
-        pages.put(Page.RESOURCES, res);
 
         List<Row> keys = new ArrayList<>();
         keys.add(new Section("Keys"));
@@ -898,7 +874,6 @@ public class WingsScreen extends Screen {
             saveKeys();
         }, true));
         keys.add(new Note("Click a key, then press the new key or mouse button. Esc cancels, Delete unbinds, right-click resets."));
-        pages.put(Page.KEYBINDS, keys);
 
         List<Row> ui = new ArrayList<>();
         ui.add(new Section("Colors"));
@@ -971,7 +946,13 @@ public class WingsScreen extends Screen {
             px = -1;
         }, true));
         ui.add(new Action("Everything", "Reset all settings", WingConfig::reset, true));
-        pages.put(Page.INTERFACE, ui);
+
+        // 13 lists above become the six pages of the rail
+        pages.put(Page.COMBAT, join(combat, train));
+        pages.put(Page.VISUALS, join(vis, fx, move, world));
+        pages.put(Page.TEXTURES, join(res, wings));
+        pages.put(Page.PLAYER, join(player, hud, cam, rec));
+        pages.put(Page.SETTINGS, join(keys, ui));
     }
 
     private void sortStyles() {

@@ -776,7 +776,7 @@ public final class WingConfig {
         Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
         try {
             try (Writer out = Files.newBufferedWriter(tmp)) {
-                p.store(out, "TEMPEST CLIENT - open the menu with F10 or Right Ctrl (rebind in the Keybinds page)");
+                p.store(out, "TEMPEST CLIENT - open the menu with F10 or Right Ctrl (rebind in the Settings page)");
             }
             swap(tmp, target);
         } catch (IOException ignored) {

@@ -92,8 +92,8 @@ guide; the spear is not a ranked tier mode.
 
 ## Custom totems
 
-The menu page Style Library starts with a **Custom totems** gallery: seven anime Totem of Undying designs (Ciel 1, Alya,
-Haimiya, Kurumi 1, Female Rimuru, Kurumi 2, Ciel 2) plus a Vanilla card. Click a card to use that design; the big
+The menu page Textures starts with a **Custom totems** gallery: seven anime Totem of Undying designs (Ciel 1, Haimiya,
+Alya, Kurumi 1, Female Rimuru, Kurumi 2, Ciel 2) plus a Vanilla card. Click a card to use that design; the big
 preview shows the one you point at, or the one in use. The choice is saved and kept after a restart. It changes how
 every Totem of Undying is drawn on your client (hand, inventory, dropped, worn, the pop on screen). The item is not
 changed, so totem behaviour is the vanilla one and it works on servers that do not know the mod. The artwork is the
