@@ -390,7 +390,9 @@ jobs:
         run: |
           rsync -a --exclude build --exclude .gradle --exclude README.md project/ ./
           # Sodium and friends are built with a newer Loom than the project, and Loom refuses to remap mods from the future
-          sed -i 's/^loom_version=.*/loom_version=1.16.1/' gradle.properties
+          # sodium-extra's newest build is made with a Loom snapshot, the others with 1.16.1
+          case "${{ matrix.mods }}" in *extra*) loom=1.17-SNAPSHOT ;; *) loom=1.16.1 ;; esac
+          sed -i "s/^loom_version=.*/loom_version=$loom/" gradle.properties
           # Loom 1.16.1 is published for Gradle 9.4 and up
           sed -i -e 's/gradle-[0-9.]*-bin/gradle-9.4.0-bin/' -e '/^distributionSha256Sum/d' gradle/wrapper/gradle-wrapper.properties
           chmod +x ./gradlew
