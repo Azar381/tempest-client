@@ -389,6 +389,8 @@ jobs:
         shell: bash
         run: |
           rsync -a --exclude build --exclude .gradle --exclude README.md project/ ./
+          # Sodium and friends are built with a newer Loom than the project, and Loom refuses to remap mods from the future
+          sed -i 's/^loom_version=.*/loom_version=1.16.1/' gradle.properties
           chmod +x ./gradlew
           mkdir -p src/gametest
           cp -r smoke/java smoke/resources src/gametest/
