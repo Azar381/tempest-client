@@ -390,21 +390,31 @@ jobs:
         run: |
           rsync -a --exclude build --exclude .gradle --exclude README.md project/ ./
           # Sodium and friends are built with a newer Loom than the project, and Loom refuses to remap mods from the future
-          # sodium-extra's newest build is made with a Loom snapshot, the others with 1.16.1
-          case "${{ matrix.mods }}" in *extra*) loom=1.17-SNAPSHOT ;; *) loom=1.16.1 ;; esac
-          sed -i "s/^loom_version=.*/loom_version=$loom/" gradle.properties
+          sed -i 's/^loom_version=.*/loom_version=1.16.1/' gradle.properties
           # Loom 1.16.1 is published for Gradle 9.4 and up
           sed -i -e 's/gradle-[0-9.]*-bin/gradle-9.4.0-bin/' -e '/^distributionSha256Sum/d' gradle/wrapper/gradle-wrapper.properties
           chmod +x ./gradlew
           mkdir -p src/gametest
           cp -r smoke/java smoke/resources src/gametest/
           python3 - "${{ matrix.mods }}" >> build.gradle <<'PY'
-          import json, sys, urllib.parse, urllib.request
+          import io, json, re, sys, urllib.parse, urllib.request, zipfile
+
+          LOOM = (1, 16, 1)
+
+          def loom_of(version):
+              # Loom refuses a mod that a newer Loom built, so look at the Loom version in the jar's manifest
+              jar = next(f for f in version["files"] if f["primary"])
+              with urllib.request.urlopen(jar["url"]) as r:
+                  manifest = zipfile.ZipFile(io.BytesIO(r.read())).read("META-INF/MANIFEST.MF").decode()
+              found = re.search(r"^Fabric-Loom-Version: (\d+)\.(\d+)\.(\d+)", manifest, re.M)
+              return tuple(map(int, found.groups())) if found else (0, 0, 0)
 
           def versions(project):
               query = urllib.parse.urlencode({"game_versions": '["1.21.11"]', "loaders": '["fabric"]'})
               with urllib.request.urlopen(f"https://api.modrinth.com/v2/project/{project}/version?{query}") as r:
-                  return json.load(r)
+                  found = json.load(r)
+              # newest first; if every build is too new, take the newest and let Loom say so
+              return [next((v for v in found if loom_of(v) <= LOOM), found[0])]
 
           wanted, lines, seen = list(sys.argv[1:][0].split()), [], set()
           while wanted:
@@ -414,7 +424,7 @@ jobs:
               seen.add(project)
               newest = versions(project)[0]
               lines.append(f'    modLocalRuntime "maven.modrinth:{project}:{newest["version_number"]}"')
-              print(f"// {project} {newest['version_number']}", file=sys.stderr)
+              print(f"// {project} {newest['version_number']} (built with Loom {loom_of(newest)})", file=sys.stderr)
               for dep in newest["dependencies"]:
                   # Fabric API is already there; other required mods come along by their project id
                   if dep["dependency_type"] == "required" and dep["project_id"] not in ("P7dR8mSH",):
