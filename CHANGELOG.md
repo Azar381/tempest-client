@@ -9,9 +9,14 @@ The project has not yet published a verified stable release.
 Built and smoke-tested by CI. Not yet tested in game by a person.
 
 ### Changed
-- The menu has six pages (Home, Combat, Visuals, Textures, Player, Settings) instead of fifteen. Visuals now holds the
-  wing effects, movement effects and the world settings; Style Library is called Textures and holds the wings as the
-  Elytra texture module; Training moved into Combat; Camera, HUD and Record moved into Player.
+- The menu has five pages (Combat, Visuals, Textures, Player, Settings) instead of fifteen, and opens on Combat. Combat
+  is the Bot training page. Visuals holds the hit, kill and blade-trail effects, wing effects, movement effects and the
+  world settings; Style Library is called Textures and holds the wings as the Elytra texture module; Camera, HUD and
+  Record moved into Player. The Home page, the rail group labels and the Open Resource Packs button are gone.
+- New window styles: Liquid glass (see-through panels, a light that follows the cursor over cards and rail rows),
+  Neon and Material.
+- Recording is written by the game itself as a Motion JPEG AVI in `tempestclient/recordings`. FFmpeg, sound, markers,
+  the timeline and clip export are removed. The F4 marker key is removed.
 - The Alya and Haimiya totems had each other's names: 483045 (model data 1002) is Haimiya, 483046 (1003) is Alya.
 - The practice bot speeds up and turns over a few ticks instead of changing speed in one tick.
 
@@ -22,7 +27,7 @@ Built and smoke-tested by CI. Not yet tested in game by a person.
 - Custom totems: seven anime Totem of Undying designs in a Style Library page gallery, saved after a restart, drawn
   in the hand, inventory and totem pop without a resource pack. A server that uses model data 1001-1007 shows them too.
 - Training module that runs on the server (same JAR), with personalities, adaptive difficulty and a Training page.
-- Video recording through FFmpeg with markers, a clip timeline and trimmed export.
+- Video recording to `tempestclient/recordings`.
 - Bloom, sun rays, fullbright, rain splashes, ground mist, blade trail, enchantment glint packs, held item size.
 - Favourite wing styles with hover preview, dropdowns, tooltips, draggable scrollbar, space bar in the keystrokes box.
 

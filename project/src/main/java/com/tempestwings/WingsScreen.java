@@ -19,7 +19,6 @@ import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.pack.PackScreen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.option.KeyBinding;
@@ -46,7 +45,7 @@ public class WingsScreen extends Screen {
 
     // ---------------------------------------------------------------- pages
     private enum Page {
-        HOME("Home"), COMBAT("Combat"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
+        COMBAT("Combat"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
         SETTINGS("Settings");
 
         final String title;
@@ -57,9 +56,8 @@ public class WingsScreen extends Screen {
 
         String blurb() {
             return switch (this) {
-                case HOME -> "Your session and every module";
-                case COMBAT -> "Hit, kill and blade effects, practice bot";
-                case VISUALS -> "Effects, wing effects, light, held items and world";
+                case COMBAT -> "Bot training, your kit and practice rounds";
+                case VISUALS -> "Hit, kill and trail effects, wing effects, light and world";
                 case TEXTURES -> "Totems, style packs and the Elytra texture";
                 case PLAYER -> "Zoom, crosshair, camera, HUD and recording";
                 case SETTINGS -> "Keybinds, theme and profiles";
@@ -68,18 +66,12 @@ public class WingsScreen extends Screen {
 
         String[] icon() {
             return switch (this) {
-                case HOME -> new String[]{"...#...", "..###..", ".#####.", "#######", ".#...#.", ".#.#.#.", ".#####."};
                 case COMBAT -> new String[]{"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
                 case VISUALS -> new String[]{".......", "..###..", ".#...#.", "#..#..#", ".#...#.", "..###..", "......."};
                 case TEXTURES -> new String[]{"###.###", "###.###", "###.###", ".......", "###.###", "###.###", "###.###"};
                 case PLAYER -> new String[]{"..###..", "..###..", "...#...", ".#####.", "#.###.#", "..#.#..", ".##.##."};
                 case SETTINGS -> new String[]{".......", "#.#####", ".......", "#####.#", ".......", "##.####", "......."};
             };
-        }
-
-        /** Pages before the "Client" group in the rail. */
-        boolean feature() {
-            return ordinal() < SETTINGS.ordinal();
         }
     }
 
@@ -297,23 +289,6 @@ public class WingsScreen extends Screen {
     }
 
     /** Three wing-style cards side by side. */
-    /** The selected recording: its markers and the clip to export. Left click sets the start, right click the end. */
-    private static final class Timeline extends Row {
-        Timeline() {
-            super("Timeline");
-        }
-
-        @Override
-        int height() {
-            return 36;
-        }
-
-        @Override
-        boolean setting() {
-            return false;
-        }
-    }
-
     private static final class StyleRow extends Row {
         final int first;
 
@@ -371,7 +346,7 @@ public class WingsScreen extends Screen {
     // ---------------------------------------------------------------- state
     private final long openedAt = System.currentTimeMillis();
     private final Map<Page, List<Row>> pages = new EnumMap<>(Page.class);
-    private Page page = Page.HOME;
+    private Page page = Page.COMBAT;
     private int slot;
     private float anim = 0f;
     private float pageFade = 1f;
@@ -455,40 +430,6 @@ public class WingsScreen extends Screen {
     }
 
     private void buildRows() {
-        List<Row> home = new ArrayList<>();
-        home.add(new Section("Session"));
-        home.add(new Info("Player", () -> MinecraftClient.getInstance().getSession().getUsername()));
-        home.add(new Info("World", WingsScreen::worldName));
-        home.add(new Info("Players online", WingsScreen::onlineCount));
-        home.add(new Info("This session", () -> PlayStats.fmt(PlayStats.session())));
-        home.add(new Info("Today", () -> PlayStats.fmt(PlayStats.today())));
-        home.add(new Info("Total", () -> PlayStats.fmt(PlayStats.total())));
-        home.add(new Info("Launches", () -> Integer.toString(PlayStats.launches())));
-        home.add(new Info("Modules on", () -> Modules.enabled() + " of " + Modules.ALL.size()));
-        home.add(new Info("Saved profiles", WingsScreen::profileCount));
-        home.add(new Note("Times count how long this client has been open. The game has no friends API, so none is shown."));
-        home.add(new Section("Quick actions"));
-        home.add(new Action("Practice bot", "Summon bot", () -> PvpBot.summon(MinecraftClient.getInstance())));
-        home.add(new Action("Wings", "Play reveal", () -> {
-            MinecraftClient mc = MinecraftClient.getInstance();
-            if (!WingConfig.wingsActive) {
-                TempestWingsClient.setWings(mc, true);
-            } else if (mc.player != null) {
-                WingAnimator.INSTANCE.trigger(mc.player.getId());
-            }
-        }));
-        for (String cat : Modules.CATEGORIES) {
-            List<Modules.Mod> mods = new ArrayList<>();
-            for (Modules.Mod m : Modules.ALL) {
-                if (m.category().equals(cat)) {
-                    mods.add(m);
-                }
-            }
-            home.add(new Section(cat));
-            home.add(new ModuleGrid(cat, mods));
-        }
-        pages.put(Page.HOME, home);
-
         List<Row> cam = new ArrayList<>();
         cam.add(new Section("Orbit"));
         cam.add(new Slider("Distance", 2f, 12f, 0.5f, () -> WingConfig.camDistance,
@@ -558,7 +499,7 @@ public class WingsScreen extends Screen {
 
 
         List<Row> train = new ArrayList<>();
-        train.add(new Section("Practice bot - session"));
+        train.add(new Section("Bot training - session"));
         train.add(new Info("Server module", () -> PvpBot.available() ? "Ready" : "Not on this server"));
         train.add(new Info("Opponent", () -> PvpBot.status().active()
                 ? BotCommand.TIERS.get(BotCommand.clamp(PvpBot.status().tier(), BotCommand.TIERS))
@@ -582,7 +523,7 @@ public class WingsScreen extends Screen {
         train.add(new Toggle("Bot fights back", () -> WingConfig.botMoves, v -> WingConfig.botMoves = v));
         train.add(new Note("LT5 to HT1 is our own ladder. Tier counts for Custom; Adaptive moves it after every round."));
 
-        train.add(new Section("Practice bot - techniques"));
+        train.add(new Section("Bot training - techniques"));
         train.add(new Toggle("Attack", () -> WingConfig.botAttack, v -> WingConfig.botAttack = v));
         train.add(new Toggle("Shield", () -> WingConfig.botShield, v -> WingConfig.botShield = v));
         train.add(new Toggle("Strafe", () -> WingConfig.botStrafe, v -> WingConfig.botStrafe = v));
@@ -591,7 +532,7 @@ public class WingsScreen extends Screen {
         train.add(new Toggle("Jump reset", () -> WingConfig.botJumpReset, v -> WingConfig.botJumpReset = v));
         train.add(new Toggle("Golden apples", () -> WingConfig.botApples, v -> WingConfig.botApples = v));
 
-        train.add(new Section("Practice bot - tuning"));
+        train.add(new Section("Bot training - tuning"));
         train.add(new Slider("Reach", 2f, 6f, 0.1f, () -> WingConfig.botReachTenths() / 10f,
                 v -> WingConfig.botReach = Math.round(v * 10f), v -> String.format(Locale.ROOT, "%.1f b", v)));
         train.add(new Slider("Reaction", 1f, 20f, 1f, () -> WingConfig.botReactionTicks(),
@@ -604,7 +545,7 @@ public class WingsScreen extends Screen {
             WingConfig.botSpeed = -1;
         }, true));
 
-        train.add(new Section("Practice bot - round"));
+        train.add(new Section("Bot training - round"));
         train.add(new Toggle("Nobody dies", () -> WingConfig.botNobodyDies, v -> WingConfig.botNobodyDies = v));
         train.add(new Toggle("Auto reset on death", () -> WingConfig.botResetOnDeath, v -> WingConfig.botResetOnDeath = v));
         train.add(new Note("Summon again after changing tier, mode, gear or health. The bot starts after 3 seconds."));
@@ -618,7 +559,7 @@ public class WingsScreen extends Screen {
 
         List<Row> rec = new ArrayList<>();
         rec.add(new Section("Recording"));
-        rec.add(new Info("FFmpeg", () -> Recorder.ffmpegFound() ? "Found" : "Not found"));
+        rec.add(new Info("Format", () -> "AVI, no program needed"));
         rec.add(new Info("Status", Recorder::status));
         rec.add(new Action("Record", "Start / stop", () -> {
             Recorder.toggle(MinecraftClient.getInstance());
@@ -632,26 +573,9 @@ public class WingsScreen extends Screen {
         rec.add(new Choice("Video size", () -> List.of("Window size", "720p", "480p"), () -> WingConfig.recHeight,
                 i -> WingConfig.recHeight = i));
         rec.add(new Toggle("REC badge (shows in video)", () -> WingConfig.recBadge, v -> WingConfig.recBadge = v));
-        rec.add(new Section("Sound"));
-        rec.add(new Choice("Sound", () -> List.of("Off", "Default device", "Named device"), () -> WingConfig.recAudio,
-                i -> WingConfig.recAudio = i));
-        rec.add(new Info("Device", () -> WingConfig.recAudioDevice.isEmpty() ? "none set" : WingConfig.recAudioDevice));
-        rec.add(new Action("Name", "Use clipboard", () -> Recorder.deviceFromClipboard(MinecraftClient.getInstance())));
-        rec.add(new Action("Devices", "List devices", () -> Recorder.listDevices(MinecraftClient.getInstance()), true));
-        rec.add(new Slider("Sound offset", -500f, 500f, 10f, () -> (float) WingConfig.recAudioOffset,
-                v -> WingConfig.recAudioOffset = Math.round(v), v -> Math.round(v) + " ms"));
-        rec.add(new Note("Sound comes from a capture device, so game audio needs a loopback one (a Monitor on Linux, "
-                + "Stereo Mix on Windows, BlackHole on macOS); the default device is usually the microphone. "
-                + "Windows needs a named device. Move the offset if sound and picture drift apart."));
-        rec.add(new Note("F9 starts and stops, F4 adds a marker. Needs FFmpeg installed."));
-
-        rec.add(new Section("Your recordings"));
-        rec.add(new Choice("Recording", Recorder::recordings, Recorder::selectedIndex, Recorder::select));
-        rec.add(new Timeline());
-        rec.add(new Note("Left click the bar to set the clip start, right click for the end. Clicks snap to markers."));
-        rec.add(new Action("Preview", "Play", () -> Recorder.play(MinecraftClient.getInstance())));
-        rec.add(new Action("In game", "Play here (no sound)", () -> Recorder.playInGame(MinecraftClient.getInstance()), true));
-        rec.add(new Action("Clip", "Export clip", () -> Recorder.exportClip(MinecraftClient.getInstance()), true));
+        rec.add(new Note("F9 starts and stops. Videos are saved as AVI in tempestclient/recordings in the game folder. "
+                + "There is no sound. A lower frame rate or size is lighter on a phone."));
+        rec.add(new Action("Last", "Play last recording", () -> Recorder.play(MinecraftClient.getInstance())));
         rec.add(new Action("Folder", "Open folder", Recorder::openFolder, true));
 
         List<Row> move = new ArrayList<>();
@@ -836,7 +760,6 @@ public class WingsScreen extends Screen {
             res.add(new Section(cat.label));
             if (opts.isEmpty()) {
                 res.add(new Note("No bundled styles. Use your own pack: this category has no texture that may ship here."));
-                res.add(new Action("Armor", "Open Resource Packs", WingsScreen::openPacks));
                 continue;
             }
             List<String> names = new ArrayList<>();
@@ -885,7 +808,7 @@ public class WingsScreen extends Screen {
         ui.add(new Slider("Corner radius", 2f, 12f, 1f, () -> WingConfig.guiRadius,
                 v -> WingConfig.guiRadius = Math.round(v), v -> Math.round(v) + " px"));
         ui.add(new Section("Menu"));
-        ui.add(new Choice("Window style", () -> List.of("Modern", "Glass", "Flat"), () -> WingConfig.winStyle,
+        ui.add(new Choice("Window style", () -> List.of("Modern", "Glass", "Flat", "Liquid glass", "Neon", "Material"), () -> WingConfig.winStyle,
                 i -> WingConfig.winStyle = i));
         ui.add(new Choice("Menu size", () -> List.of("Compact", "Normal", "Large"), () -> WingConfig.menuSize,
                 i -> WingConfig.menuSize = i));
@@ -947,9 +870,9 @@ public class WingsScreen extends Screen {
         }, true));
         ui.add(new Action("Everything", "Reset all settings", WingConfig::reset, true));
 
-        // 13 lists above become the six pages of the rail
-        pages.put(Page.COMBAT, join(combat, train));
-        pages.put(Page.VISUALS, join(vis, fx, move, world));
+        // the lists above become the five pages of the rail
+        pages.put(Page.COMBAT, train);
+        pages.put(Page.VISUALS, join(vis, combat, fx, move, world));
         pages.put(Page.TEXTURES, join(res, wings));
         pages.put(Page.PLAYER, join(player, hud, cam, rec));
         pages.put(Page.SETTINGS, join(keys, ui));
@@ -958,17 +881,6 @@ public class WingsScreen extends Screen {
     private void sortStyles() {
         styles.sort(java.util.Comparator.<WingStyle, Boolean>comparing(st -> !WingConfig.isFavourite(st))
                 .thenComparingInt(Enum::ordinal));
-    }
-
-    /** The vanilla Resource Packs screen, so an armour pack can be installed without leaving the game. */
-    private static void openPacks() {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        mc.setScreen(new PackScreen(mc.getResourcePackManager(), manager -> {
-            mc.options.resourcePacks.clear();
-            mc.options.resourcePacks.addAll(manager.getEnabledIds());
-            mc.options.write();
-            mc.reloadResources();
-        }, mc.getResourcePackDir(), Text.literal("Resource Packs")));
     }
 
     private static void say(String message) {
@@ -1194,20 +1106,13 @@ public class WingsScreen extends Screen {
         contentTop = py + HEADER;
         contentBottom = py + ph - 12;
 
-        // rail rows: two groups with a small label above each; steps shrink so every page and the card below fit
-        int labels = 2 * 14;
+        // rail rows: steps shrink so every page and the card below fit
         int card = ph < 360 ? 0 : 38;
-        int available = ph - 44 - labels - card;
+        int available = ph - 44 - card;
         navStep = Math.max(10, Math.min(24, available / Page.values().length));
         int y = py + 40;
         Page[] all = Page.values();
         for (int i = 0; i < all.length; i++) {
-            if (all[i].feature() && (i == 0 || !all[i - 1].feature())) {
-                y += 14;
-            }
-            if (!all[i].feature() && (i == 0 || all[i - 1].feature())) {
-                y += 14;
-            }
             navY[i] = y;
             y += navStep;
         }
@@ -1285,14 +1190,32 @@ public class WingsScreen extends Screen {
         for (int i = style == 2 ? 0 : 6; i >= 1; i--) {
             rrect(ctx, px - i, py - i + 3, pw + 2 * i, ph + 2 * i, rad + i, 0x0C000000);
         }
-        float opacity = style == 1 ? Math.min(WingConfig.guiOpacity, 0.72f) : WingConfig.guiOpacity;
+        boolean liquid = style == 3;
+        float opacity = liquid ? Math.min(WingConfig.guiOpacity, 0.5f)
+                : style == 1 ? Math.min(WingConfig.guiOpacity, 0.72f) : WingConfig.guiOpacity;
         int panelA = Math.round(255f * opacity);
-        if (style != 2) {
-            rrect(ctx, px - 1, py - 1, pw + 2, ph + 2, rad + 1, style == 1 ? 0x3AFFFFFF : 0x1EFFFFFF);
+        if (style == 4) {
+            // neon: the accent glows around the edge
+            for (int i = 4; i >= 1; i--) {
+                rrect(ctx, px - i, py - i, pw + 2 * i, ph + 2 * i, rad + i, Ui.alpha(acc, 0.07f));
+            }
+            rrect(ctx, px - 1, py - 1, pw + 2, ph + 2, rad + 1, Ui.alpha(acc, 0.9f));
+        } else if (style == 5) {
+            rrect(ctx, px, py + 6, pw, ph, rad, 0x30000000); // material: one deep shadow, no rim
+        } else if (style != 2) {
+            rrect(ctx, px - 1, py - 1, pw + 2, ph + 2, rad + 1, liquid ? 0x55FFFFFF : style == 1 ? 0x3AFFFFFF : 0x1EFFFFFF);
         }
         rrect(ctx, px, py, pw, ph, rad, (panelA << 24) | (th[0] & 0xFFFFFF));
+        if (liquid) {
+            // light from the top left: a sheen that fades over the first 40 px, and a bright edge
+            for (int i = 0; i < 40; i++) {
+                ctx.fill(px + rad, py + 1 + i, px + pw - rad, py + 2 + i, Ui.alpha(0xFFFFFF, 0.10f * (1f - i / 40f)));
+            }
+            ctx.fill(px + rad, py, px + pw - rad, py + 1, Ui.alpha(0xFFFFFF, 0.45f));
+        }
         // charcoal rail, separated by a hairline
-        rrect(ctx, px + 4, py + 4, railW, ph - 8, Math.max(2, rad - 2), (panelA << 24) | (th[1] & 0xFFFFFF));
+        rrect(ctx, px + 4, py + 4, railW, ph - 8, Math.max(2, rad - 2),
+                liquid ? Ui.alpha(0xFFFFFF, 0.06f) : (panelA << 24) | (th[1] & 0xFFFFFF));
         ctx.fill(contentLeft - 9, py + 8, contentLeft - 8, py + ph - 8, c(Ui.alpha(0xFFFFFF, 0.05f)));
 
         alphaScale = 1f;
@@ -1495,10 +1418,8 @@ public class WingsScreen extends Screen {
         text(ctx, "TEMPEST", sx + 19, py + 13, th[4]);
         text(ctx, "CLIENT", sx + 19, py + 25, Ui.alpha(acc, 0.85f));
 
-        text(ctx, "FEATURES", sx + 12, py + 44, Ui.alpha(th[5], 0.75f));
         Page[] all = Page.values();
         for (int i = 0; i < all.length; i++) {
-            boolean groupStart = i > 0 && all[i].feature() != all[i - 1].feature();
             int y = navY[i];
             boolean sel = all[i] == page && search.trim().isEmpty();
             int nh = navStep - 2;
@@ -1506,6 +1427,9 @@ public class WingsScreen extends Screen {
             float light = Ui.hover(all[i], hover || sel);
             if (light > 0.02f) {
                 rrect(ctx, sx + 6, y, railW - 12, nh, 3, Ui.alpha(sel ? acc : 0xFFFFFF, 0.15f * light));
+                if (WingConfig.winStyle == 3 && hover) {
+                    Ui.glow(ctx, sx + 6, y, railW - 12, nh, mx, my, 0xFFFFFF, light);
+                }
             }
             if (sel) {
                 rrect(ctx, sx + 6, y + 3, 2, nh - 6, 1, c(acc));
@@ -1517,9 +1441,6 @@ public class WingsScreen extends Screen {
             // a long label would run into the count on this rail: leave the count out
             if (textRenderer.getWidth(Lang.tr(label)) + textRenderer.getWidth(count) <= railW - 36) {
                 textRight(ctx, count, sx + railW - 8, y + (nh - 8) / 2, Ui.alpha(th[5], sel ? 1f : 0.6f));
-            }
-            if (groupStart) {
-                text(ctx, "CLIENT", sx + 12, y - 12, Ui.alpha(th[5], 0.75f));
             }
         }
 
@@ -1593,23 +1514,6 @@ public class WingsScreen extends Screen {
             drawTotemGrid(ctx, p, mx, my, th, acc, inContent);
             return;
         }
-        if (r instanceof Timeline) {
-            float[] t = Recorder.timeline();
-            float length = Math.max(0.01f, t[0]);
-            text(ctx, t[0] <= 0 ? "No length known for this file" : "Clip " + VideoEncoder.time(Recorder.clipStart())
-                    + " to " + VideoEncoder.time(Recorder.clipEnd()) + " of " + VideoEncoder.time(t[0]),
-                    x + 2, y + 4, th[5]);
-            ctx.fill(x, y + 18, x + w, y + 30, c(th[2]));
-            if (t[0] > 0) {
-                ctx.fill(x + (int) (w * Recorder.clipStart() / length), y + 18,
-                        x + (int) (w * Recorder.clipEnd() / length), y + 30, c(Ui.alpha(acc, 0.55f)));
-                for (int i = 1; i < t.length; i++) {
-                    int at = x + (int) ((w - 2) * Math.min(1f, t[i] / length));
-                    ctx.fill(at, y + 15, at + 2, y + 33, c(th[4]));
-                }
-            }
-            return;
-        }
         if (r instanceof Info info) {
             int iy = y + (h - 8) / 2;
             text(ctx, r.title, x + 2, iy, th[5]);
@@ -1623,7 +1527,24 @@ public class WingsScreen extends Screen {
         boolean hover = inContent && inside(mx, my, x, y, w, h);
         float light = Ui.hover(r, hover);
         int fill = Ui.lerp(th[2], th[3], light);
+        int look = WingConfig.winStyle;
+        if (look == 3) {
+            fill = Ui.alpha(0xFFFFFF, 0.06f + 0.06f * light); // liquid glass: a pane of light, not a grey card
+        } else if (look == 5) {
+            fill = Ui.lerp(th[3], 0xFF34343E, light);
+        }
+        if (look == 5) {
+            rrect(ctx, x, y + 2, w, h, CARD_RADIUS, c(0x40000000));
+        }
         rrect(ctx, x, y, w, h, CARD_RADIUS, c(fill));
+        if (look == 3) {
+            ctx.fill(x + CARD_RADIUS, y, x + w - CARD_RADIUS, y + 1, c(Ui.alpha(0xFFFFFF, 0.16f + 0.2f * light)));
+            if (hover) {
+                Ui.glow(ctx, x, y, w, h, mx, my, 0xFFFFFF, light);
+            }
+        } else if (look == 4 && light > 0.02f) {
+            rrect(ctx, x, y, w, h, CARD_RADIUS, c(Ui.alpha(acc, 0.16f * light)));
+        }
         if (r instanceof Toggle t && t.get.getAsBoolean()) {
             rrect(ctx, x, y + 6, 2, h - 12, 1, c(acc));
         }
@@ -1958,8 +1879,6 @@ public class WingsScreen extends Screen {
                     WingConfig.save();
                 }
             }
-        } else if (r instanceof Timeline) {
-            Recorder.setClip(button == 1, (float) ((mx - p.x()) / p.w()) * Recorder.timeline()[0]);
         } else if (r instanceof ModuleGrid g) {
             int cardW = (p.w() - Ui.GAP) / 2;
             int col = mx - p.x() < cardW ? 0 : 1;

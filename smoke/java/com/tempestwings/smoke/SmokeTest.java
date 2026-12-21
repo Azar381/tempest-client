@@ -400,8 +400,7 @@ public class SmokeTest implements FabricClientGameTest {
         }
         ctx.runOnClient(com.tempestwings.Recorder::stop);
         waitIdle(ctx);
-        String name = ctx.computeOnClient(mc -> com.tempestwings.Recorder.recordings().get(0));
-        String video = com.tempestwings.Recorder.folder().resolve(name).toString();
+        String video = com.tempestwings.Recorder.latest().toString();
         try {
             java.nio.file.Path frames = java.nio.file.Files.createTempDirectory("tempest-frames");
             sh("ffmpeg", "-loglevel", "error", "-i", video, frames.resolve("%04d.png").toString());
@@ -763,37 +762,31 @@ public class SmokeTest implements FabricClientGameTest {
         }
     }
 
-    /** A real recording through FFmpeg: the file must be a playable H.264 video with the game's picture in it. */
+    /** A real recording, written in Java with no FFmpeg: the file must be a playable Motion JPEG AVI with the game's picture in it. */
     private void recording(ClientGameTestContext ctx) {
         java.nio.file.Path shots = ctx.takeScreenshot("r0_before_recording").getParent();
         ctx.runOnClient(mc -> {
             mc.player.setPitch(5f);
             com.tempestwings.Recorder.start(mc);
         });
-        ctx.waitTicks(40);
-        ctx.runOnClient(com.tempestwings.Recorder::mark);
-        ctx.waitTicks(40);
+        ctx.waitTicks(80);
         ctx.runOnClient(com.tempestwings.Recorder::stop);
         waitIdle(ctx);
-        String name = ctx.computeOnClient(mc -> com.tempestwings.Recorder.recordings().get(0));
-        String file = com.tempestwings.Recorder.folder().resolve(name).toString();
+        java.io.File avi = com.tempestwings.Recorder.latest();
+        check(avi != null && avi.getName().endsWith(".avi"), "recording saved as .avi");
+        check(avi.getParentFile().toPath().endsWith(java.nio.file.Path.of("tempestclient", "recordings")),
+                "recording sits in tempestclient/recordings");
+        String file = avi.toString();
+        // ffprobe here only checks the file; the game itself never needs it
         String probe = sh("ffprobe", "-v", "error", "-count_frames", "-select_streams", "v:0", "-show_entries",
                 "stream=codec_name,width,height,nb_read_frames", "-of", "csv=p=0", file);
-        say("recording " + name + " " + probe + " status=" + com.tempestwings.Recorder.status());
-        String[] parts = probe.split(",");
-        check(parts.length == 4 && parts[0].equals("h264") && Integer.parseInt(parts[3]) > 20,
-                "recording is a valid H.264 video (" + probe + ")");
+        say("recording " + avi.getName() + " " + probe + " status=" + com.tempestwings.Recorder.status());
+        String[] parts = probe.trim().split(",");
+        check(parts.length == 4 && parts[0].equals("mjpeg") && Integer.parseInt(parts[3]) > 20,
+                "recording is a valid Motion JPEG video (" + probe + ")");
         sh("ffmpeg", "-y", "-loglevel", "error", "-ss", "1", "-i", file, "-frames:v", "1",
                 shots.resolve("r1_frame_from_video.png").toString());
         check(brightness(shots.resolve("r1_frame_from_video.png")) > 20, "recorded picture is not black");
-        check(ctx.computeOnClient(mc -> com.tempestwings.Recorder.timeline().length) == 2, "marker saved");
-        ctx.runOnClient(mc -> {
-            com.tempestwings.Recorder.setClip(false, 0.5f);
-            com.tempestwings.Recorder.exportClip(mc);
-        });
-        waitIdle(ctx);
-        check(com.tempestwings.Recorder.status().startsWith("Exported "),
-                "clip export (" + com.tempestwings.Recorder.status() + ")");
     }
 
     /** Beating an adaptive bot with full health moves it up the ladder, and the client remembers the tier. */

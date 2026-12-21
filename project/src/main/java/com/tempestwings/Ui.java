@@ -137,6 +137,23 @@ final class Ui {
         HOVER.clear();
     }
 
+    /** Filled circle from strips, like {@link #rrect}. */
+    static void disc(DrawContext ctx, int cx, int cy, int r, int argb) {
+        for (int dy = -r; dy < r; dy++) {
+            int half = (int) Math.sqrt((double) r * r - (double) dy * dy);
+            ctx.fill(cx - half, cy + dy, cx + half, cy + dy + 1, argb);
+        }
+    }
+
+    /** Soft light under the cursor, clipped to the box: the liquid-glass hover. Stacked discs fake the falloff. */
+    static void glow(DrawContext ctx, int x, int y, int w, int h, int mx, int my, int rgb, float strength) {
+        ctx.enableScissor(x, y, x + w, y + h);
+        for (int i = 0; i < 5; i++) {
+            disc(ctx, mx, my, 44 - i * 8, alpha(rgb, strength * 0.07f));
+        }
+        ctx.disableScissor();
+    }
+
     /** Switch: 30x16 track with a knob that eases across. */
     static void toggle(DrawContext ctx, int x, int y, boolean on, float anim) {
         int acc = accent();

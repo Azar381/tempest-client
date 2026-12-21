@@ -455,7 +455,7 @@ public final class WingConfig {
         customFavs = p.getProperty("customFavs", "").trim();
         bgFit = num(p, "bgFit", 0, 0, 2);
         bgDark = flt(p, "bgDark", 0f, 0f, 0.8f);
-        winStyle = num(p, "winStyle", 0, 0, 2);
+        winStyle = num(p, "winStyle", 0, 0, 5);
         menuSize = num(p, "menuSize", 1, 0, 2);
         hudScalePct = num(p, "hudScalePct", 100, 50, 200);
         for (int i = 0; i < hudOn.length; i++) {

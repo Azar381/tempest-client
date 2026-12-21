@@ -338,78 +338,34 @@ public class SelfCheck {
         int[] edge = {0xFFFF0000, 0x00000000};
         must(FxMath.thumb(edge, 2, 1, 1, 1)[0] == 0x7FFF0000 || FxMath.thumb(edge, 2, 1, 1, 1)[0] == 0x80FF0000, "thumb alpha weighted");
 
-        // recorder: pacing keeps real time, the side file survives junk, and FFmpeg really produces a video
+        // recorder: pacing keeps real time, and the AVI writer makes a well-formed file
         must(VideoEncoder.due(0, 30, 0) == 1 && VideoEncoder.due(1_000_000_000L, 30, 1) == 30, "frames due");
         must(VideoEncoder.due(10, 30, 5) == 0, "never negative");
         must(VideoEncoder.time(65.9f).equals("1:05"), "time");
-        float[] meta = VideoEncoder.parseMeta(VideoEncoder.meta(12.5f, java.util.List.of(3f, 7f)));
-        must(meta.length == 3 && meta[0] == 12.5f && meta[2] == 7f, "side file");
-        must(VideoEncoder.parseMeta("junk")[0] == 0f && VideoEncoder.parseMeta("junk").length == 1, "junk side file");
-        must(VideoEncoder.audioInput("Linux", 0, "x", 0).isEmpty(), "audio off");
-        must(VideoEncoder.audioInput("Linux", 1, "ignored", 0).contains("default"), "pulse default");
-        must(VideoEncoder.audioInput("Linux", 2, " mon.monitor ", -120).containsAll(java.util.List.of("mon.monitor", "-0.120", "pulse")),
-                "pulse named, sound moved earlier");
-        must(VideoEncoder.audioInput("Windows 11", 1, "", 0).isEmpty(), "dshow needs a name");
-        must(VideoEncoder.audioInput("Windows 11", 2, "Stereo Mix", 0).contains("audio=Stereo Mix"), "dshow named");
-        must(VideoEncoder.audioInput("Mac OS X", 1, "", 0).contains(":0"), "mac default");
-        must(VideoEncoder.deviceListCommand("ffmpeg", "Linux").contains("pulse"), "device list");
-        must(VideoEncoder.clipName("/a.mp4/rec.mp4", 3, 9).equals("/a.mp4/rec_clip_3-9.mp4"), "clip name keeps folder");
-        must(VideoEncoder.clipName("rec", 1, 2).equals("rec_clip_1-2.mp4"), "clip name without extension");
-        if (VideoEncoder.run(java.util.List.of("ffmpeg", "-version")) == null) {
-            for (int maxHeight : VideoEncoder.HEIGHTS) {
-                java.io.File video = java.io.File.createTempFile("tempest", ".mp4");
-                VideoEncoder enc = new VideoEncoder(
-                        VideoEncoder.encodeCommand("ffmpeg", 65, 47, 20, maxHeight, video.getPath()), video);
-                int[] picture = new int[65 * 47];
-                java.util.Arrays.fill(picture, 0xFF3A26E3);
-                for (int i = 0; i < 10; i++) {
-                    while (!enc.offer(picture, 4)) {
-                        Thread.sleep(5);
-                    }
-                }
-                String error = enc.finish();
-                must(error == null && video.length() > 0, "encode " + maxHeight + ": " + error);
-                java.io.File clip = java.io.File.createTempFile("tempest", ".mp4");
-                error = VideoEncoder.run(VideoEncoder.clipCommand("ffmpeg", video.getPath(), clip.getPath(), 0.5f, 1.5f));
-                must(error == null && clip.length() > 0, "clip: " + error);
-                video.delete();
-                clip.delete();
-            }
-            // audio: a generated tone stands in for the capture device; the file must carry a sound track, clips keep it
-            java.io.File av = java.io.File.createTempFile("tempest", ".mp4");
-            VideoEncoder withSound = new VideoEncoder(VideoEncoder.encodeCommand("ffmpeg", 64, 48, 20, 0, av.getPath(),
-                    java.util.List.of("-f", "lavfi", "-i", "sine=frequency=440:duration=5")), av);
-            int[] grey = new int[64 * 48];
-            java.util.Arrays.fill(grey, 0xFF808080);
-            for (int i = 0; i < 10; i++) {
-                while (!withSound.offer(grey, 4)) {
+        {
+            java.io.File avi = java.io.File.createTempFile("tempest", ".avi");
+            // a stand-in for the JPEG step: 5 bytes (odd, so the pad byte is covered) naming the picture size
+            VideoEncoder enc = new VideoEncoder(avi, 64, 48, 20, 24, (px, w, h) -> new byte[] {(byte) w, (byte) h, 1, 2, 3});
+            must(enc.width() == 32 && enc.height() == 24, "scaled down to the height asked for");
+            int[] picture = new int[64 * 48];
+            for (int i = 0; i < 3; i++) {
+                while (!enc.offer(picture, i + 1)) {
                     Thread.sleep(5);
                 }
             }
-            String avError = withSound.finish();
-            must(avError == null && av.length() > 0, "encode with sound: " + avError);
-            must(VideoEncoder.run(java.util.List.of("ffmpeg", "-i", av.getPath(), "-map", "0:a", "-f", "null", "-")) == null,
-                    "sound track present");
-            java.io.File avClip = java.io.File.createTempFile("tempest", ".mp4");
-            must(VideoEncoder.run(VideoEncoder.clipCommand("ffmpeg", av.getPath(), avClip.getPath(), 0.5f, 1.5f)) == null
-                    && VideoEncoder.run(java.util.List.of("ffmpeg", "-i", avClip.getPath(), "-map", "0:a", "-f", "null", "-")) == null,
-                    "clip keeps sound");
-            // the in-game player reads this: raw RGBA frames of the box size, black bars at the sides of a 4:3 picture
-            Process preview = new ProcessBuilder(VideoEncoder.previewCommand("ffmpeg", av.getPath(), 0f, 64, 36))
-                    .redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            byte[] raw = preview.getInputStream().readAllBytes();
-            preview.waitFor();
-            int frame = 64 * 36 * 4;
-            must(raw.length >= frame && raw.length % frame == 0, "preview gives whole frames (" + raw.length + ")");
-            int mid = (18 * 64 + 32) * 4;
-            int bar = (18 * 64 + 2) * 4;
-            must((raw[mid] & 255) > 90 && (raw[mid] & 255) < 170 && (raw[bar] & 255) < 40 && (raw[bar + 3] & 255) == 255,
-                    "preview picture and bars");
-            av.delete();
-            avClip.delete();
-            must(VideoEncoder.run(java.util.List.of("ffmpeg", "-i", "no-such-file.mp4", "x.mp4")) != null, "errors surface");
-        } else {
-            System.out.println("FFmpeg not installed: encode checks skipped");
+            must(enc.finish() == null, "avi written");
+            java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(java.nio.file.Files.readAllBytes(avi.toPath()))
+                    .order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            must(b.getInt(4) == b.limit() - 8, "riff size");
+            must(b.getInt(48) == 6 && b.getInt(140) == 6, "six frames: 1 + 2 + 3 copies");
+            must(b.getInt(64) == 32 && b.getInt(68) == 24, "avih size");
+            must(b.getInt(216) == b.limit() - 220 - (8 + 16 * 6), "movi size runs to the index");
+            int idx = 220 + b.getInt(216);
+            must(b.getInt(idx) == 0x31786469 && b.getInt(idx + 4) == 96, "index header");
+            must(b.getInt(idx + 8 + 8) == 4 && b.getInt(idx + 8 + 12) == 5, "first entry: offset 4, size 5");
+            must(b.getInt(idx + 8 + 16 + 8) == 4 + 14, "second entry after the padded first chunk");
+            must(b.getInt(224) == 0x63643030 && b.getInt(228) == 5, "first chunk is 00dc, 5 bytes");
+            avi.delete();
         }
 
         // motion blur: nothing when still or on a teleport, same length at any frame rate, capped
