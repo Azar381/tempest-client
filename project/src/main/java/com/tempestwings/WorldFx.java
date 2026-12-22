@@ -3,6 +3,8 @@ package com.tempestwings;
 import java.util.concurrent.ThreadLocalRandom;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.particle.ParticleEffect;
 import net.minecraft.particle.ParticleTypes;
 import net.minecraft.util.math.MathHelper;
@@ -16,7 +18,32 @@ public final class WorldFx {
     public static final String[] TIMES = {"Normal", "Always day", "Always night", "Sunset"};
     private static final long[] TICKS = {0L, 6000L, 18000L, 12800L};
 
+    /** Our own night vision: endless, no icon, no particles. Told apart from a real potion by being infinite. */
+    private static boolean ours(StatusEffectInstance e) {
+        return e != null && e.isInfinite() && !e.shouldShowIcon();
+    }
+
+    /**
+     * Fullbright a second way, through the game's own night vision, which every renderer path (Sodium, Iris, phone
+     * launchers) reads, so it still works where the gamma redirect in LightmapMixin is bypassed. Client side only.
+     */
+    private static void nightVision(MinecraftClient mc) {
+        if (mc.player == null) {
+            return;
+        }
+        StatusEffectInstance now = mc.player.getStatusEffect(StatusEffects.NIGHT_VISION);
+        if (WingConfig.fullbright) {
+            if (now == null) {
+                mc.player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION,
+                        StatusEffectInstance.INFINITE, 0, true, false, false));
+            }
+        } else if (ours(now)) {
+            mc.player.removeStatusEffect(StatusEffects.NIGHT_VISION);
+        }
+    }
+
     public static void tick(MinecraftClient mc) {
+        nightVision(mc);
         ClientWorld world = mc.world;
         if (world != null && mc.player != null && !mc.isPaused() && !WingConfig.lowLag) {
             if (WingConfig.rainFx && world.getRainGradient(1f) > 0.2f) {

@@ -505,6 +505,8 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(20);
         double bright = brightness(ctx.takeScreenshot("e3_night_fullbright"));
         check(bright > dark * 1.3 + 5, "fullbright brightens the night (" + Math.round(dark) + " to " + Math.round(bright) + ")");
+        check(ctx.computeOnClient(mc -> mc.player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.NIGHT_VISION)),
+                "fullbright gives the client its own night vision");
 
         int before = ctx.computeOnClient(mc -> com.tempestwings.Fx.spawned);
         server.runCommand("time set noon");
@@ -514,6 +516,9 @@ public class SmokeTest implements FabricClientGameTest {
             WingConfig.rainFx = true;
             WingConfig.mistFx = true;
         });
+        ctx.waitTicks(2);
+        check(!ctx.computeOnClient(mc -> mc.player.hasStatusEffect(net.minecraft.entity.effect.StatusEffects.NIGHT_VISION)),
+                "fullbright off takes the night vision away");
         ctx.waitTicks(100);
         ctx.takeScreenshot("e4_rain_mist");
         check(ctx.computeOnClient(mc -> com.tempestwings.Fx.spawned) > before, "rain and mist particles spawn");
