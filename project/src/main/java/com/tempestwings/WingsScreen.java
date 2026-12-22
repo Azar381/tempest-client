@@ -698,6 +698,10 @@ public class WingsScreen extends Screen {
         fx.add(new Toggle("Preview while menu is open", () -> WingConfig.previewInMenu, v -> WingConfig.previewInMenu = v));
 
         List<Row> vis = new ArrayList<>();
+        vis.add(new Section("Performance"));
+        vis.add(new Toggle("Low-lag mode", () -> WingConfig.lowLag, v -> WingConfig.lowLag = v));
+        vis.add(new Note("For phones and weak GPUs: turns off motion blur, bloom, sun rays, enhanced rain and ground mist, "
+                + "and halves the wing particles. Your settings below stay saved."));
         vis.add(new Section("Motion blur"));
         vis.add(new Toggle("Motion blur", () -> WingConfig.motionBlur, v -> WingConfig.motionBlur = v));
         vis.add(new Slider("Blur strength", 0f, 1f, 0.05f, () -> WingConfig.blurStrength,

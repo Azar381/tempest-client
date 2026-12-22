@@ -18,7 +18,7 @@ public final class WorldFx {
 
     public static void tick(MinecraftClient mc) {
         ClientWorld world = mc.world;
-        if (world != null && mc.player != null && !mc.isPaused()) {
+        if (world != null && mc.player != null && !mc.isPaused() && !WingConfig.lowLag) {
             if (WingConfig.rainFx && world.getRainGradient(1f) > 0.2f) {
                 onGround(mc, ParticleTypes.SPLASH, 24, 0, 10, 0.1);
             }

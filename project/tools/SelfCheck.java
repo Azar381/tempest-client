@@ -214,6 +214,12 @@ public class SelfCheck {
             v = BotCommand.ease(v * 0.546, -1);
             must(v > 0 && v < 0.5, "ease: a full reversal does not flip in one tick, got " + v);
         }
+        must(BotCommand.enchantDamage(java.util.Map.of("sharpness", 5), false, 0) == 3f
+                && BotCommand.enchantDamage(java.util.Map.of("density", 5), true, 4) == 10f
+                && BotCommand.enchantDamage(java.util.Map.of("density", 5), false, 4) == 0f
+                && BotCommand.enchantDamage(java.util.Map.of(), true, 4) == 0f, "enchant damage");
+        must(Kits.smashMace(BotCommand.SPEAR).enchants().containsKey("density") && Kits.smashMace(BotCommand.SWORD) == null
+                && Kits.smashMace(BotCommand.MACE).enchants().containsKey("density"), "smash mace");
         must(BotCommand.smashDamage(1) == 6f && BotCommand.smashDamage(3) == 18f
                 && BotCommand.smashDamage(8) == 28f && BotCommand.smashDamage(10) == 30f, "smash");
 

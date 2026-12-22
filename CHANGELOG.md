@@ -21,6 +21,8 @@ Built and smoke-tested by CI. Not yet tested in game by a person.
 - The practice bot speeds up and turns over a few ticks instead of changing speed in one tick.
 
 ### Added
+- Low-lag mode (Visuals > Performance): no motion blur, bloom, sun rays, enhanced rain or ground mist, and half the wing particles.
+- The practice bot's hits use the enchantments on what it holds (Sharpness, Density, Fire Aspect, Knockback) and it jumps with its kit's own Density mace. It sprints with the sprint pose.
 - Eight PvP kits (Sword, Axe + Shield, Mace, Spear + Mace, Crystal, Elytra + Mace, Minecart, NethPot) with
   level-legal enchantments, full hotbars and inventories. The Crystal kit has respawn anchors and glowstone.
   Elytra + Mace, Minecart and NethPot are new practice modes.

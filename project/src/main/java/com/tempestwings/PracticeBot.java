@@ -103,6 +103,8 @@ final class PracticeBot {
     private final String material;
     /** The weapon the bot was dressed with (your held item for "Copy my gear"), put back after eating or potting. */
     private final ItemStack weapon;
+    /** The mace it jumps with: the kit's own Density mace, enchantments and all. */
+    private final ItemStack mace;
     private final BotCommand.Tier tier;
     private final BotBrain brain;
     private final ThreadLocalRandom random = ThreadLocalRandom.current();
@@ -126,10 +128,12 @@ final class PracticeBot {
     /** Health plus absorption going into the hit being handled. */
     private float before;
 
-    private PracticeBot(MannequinEntity bot, Setup setup, int kit, int mode, String material, ItemStack weapon) {
+    private PracticeBot(MannequinEntity bot, Setup setup, int kit, int mode, String material, ItemStack weapon,
+                         ItemStack mace) {
         this.bot = bot;
         this.kit = kit;
         this.weapon = weapon;
+        this.mace = mace;
         this.owner = setup.owner();
         this.tierIndex = BotCommand.clamp(setup.tier(), BotCommand.TIERS);
         this.mode = mode;
@@ -203,7 +207,10 @@ final class PracticeBot {
         bot.setHealth(s.health());
         ItemStack weapon = dress(world, bot, player, s, kit, m, material);
 
-        PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon);
+        Kits.Piece smash = Kits.smashMace(kit);
+        ItemStack mace = weapon.isOf(Items.MACE) ? weapon
+                : smash != null && s.gear() != BotCommand.COPY_GEAR ? build(world, smash, material) : stack("mace");
+        PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon, mace);
         // the kit's own off hand: a totem, or the enchanted shield
         bot.equipStack(EquipmentSlot.OFFHAND, build(world, Kits.piece(kit, Kits.OFFHAND), material));
         world.spawnEntity(bot);
@@ -621,6 +628,7 @@ final class PracticeBot {
             bot.setVelocity(v.x * 0.6, v.y, v.z * 0.6);
         }
         move(a);
+        bot.setSprinting(a.sprint && a.forward > 0 && bot.isOnGround()); // the sprint pose and dust, as on a player
         if (a.eating || a.potting) {
             return; // healing: back off, but do not swing
         }
@@ -680,6 +688,10 @@ final class PracticeBot {
             damage *= 1.5f; // falling hit: a critical
             sound(world, SoundEvents.ENTITY_PLAYER_ATTACK_CRIT);
         }
+        // the enchantments on what it holds count: Sharpness, Density, Fire Aspect, Knockback
+        java.util.Map<String, Integer> enchants = enchantsOf(bot.getMainHandStack());
+        boolean smash = a.swing == BotBrain.Swing.SMASH || a.mace;
+        damage += BotCommand.enchantDamage(enchants, smash, smash ? Math.max(0, apexY - bot.getY()) : 0);
         if (mode == BotCommand.AXE && target.isBlocking()) {
             target.getItemCooldownManager().set(target.getActiveItem(), 100); // axes disable shields
             target.stopUsingItem();
@@ -687,12 +699,28 @@ final class PracticeBot {
         float had = pool(target);
         target.damage(world, hitSource(world, bot.getEntityPos()), damage);
         countHit(had, target);
+        int fire = enchants.getOrDefault("fire_aspect", 0);
+        if (fire > 0) {
+            target.setOnFireFor(4f * fire);
+        }
+        int kb = enchants.getOrDefault("knockback", 0);
+        if (kb > 0) {
+            target.takeKnockback(0.5 * kb, -fx, -fz);
+        }
         if (a.sprintHit) {
             target.takeKnockback(0.6, -fx, -fz); // the direction points back at the attacker: this pushes you away
         }
         if (a.swing == BotBrain.Swing.SMASH) {
             sound(world, SoundEvents.ITEM_MACE_SMASH_GROUND);
         }
+    }
+
+    private static java.util.Map<String, Integer> enchantsOf(ItemStack st) {
+        java.util.Map<String, Integer> found = new java.util.HashMap<>();
+        for (var e : st.getEnchantments().getEnchantmentEntries()) {
+            e.getKey().getKey().ifPresent(k -> found.put(k.getValue().getPath(), e.getIntValue()));
+        }
+        return found;
     }
 
     private void setBlocking(boolean on) {
@@ -725,9 +753,9 @@ final class PracticeBot {
     }
 
     private void holdWeapon(boolean mace) {
-        Item want = mace ? Items.MACE : weapon.getItem();
-        if (!bot.getMainHandStack().isOf(want)) {
-            bot.equipStack(EquipmentSlot.MAINHAND, weapon.isOf(want) ? weapon.copy() : new ItemStack(want));
+        ItemStack want = mace ? this.mace : weapon;
+        if (!bot.getMainHandStack().isOf(want.getItem())) {
+            bot.equipStack(EquipmentSlot.MAINHAND, want.copy());
         }
     }
 

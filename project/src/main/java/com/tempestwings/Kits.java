@@ -228,6 +228,16 @@ public final class Kits {
         return piece(mode, "hotbar.0");
     }
 
+    /** The Density mace of the kit (the smash mace), or null when the kit has none. */
+    public static Piece smashMace(int mode) {
+        for (Piece p : kit(mode)) {
+            if (p.item().equals("mace") && p.enchants().containsKey("density")) {
+                return p;
+            }
+        }
+        return null;
+    }
+
     /** "minecraft:item[components] count" as the /item command wants it. */
     public static String stackText(Piece p) {
         List<String> parts = new ArrayList<>();

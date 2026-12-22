@@ -84,6 +84,9 @@ public final class WingParticles {
             if (s.open < 0.45f) {
                 continue;
             }
+            if (WingConfig.lowLag && (world.getTime() & 1) == 1) {
+                continue; // half the trail particles
+            }
             WingGeometry.Pose pose = s.pose();
             float g = s.glide;
             float open = Math.min(1f, s.open);

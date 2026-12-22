@@ -64,6 +64,8 @@ public final class WingConfig {
     public static int shieldPct = 100;
     public static int totemPct = 100;
     public static int totemPopPct = 100;
+    /** Switches off the costly effects (blur, bloom, sun rays, rain and mist) and thins the wing particles for a weak GPU or phone. */
+    public static boolean lowLag = false;
     public static boolean bloom = false;
     public static float bloomStrength = 0.4f;
     public static boolean sunRays = false;
@@ -361,6 +363,7 @@ public final class WingConfig {
         glow = flt(p, "glow", 1.0f, 0f, 1f);
 
         motionBlur = bool(p, "motionBlur", true);
+        lowLag = bool(p, "lowLag", false);
         bloom = bool(p, "bloom", false);
         bloomStrength = flt(p, "bloomStrength", 0.4f, 0f, 1f);
         sunRays = bool(p, "sunRays", false);
@@ -505,6 +508,7 @@ public final class WingConfig {
         glow = 1f;
         style = WingStyle.VOID;
         motionBlur = true;
+        lowLag = false;
         bloom = false;
         bloomStrength = 0.4f;
         sunRays = false;
@@ -676,6 +680,7 @@ public final class WingConfig {
         p.setProperty("flapSpeed", Float.toString(flapSpeed));
         p.setProperty("glow", Float.toString(glow));
         p.setProperty("motionBlur", Boolean.toString(motionBlur));
+        p.setProperty("lowLag", Boolean.toString(lowLag));
         p.setProperty("bloom", Boolean.toString(bloom));
         p.setProperty("bloomStrength", Float.toString(bloomStrength));
         p.setProperty("sunRays", Boolean.toString(sunRays));

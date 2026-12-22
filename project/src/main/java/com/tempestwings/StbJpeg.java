@@ -26,7 +26,7 @@ final class StbJpeg implements VideoEncoder.Jpeg {
                 rgb.put((byte) p).put((byte) (p >> 8)).put((byte) (p >> 16)); // ABGR ints: red is the low byte
             }
             rgb.flip();
-            if (!STBImageWrite.stbi_write_jpg_to_func(sink, 0L, width, height, 3, rgb, QUALITY)) {
+            if (STBImageWrite.stbi_write_jpg_to_func(sink, 0L, width, height, 3, rgb, QUALITY) == 0) {
                 throw new IOException("could not compress a frame");
             }
             return out.toByteArray();

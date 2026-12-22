@@ -190,6 +190,19 @@ public final class BotCommand {
         return last + (want - last) * 0.35;
     }
 
+    /**
+     * What the held weapon's enchantments add to one hit, before armour: Sharpness gives 0.5 per level plus 0.5, Density
+     * (mace smash only) 0.5 per block fallen per level. Fire Aspect and Knockback are applied by the bot itself.
+     */
+    public static float enchantDamage(java.util.Map<String, Integer> enchants, boolean smash, double fall) {
+        int sharp = enchants.getOrDefault("sharpness", 0);
+        float bonus = sharp > 0 ? 0.5f * sharp + 0.5f : 0f;
+        if (smash) {
+            bonus += 0.5f * enchants.getOrDefault("density", 0) * (float) Math.max(0, fall);
+        }
+        return bonus;
+    }
+
     /** Mace hit after falling {@code fall} blocks: the vanilla smash bonus above 1.5 blocks. */
     public static float smashDamage(double fall) {
         if (fall <= 1.5) {

@@ -54,6 +54,13 @@ public final class PostFx {
         float vfov = mc.options.getFov().getValue() / Math.max(1f, Zoom.factor(1f));
         float aspect = (float) mc.getWindow().getFramebufferWidth() / Math.max(1, mc.getWindow().getFramebufferHeight());
 
+        if (WingConfig.lowLag) {
+            lastYaw = yaw;
+            lastPitch = pitch;
+            lastNanos = now;
+            lastWorld = mc.world;
+            return; // no full-screen passes at all
+        }
         if (WingConfig.sunRays && mc.world.getRegistryKey() == World.OVERWORLD && mc.world.getRainGradient(1f) < 0.5f
                 && mc.world.isSkyVisible(camera.getBlockPos())) {
             float[] sun = BlurMath.sun(mc.world.getTimeOfDay(), yaw, pitch, vfov, aspect);
