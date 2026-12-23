@@ -573,6 +573,7 @@ final class PracticeBot {
     }
 
     private void tickCountdown(ServerPlayerEntity target) {
+        target.extinguish(); // Fire Aspect from the last round must not burn into the next one
         if (countdown % 20 == 0) {
             target.sendMessage(Text.literal("Bot ready in " + countdown / 20), true);
         }
