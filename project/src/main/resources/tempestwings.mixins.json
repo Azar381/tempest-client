@@ -4,7 +4,8 @@
   "package": "com.tempestwings.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "MannequinAccessor"
+    "MannequinAccessor",
+    "MannequinSwingMixin"
   ],
   "client": [
     "CameraMixin",

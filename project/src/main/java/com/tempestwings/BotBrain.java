@@ -29,6 +29,8 @@ public final class BotBrain {
         public boolean hasPots;
         /** The kit attacks with TNT minecarts (Minecart). */
         public boolean hasCarts;
+        /** The kit carries an axe to break a raised shield with. */
+        public boolean hasAxe;
     }
 
     public enum Swing { NONE, MELEE, SMASH, CHARGE }
@@ -47,6 +49,8 @@ public final class BotBrain {
         public boolean eating;
         public boolean leap;
         public boolean mace;
+        /** Break your shield with the axe: instead of this hit, or just before a smash (stun slam). */
+        public boolean axe;
         public boolean charging;
         public boolean placeCrystal;
         public boolean detonate;
@@ -388,7 +392,7 @@ public final class BotBrain {
             return;
         }
         ready++;
-        boolean breakShield = mode == BotCommand.AXE && s.targetBlocking;
+        boolean breakShield = s.targetBlocking && (mode == BotCommand.AXE || (s.hasAxe && t.adapts()));
         // wait for the fall that makes a crit, but never longer than a jump takes
         if (crit && !s.falling && ready < 14 && !breakShield) {
             return;
@@ -397,6 +401,7 @@ public final class BotBrain {
             return;
         }
         a.swing = Swing.MELEE;
+        a.axe = breakShield && mode != BotCommand.AXE;
         a.hit = random.nextFloat() < t.accuracy();
         a.sprintHit = a.hit && sprintCharged && !s.falling;
         if (a.sprintHit) {
@@ -406,6 +411,9 @@ public final class BotBrain {
             sprintPause = 3;
         }
         cooldown = (close ? 33 : BotCommand.weaponTicks(mode)) + (t.slop() > 0 ? random.nextInt(t.slop() + 1) : 0);
+        if (a.axe && a.hit) {
+            cooldown = 3; // the shield is down: follow up with the weapon at once
+        }
         crit = false;
         critRolled = false;
         ready = 0;
@@ -437,6 +445,7 @@ public final class BotBrain {
         a.forward = 1;
         if (o.attack() && s.falling && s.canSee && Math.hypot(s.distance, s.rise) <= 3.4) {
             a.swing = Swing.SMASH;
+            a.axe = s.targetBlocking && s.hasAxe && o.tier().adapts();
             a.hit = random.nextFloat() < o.tier().accuracy();
             land(o);
             if (a.hit && o.tier().adapts()) {

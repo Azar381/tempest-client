@@ -240,6 +240,10 @@ public class SelfCheck {
         // crits need a fall; with them on a high tier waits for the drop before it swings
         must(run(BotCommand.SWORD, 9, 2.6, 300, opts(BotCommand.SWORD, 9, true, true), 11)[2] > 0, "crits still swing");
 
+        must(axeSwings(9, true) > 0, "a top tier breaks a shield with the axe");
+        must(axeSwings(9, false) == 0 && axeSwings(0, true) == 0, "no axe or a low tier: no shield break");
+        must(Kits.axe(BotCommand.SWORD) != null && Kits.axe(BotCommand.NETHPOT) == null, "kit axe");
+
         int[] noAttack = run(BotCommand.SWORD, 5, 2.6, 300, opts(BotCommand.SWORD, 5, false, true), 3);
         must(noAttack[2] == 0 && noAttack[0] == 0, "attack off means no swings");
         must(noAttack[1] > 0, "attack off still moves up to you");
@@ -476,6 +480,21 @@ public class SelfCheck {
             must((s.stage == WingAnimator.STAGE_TAKEOFF) == wearing, "manual flap " + wearing);
         }
         System.out.println("SELF-CHECK OK");
+    }
+
+    /** Swings with the shield-breaking axe in 200 ticks against a raised shield. */
+    static int axeSwings(int tier, boolean hasAxe) {
+        BotBrain brain = new BotBrain(new java.util.Random(7), BotCommand.tier(tier));
+        int swings = 0;
+        for (int i = 0; i < 200; i++) {
+            BotBrain.Senses s = senses(2.0);
+            s.targetBlocking = true;
+            s.targetCharged = false;
+            s.hasAxe = hasAxe;
+            BotBrain.Action a = brain.tick(s, plain(BotCommand.SWORD, tier));
+            if (a.axe && a.swing != BotBrain.Swing.NONE) swings++;
+        }
+        return swings;
     }
 
     static BotBrain.Senses senses(double distance) {

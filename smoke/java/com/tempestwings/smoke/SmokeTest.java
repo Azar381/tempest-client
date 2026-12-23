@@ -1346,8 +1346,17 @@ public class SmokeTest implements FabricClientGameTest {
             int air = 0;
             boolean sawCrystal = false;
             boolean sawCart = false;
+            boolean sawSwing = false;
             for (int t = 0; t < 160; t++) {
                 ctx.waitTicks(1);
+                sawSwing |= ctx.computeOnClient(mc -> {
+                    for (var e : mc.world.getEntities()) {
+                        if (e instanceof MannequinEntity m && m.handSwingProgress > 0f) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
                 double[] now = server.computeOnServer(s -> {
                     MannequinEntity b = bot(s);
                     boolean c = tagged(s).stream().anyMatch(e -> e instanceof EndCrystalEntity);
@@ -1384,6 +1393,7 @@ public class SmokeTest implements FabricClientGameTest {
             check(moved > 0.3, name + " bot moves" + facts);
             check(lost > 0, name + " bot damages you on Peaceful" + facts);
             check(shoved > 0.3, name + " bot hits push you back" + facts);
+            check(sawSwing, name + " bot swings its arm on screen" + facts);
             if (BotCommand.behaviour(mode) == BotCommand.MACE || mode == BotCommand.SPEAR) {
                 check(maxY > 1.4 && maxVy > 0.5, name + " bot leaps" + facts);
             }

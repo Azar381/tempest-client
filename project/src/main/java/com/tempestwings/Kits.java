@@ -238,6 +238,16 @@ public final class Kits {
         return null;
     }
 
+    /** The kit's axe, or null when it has none. */
+    public static Piece axe(int mode) {
+        for (Piece p : kit(mode)) {
+            if (p.item().endsWith("_axe")) {
+                return p;
+            }
+        }
+        return null;
+    }
+
     /** "minecraft:item[components] count" as the /item command wants it. */
     public static String stackText(Piece p) {
         List<String> parts = new ArrayList<>();

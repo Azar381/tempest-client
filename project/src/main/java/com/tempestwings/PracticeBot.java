@@ -105,6 +105,8 @@ final class PracticeBot {
     private final ItemStack weapon;
     /** The mace it jumps with: the kit's own Density mace, enchantments and all. */
     private final ItemStack mace;
+    /** The kit's axe for breaking shields, or null. */
+    private final ItemStack axe;
     private final BotCommand.Tier tier;
     private final BotBrain brain;
     private final ThreadLocalRandom random = ThreadLocalRandom.current();
@@ -129,11 +131,12 @@ final class PracticeBot {
     private float before;
 
     private PracticeBot(MannequinEntity bot, Setup setup, int kit, int mode, String material, ItemStack weapon,
-                         ItemStack mace) {
+                         ItemStack mace, ItemStack axe) {
         this.bot = bot;
         this.kit = kit;
         this.weapon = weapon;
         this.mace = mace;
+        this.axe = axe;
         this.owner = setup.owner();
         this.tierIndex = BotCommand.clamp(setup.tier(), BotCommand.TIERS);
         this.mode = mode;
@@ -210,7 +213,9 @@ final class PracticeBot {
         Kits.Piece smash = Kits.smashMace(kit);
         ItemStack mace = weapon.isOf(Items.MACE) ? weapon
                 : smash != null && s.gear() != BotCommand.COPY_GEAR ? build(world, smash, material) : stack("mace");
-        PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon, mace);
+        Kits.Piece chop = Kits.axe(kit);
+        ItemStack axe = chop != null && s.gear() != BotCommand.COPY_GEAR ? build(world, chop, material) : null;
+        PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon, mace, axe);
         // the kit's own off hand: a totem, or the enchanted shield
         bot.equipStack(EquipmentSlot.OFFHAND, build(world, Kits.piece(kit, Kits.OFFHAND), material));
         world.spawnEntity(bot);
@@ -498,6 +503,7 @@ final class PracticeBot {
         s.rise = Math.max(0, Math.max(target.getY() - eye, eye - target.getY() - target.getHeight()));
         s.hasPots = kit == BotCommand.NETHPOT;
         s.hasCarts = kit == BotCommand.CART;
+        s.hasAxe = axe != null;
         s.aimed = aimed(target);
         s.health = bot.getHealth() / Math.max(1f, bot.getMaxHealth());
         s.justHurt = bot.hurtTime == 9;
@@ -614,6 +620,9 @@ final class PracticeBot {
         } else if (!a.eating) {
             holdWeapon(a.mace); // never while eating: swapping the hand would cancel the apple
         }
+        if (a.axe && a.swing == BotBrain.Swing.MELEE) {
+            bot.equipStack(EquipmentSlot.MAINHAND, axe.copy()); // the next tick swaps the weapon back
+        }
         if (a.pot) {
             splash(world);
         }
@@ -682,7 +691,8 @@ final class PracticeBot {
         float damage = switch (a.swing) {
             case SMASH -> BotCommand.smashDamage(Math.max(0, apexY - bot.getY()));
             case CHARGE -> BotCommand.meleeDamage(mode, material) * 1.5f;
-            default -> a.mace ? BotCommand.smashDamage(0) : BotCommand.meleeDamage(mode, material);
+            default -> a.axe ? BotCommand.meleeDamage(BotCommand.AXE, material)
+                    : a.mace ? BotCommand.smashDamage(0) : BotCommand.meleeDamage(mode, material);
         };
         if (a.swing == BotBrain.Swing.MELEE && !bot.isOnGround() && bot.getVelocity().y < 0) {
             damage *= 1.5f; // falling hit: a critical
@@ -692,7 +702,7 @@ final class PracticeBot {
         java.util.Map<String, Integer> enchants = enchantsOf(bot.getMainHandStack());
         boolean smash = a.swing == BotBrain.Swing.SMASH || a.mace;
         damage += BotCommand.enchantDamage(enchants, smash, smash ? Math.max(0, apexY - bot.getY()) : 0);
-        if (mode == BotCommand.AXE && target.isBlocking()) {
+        if ((mode == BotCommand.AXE || a.axe) && target.isBlocking()) {
             target.getItemCooldownManager().set(target.getActiveItem(), 100); // axes disable shields
             target.stopUsingItem();
         }

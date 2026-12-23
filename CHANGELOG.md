@@ -21,6 +21,8 @@ Built and smoke-tested by CI. Not yet tested in game by a person.
 - The practice bot speeds up and turns over a few ticks instead of changing speed in one tick.
 
 ### Added
+- The practice bot's arm swings when it hits or places (vanilla never animates a mannequin's swing).
+- At tiers HT3 to HT1, the bot breaks your raised shield with its kit's axe, including just before a mace smash.
 - Low-lag mode (Visuals > Performance): no motion blur, bloom, sun rays, enhanced rain or ground mist, and half the wing particles.
 - The practice bot's hits use the enchantments on what it holds (Sharpness, Density, Fire Aspect, Knockback) and it jumps with its kit's own Density mace. It sprints with the sprint pose.
 - Eight PvP kits (Sword, Axe + Shield, Mace, Spear + Mace, Crystal, Elytra + Mace, Minecart, NethPot) with
