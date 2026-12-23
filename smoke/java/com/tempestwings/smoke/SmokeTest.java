@@ -1230,6 +1230,39 @@ public class SmokeTest implements FabricClientGameTest {
     }
 
     /** A big health pool: one mace smash must not end the run and leave every later check on the death screen. */
+    /** A high tier throws a real ender pearl when you are far off, and arrives where it lands. */
+    private void pearls(ClientGameTestContext ctx, TestServerContext server) {
+        summon(ctx, server, 7, BotCommand.SWORD, true);
+        ctx.waitTicks(70);
+        server.runOnServer(s -> {
+            MannequinEntity b = bot(s);
+            player(s).requestTeleport(b.getX() + 16, b.getY(), b.getZ());
+        });
+        boolean sawPearl = false;
+        double closest = 99;
+        double jump = 0;
+        double[] last = null;
+        for (int t = 0; t < 80; t++) {
+            ctx.waitTicks(1);
+            double[] now = server.computeOnServer(s -> {
+                MannequinEntity b = bot(s);
+                player(s).setHealth(POOL);
+                boolean pearl = tagged(s).stream()
+                        .anyMatch(e -> e instanceof net.minecraft.entity.projectile.thrown.EnderPearlEntity);
+                return new double[] {b.getX(), b.getZ(), distanceToBot(s), pearl ? 1 : 0};
+            });
+            if (last != null) {
+                jump = Math.max(jump, Math.hypot(now[0] - last[0], now[1] - last[1]));
+            }
+            last = now;
+            sawPearl |= now[3] > 0;
+            closest = Math.min(closest, now[2]);
+        }
+        String facts = String.format(" [jump=%.1f closest=%.1f]", jump, closest);
+        check(sawPearl, "bot throws an ender pearl from far off" + facts);
+        check(jump > 4 && closest < 6, "the pearl carries the bot to you" + facts);
+    }
+
     private static final float POOL = 100f;
 
     private void keepAlive(TestServerContext server, ClientGameTestContext ctx, int ticks) {
@@ -1415,6 +1448,7 @@ public class SmokeTest implements FabricClientGameTest {
         double fighting = pushedBy(ctx, server);
         check(fighting > 0.4, String.format("your hit knocks the bot back in a fight [pushed=%.2f]", fighting));
         healing(ctx, server);
+        pearls(ctx, server);
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
         // gear options

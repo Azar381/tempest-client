@@ -244,6 +244,9 @@ public class SelfCheck {
         must(axeSwings(9, false) == 0 && axeSwings(0, true) == 0, "no axe or a low tier: no shield break");
         must(Kits.axe(BotCommand.SWORD) != null && Kits.axe(BotCommand.NETHPOT) == null, "kit axe");
 
+        must(pearlAndGuard(9)[0] >= 2 && pearlAndGuard(0)[0] == 0, "a top tier pearls in from far off, a low one never");
+        must(pearlAndGuard(9)[1] > 0, "a top tier shields between its own swings");
+
         int[] noAttack = run(BotCommand.SWORD, 5, 2.6, 300, opts(BotCommand.SWORD, 5, false, true), 3);
         must(noAttack[2] == 0 && noAttack[0] == 0, "attack off means no swings");
         must(noAttack[1] > 0, "attack off still moves up to you");
@@ -495,6 +498,21 @@ public class SelfCheck {
             if (a.axe && a.swing != BotBrain.Swing.NONE) swings++;
         }
         return swings;
+    }
+
+    /** Pearls thrown from far off, and ticks spent behind the shield while you are not attacking. */
+    static int[] pearlAndGuard(int tier) {
+        BotBrain brain = new BotBrain(new java.util.Random(7), BotCommand.tier(tier));
+        int[] out = new int[2];
+        for (int i = 0; i < 600; i++) {
+            BotBrain.Senses s = senses(i < 300 ? 14 : 2.5);
+            s.targetCharged = false;
+            s.hasPearls = true;
+            BotBrain.Action a = brain.tick(s, plain(BotCommand.SWORD, tier));
+            if (a.pearl) out[0]++;
+            if (a.block) out[1]++;
+        }
+        return out;
     }
 
     static BotBrain.Senses senses(double distance) {

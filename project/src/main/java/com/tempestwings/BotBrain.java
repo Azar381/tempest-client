@@ -10,6 +10,7 @@ import java.util.Random;
 public final class BotBrain {
     private static final int EAT_TICKS = 34;
     private static final int SHIELD_DISABLE_TICKS = 100;
+    private static final int PEARLS = 4;
 
     public static final class Senses {
         public double distance;
@@ -31,6 +32,8 @@ public final class BotBrain {
         public boolean hasCarts;
         /** The kit carries an axe to break a raised shield with. */
         public boolean hasAxe;
+        /** The kit carries ender pearls to close a long gap with. */
+        public boolean hasPearls;
     }
 
     public enum Swing { NONE, MELEE, SMASH, CHARGE }
@@ -51,6 +54,8 @@ public final class BotBrain {
         public boolean mace;
         /** Break your shield with the axe: instead of this hit, or just before a smash (stun slam). */
         public boolean axe;
+        /** Throw an ender pearl at you. */
+        public boolean pearl;
         public boolean charging;
         public boolean placeCrystal;
         public boolean detonate;
@@ -78,6 +83,10 @@ public final class BotBrain {
     private int blockTicks;
     private int blockRest;
     private int shieldDisabled;
+    private boolean comboed;
+    private boolean stepBack;
+    private int pearls = PEARLS;
+    private int pearlCooldown;
     private int eatTicks;
     private int eatRest;
     private int lowTicks;
@@ -121,6 +130,10 @@ public final class BotBrain {
         blockTicks = 0;
         blockRest = 0;
         shieldDisabled = 0;
+        comboed = false;
+        stepBack = false;
+        pearls = PEARLS;
+        pearlCooldown = 0;
         eatTicks = 0;
         eatRest = 0;
         lowTicks = 0;
@@ -202,6 +215,7 @@ public final class BotBrain {
         chargeCooldown = Math.max(0, chargeCooldown - 1);
         crystalCooldown = Math.max(0, crystalCooldown - 1);
         potRest = Math.max(0, potRest - 1);
+        pearlCooldown = Math.max(0, pearlCooldown - 1);
         if (sprintPause > 0 && --sprintPause == 0) {
             sprintCharged = true;
         }
@@ -217,6 +231,7 @@ public final class BotBrain {
         hurtWindow = 30;
         if (o.tier().adapts() && hurtStreak >= 3) {
             retreat = 10; // being comboed: get out and reset
+            comboed = true; // and cover up with the shield on the way
             hurtStreak = 0;
         }
     }
@@ -272,6 +287,11 @@ public final class BotBrain {
             blockTicks = 0;
             return;
         }
+        if (comboed) {
+            comboed = false;
+            blockTicks = 15;
+            return;
+        }
         if (blockTicks > 0) {
             blockTicks--;
             if (cooldown == 0 && !s.targetCharged) {
@@ -325,7 +345,7 @@ public final class BotBrain {
             a.forward = 0.2f;
         }
         if (sprintPause > 0) {
-            a.forward = 0; // W-tap: let go for a moment so the next hit knocks back again
+            a.forward = stepBack ? -1 : 0; // W-tap or S-tap: break the sprint so the next hit knocks back again
             a.sprint = false;
         }
         if (s.distance > 6) {
@@ -350,6 +370,13 @@ public final class BotBrain {
         int mode = o.mode();
         boolean maceMode = mode == BotCommand.MACE || mode == BotCommand.SPEAR;
         double leapFrom = mode == BotCommand.SPEAR ? 6 : 9;
+        if (s.hasPearls && t.adapts() && pearls > 0 && pearlCooldown == 0 && chargeTicks == 0 && s.canSee && s.aimed
+                && s.distance >= 9 && s.distance < 40) {
+            pearls--;
+            pearlCooldown = 100;
+            a.pearl = true;
+            return;
+        }
         if (maceMode && leapCooldown == 0 && s.onGround && s.canSee && s.distance > 1.2 && s.distance < leapFrom) {
             leapAge = 0;
             chargeTicks = 0;
@@ -409,10 +436,13 @@ public final class BotBrain {
         }
         if (a.hit && o.wtap() && random.nextFloat() < t.wtap()) {
             sprintPause = 3;
+            stepBack = t.adapts() && random.nextBoolean();
         }
         cooldown = (close ? 33 : BotCommand.weaponTicks(mode)) + (t.slop() > 0 ? random.nextInt(t.slop() + 1) : 0);
         if (a.axe && a.hit) {
             cooldown = 3; // the shield is down: follow up with the weapon at once
+        } else if (o.shield() && s.hasShield && shieldDisabled == 0 && s.distance < 4 && random.nextFloat() < t.block()) {
+            blockTicks = cooldown - 2; // shield up while the weapon recharges, down again in time to swing
         }
         crit = false;
         critRolled = false;

@@ -21,6 +21,7 @@ Built and smoke-tested by CI. Not yet tested in game by a person.
 - The practice bot speeds up and turns over a few ticks instead of changing speed in one tick.
 
 ### Added
+- The practice bot raises its shield between its own swings and when comboed, and at tiers HT3 to HT1 steps back after a hit (S-tap) and throws ender pearls to close a long gap. Ideas from how Theobald's PvP practice map plays; no code or assets taken.
 - The practice bot's arm swings when it hits or places (vanilla never animates a mannequin's swing).
 - At tiers HT3 to HT1, the bot breaks your raised shield with its kit's axe, including just before a mace smash.
 - Low-lag mode (Visuals > Performance): no motion blur, bloom, sun rays, enhanced rain or ground mist, and half the wing particles.

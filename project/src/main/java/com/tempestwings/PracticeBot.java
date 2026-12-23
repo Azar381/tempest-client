@@ -22,6 +22,7 @@ import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
+import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -504,6 +505,8 @@ final class PracticeBot {
         s.hasPots = kit == BotCommand.NETHPOT;
         s.hasCarts = kit == BotCommand.CART;
         s.hasAxe = axe != null;
+        s.hasPearls = live.gear() != BotCommand.COPY_GEAR
+                && Kits.kit(kit).stream().anyMatch(k -> k.item().equals("ender_pearl"));
         s.aimed = aimed(target);
         s.health = bot.getHealth() / Math.max(1f, bot.getMaxHealth());
         s.justHurt = bot.hurtTime == 9;
@@ -641,6 +644,9 @@ final class PracticeBot {
         if (a.eating || a.potting) {
             return; // healing: back off, but do not swing
         }
+        if (a.pearl) {
+            throwPearl(world, target);
+        }
         if (a.placeCrystal) {
             placeBomb(world, target, fx, fz);
         }
@@ -775,6 +781,22 @@ final class PracticeBot {
             potion.set(DataComponentTypes.POTION_CONTENTS, new PotionContentsComponent(Potions.STRONG_HEALING));
             bot.equipStack(EquipmentSlot.MAINHAND, potion);
         }
+    }
+
+    /** A real ender pearl lobbed at you; vanilla teleports whoever threw it to where it lands. */
+    private void throwPearl(ServerWorld world, ServerPlayerEntity target) {
+        ItemStack pearl = new ItemStack(Items.ENDER_PEARL);
+        bot.equipStack(EquipmentSlot.MAINHAND, pearl.copy()); // the next tick swaps the weapon back
+        bot.swingHand(Hand.MAIN_HAND);
+        double dx = target.getX() - bot.getX();
+        double dz = target.getZ() - bot.getZ();
+        double ticks = Math.hypot(dx, dz) / 1.5;
+        EnderPearlEntity thrown = new EnderPearlEntity(world, bot, pearl);
+        // aim above you by what gravity takes on the way
+        thrown.setVelocity(dx, target.getY() - bot.getY() + 0.017 * ticks * ticks, dz, 1.5f, 0.5f);
+        thrown.addCommandTag(BotCommand.TAG);
+        world.spawnEntity(thrown);
+        sound(world, SoundEvents.ENTITY_ENDER_PEARL_THROW);
     }
 
     /** A healing II potion broken at the bot's own feet. Only the bot is healed. */
