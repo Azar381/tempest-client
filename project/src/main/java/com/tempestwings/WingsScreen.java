@@ -555,7 +555,15 @@ public class WingsScreen extends Screen {
         train.add(new Choice("Player kit", () -> BotCommand.MY_KITS, () -> WingConfig.myKit,
                 i -> WingConfig.myKit = i));
         train.add(new Action("My kit", "Give kit", () -> PvpBot.giveKit(MinecraftClient.getInstance())));
-        train.add(new Note("Give kit needs cheats on. A crystal you hit yourself breaks blocks."));
+        train.add(new Note("Give kit needs cheats on and replaces your whole inventory. A crystal you hit yourself "
+                + "breaks blocks."));
+        for (int i = 0; i < BotCommand.SAVED_KITS; i++) {
+            int slot = i;
+            train.add(new Action("Saved kit " + (i + 1), "Save my inventory",
+                    () -> PvpBot.saveKit(MinecraftClient.getInstance(), slot), true));
+        }
+        train.add(new Note("Save stores what you carry and wear. Get it back under Player kit, or give it to the bot "
+                + "under Bot gear."));
 
         List<Row> rec = new ArrayList<>();
         rec.add(new Section("Recording"));

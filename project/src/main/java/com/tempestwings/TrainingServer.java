@@ -66,10 +66,26 @@ public final class TrainingServer implements ModInitializer {
                 PracticeBot.sendStatus(player);
                 player.sendMessage(Text.literal(PracticeBot.statsLine()), false);
             }
+            case SAVE -> {
+                int slot = BotCommand.savedSlot(settings.gear());
+                if (slot >= 0) {
+                    save(player, slot);
+                }
+            }
             // runs on the server, not as a chat command, so a long /item line is never dropped on the way
             case KIT -> {
                 if (!server.getPlayerManager().isOperator(player.getPlayerConfigEntry())) {
                     player.sendMessage(Text.literal("Give kit needs cheats on (operator rights)"), true);
+                    return;
+                }
+                int slot = BotCommand.savedSlot(settings.gear());
+                if (slot >= 0) {
+                    Loadout saved = Loadout.read(player, slot);
+                    if (saved != null) {
+                        saved.give(player);
+                    }
+                    player.sendMessage(Text.literal("Saved kit " + (slot + 1) + (saved != null ? " given" : " is empty")),
+                            true);
                     return;
                 }
                 // by name: /clear takes players only and refuses a UUID selector
@@ -79,6 +95,21 @@ public final class TrainingServer implements ModInitializer {
                 player.sendMessage(Text.literal(BotCommand.MODES.get(settings.mode()) + " kit given"), true);
             }
         }
+    }
+
+    private static void save(ServerPlayerEntity player, int slot) {
+        Loadout mine = Loadout.of(player);
+        String said = "Saved kit " + (slot + 1) + " saved";
+        if (mine.isEmpty()) {
+            said = "You carry nothing: saved kit " + (slot + 1) + " is unchanged";
+        } else {
+            try {
+                mine.save(player, slot);
+            } catch (java.io.IOException e) {
+                said = "Could not save the kit: " + e.getMessage();
+            }
+        }
+        player.sendMessage(Text.literal(said), true);
     }
 
     private static String refusal(MinecraftServer server, ServerPlayerEntity player) {

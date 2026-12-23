@@ -21,6 +21,9 @@ Built and smoke-tested by CI. Not yet tested in game by a person.
 - The practice bot speeds up and turns over a few ticks instead of changing speed in one tick.
 
 ### Added
+- Three saved kits: Combat > Your kit > Save my inventory. Pick one under Player kit to get it back, or under Bot gear and the bot fights with it, in the style the items call for.
+- The bot turns to look at you all the time, also during the countdown and while standing still.
+- Every tier uses its kit: pearls, shield breaking (less often at low tiers), bow shots from range, wind-charge leaps, rocket leaps with elytra. On the ground the Mace kit fights with its sword.
 - The practice bot raises its shield between its own swings and when comboed, and at tiers HT3 to HT1 steps back after a hit (S-tap) and throws ender pearls to close a long gap. Ideas from how Theobald's PvP practice map plays; no code or assets taken.
 - The practice bot's arm swings when it hits or places (vanilla never animates a mannequin's swing).
 - At tiers HT3 to HT1, the bot breaks your raised shield with its kit's axe, including just before a mace smash.

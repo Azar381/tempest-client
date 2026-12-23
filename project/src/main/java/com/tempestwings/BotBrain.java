@@ -34,6 +34,8 @@ public final class BotBrain {
         public boolean hasAxe;
         /** The kit carries ender pearls to close a long gap with. */
         public boolean hasPearls;
+        /** The kit carries a bow or crossbow. */
+        public boolean hasBow;
     }
 
     public enum Swing { NONE, MELEE, SMASH, CHARGE }
@@ -56,6 +58,9 @@ public final class BotBrain {
         public boolean axe;
         /** Throw an ender pearl at you. */
         public boolean pearl;
+        /** The bow is being drawn; {@link #shoot} on the tick it is let go. */
+        public boolean drawing;
+        public boolean shoot;
         public boolean charging;
         public boolean placeCrystal;
         public boolean detonate;
@@ -87,6 +92,8 @@ public final class BotBrain {
     private boolean stepBack;
     private int pearls = PEARLS;
     private int pearlCooldown;
+    private int drawTicks;
+    private int shootCooldown;
     private int eatTicks;
     private int eatRest;
     private int lowTicks;
@@ -134,6 +141,8 @@ public final class BotBrain {
         stepBack = false;
         pearls = PEARLS;
         pearlCooldown = 0;
+        drawTicks = 0;
+        shootCooldown = 0;
         eatTicks = 0;
         eatRest = 0;
         lowTicks = 0;
@@ -188,11 +197,26 @@ public final class BotBrain {
             return a;
         }
         if (pot(s, o, a)) {
+            drawTicks = 0;
             return a;
         }
         if (eat(s, o)) {
+            drawTicks = 0;
             a.eating = true;
             a.forward = -0.2f; // a player eating walks at a fifth of full speed
+            return a;
+        }
+        if (drawTicks > 0 && s.distance < 4) {
+            drawTicks = 0; // rushed: drop the shot and fight
+        }
+        if (drawTicks > 0) {
+            a.drawing = true;
+            a.forward = 0.2f;
+            a.strafe = o.tier().strafe() * strafeDir * 0.5f;
+            if (--drawTicks == 0) {
+                a.shoot = true;
+                shootCooldown = 20 + o.tier().reaction() * 6;
+            }
             return a;
         }
         shield(s, o);
@@ -216,6 +240,7 @@ public final class BotBrain {
         crystalCooldown = Math.max(0, crystalCooldown - 1);
         potRest = Math.max(0, potRest - 1);
         pearlCooldown = Math.max(0, pearlCooldown - 1);
+        shootCooldown = Math.max(0, shootCooldown - 1);
         if (sprintPause > 0 && --sprintPause == 0) {
             sprintCharged = true;
         }
@@ -370,10 +395,10 @@ public final class BotBrain {
         int mode = o.mode();
         boolean maceMode = mode == BotCommand.MACE || mode == BotCommand.SPEAR;
         double leapFrom = mode == BotCommand.SPEAR ? 6 : 9;
-        if (s.hasPearls && t.adapts() && pearls > 0 && pearlCooldown == 0 && chargeTicks == 0 && s.canSee && s.aimed
-                && s.distance >= 9 && s.distance < 40) {
+        if (s.hasPearls && pearls > 0 && pearlCooldown == 0 && chargeTicks == 0 && s.canSee && s.aimed
+                && s.distance >= (mode == BotCommand.CRYSTAL ? 7 : 9) && s.distance < 40) {
             pearls--;
-            pearlCooldown = 100;
+            pearlCooldown = t.adapts() ? 100 : 220;
             a.pearl = true;
             return;
         }
@@ -390,6 +415,10 @@ public final class BotBrain {
         }
         if (chargeTicks > 0) {
             charge(s, o, a);
+            return;
+        }
+        if (s.hasBow && !maceMode && shootCooldown == 0 && s.canSee && s.aimed && s.distance >= 7 && s.distance < 30) {
+            drawTicks = 20;
             return;
         }
         if ((mode == BotCommand.CRYSTAL || s.hasCarts) && fuse == 0 && crystalCooldown == 0 && s.canSee && s.aimed
@@ -419,7 +448,7 @@ public final class BotBrain {
             return;
         }
         ready++;
-        boolean breakShield = s.targetBlocking && (mode == BotCommand.AXE || (s.hasAxe && t.adapts()));
+        boolean breakShield = s.targetBlocking && (mode == BotCommand.AXE || (s.hasAxe && remembersAxe(t)));
         // wait for the fall that makes a crit, but never longer than a jump takes
         if (crit && !s.falling && ready < 14 && !breakShield) {
             return;
@@ -475,7 +504,7 @@ public final class BotBrain {
         a.forward = 1;
         if (o.attack() && s.falling && s.canSee && Math.hypot(s.distance, s.rise) <= 3.4) {
             a.swing = Swing.SMASH;
-            a.axe = s.targetBlocking && s.hasAxe && o.tier().adapts();
+            a.axe = s.targetBlocking && s.hasAxe && remembersAxe(o.tier());
             a.hit = random.nextFloat() < o.tier().accuracy();
             land(o);
             if (a.hit && o.tier().adapts()) {
@@ -484,6 +513,11 @@ public final class BotBrain {
         } else if (leapAge > 5 && s.onGround) {
             land(o);
         }
+    }
+
+    /** High tiers always reach for the axe against a shield; low ones only sometimes. */
+    private boolean remembersAxe(BotCommand.Tier t) {
+        return t.adapts() || random.nextFloat() < t.block() + 0.2f;
     }
 
     private void land(Options o) {

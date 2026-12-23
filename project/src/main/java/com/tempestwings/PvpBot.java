@@ -94,6 +94,20 @@ public final class PvpBot {
         return PracticeBot.statsLine();
     }
 
+    /** Stores what you carry and wear as saved kit {@code slot}. */
+    public static void saveKit(MinecraftClient mc, int slot) {
+        if (mc.player == null) {
+            return;
+        }
+        if (!ClientPlayNetworking.canSend(Training.Request.ID)) {
+            mc.player.sendMessage(Text.literal("This server has no TEMPEST training module"), true);
+            return;
+        }
+        int[] values = settings().toArray();
+        values[2] = BotCommand.SAVED_GEAR + slot;
+        ClientPlayNetworking.send(new Training.Request(Training.Action.SAVE, BotCommand.Settings.of(values)));
+    }
+
     /**
      * Replaces your whole inventory with your chosen kit. The server runs vanilla /clear and /item replace for you, and
      * only if you have cheats or operator rights.
@@ -107,7 +121,13 @@ public final class PvpBot {
             return;
         }
         int[] values = settings().toArray();
-        values[1] = WingConfig.myKit == 0 ? WingConfig.botMode : WingConfig.myKit - 1;
+        int mine = WingConfig.myKit - 1; // -1 is "match bot mode", which keeps the bot's mode and saved kit
+        if (mine >= BotCommand.MODES.size()) {
+            values[2] = BotCommand.SAVED_GEAR + mine - BotCommand.MODES.size();
+        } else if (mine >= 0) {
+            values[1] = mine;
+            values[2] = 0;
+        }
         ClientPlayNetworking.send(new Training.Request(Training.Action.KIT, BotCommand.Settings.of(values)));
     }
 }

@@ -14,8 +14,10 @@ public final class BotCommand {
     public static final List<String> MODES =
             List.of("Sword", "Axe + Shield", "Mace", "Spear + Mace", "Crystal", "Elytra + Mace", "Minecart", "NethPot");
     public static final List<String> GEARS =
-            List.of("Mode kit", "Iron", "Diamond", "Netherite", "No armor", "Copy my gear");
-    public static final List<String> MY_KITS = Stream.concat(Stream.of("Match bot mode"), MODES.stream()).toList();
+            List.of("Mode kit", "Iron", "Diamond", "Netherite", "No armor", "Copy my gear",
+                    "Saved kit 1", "Saved kit 2", "Saved kit 3");
+    public static final List<String> MY_KITS = Stream.of(Stream.of("Match bot mode"), MODES.stream(),
+            Stream.of("Saved kit 1", "Saved kit 2", "Saved kit 3")).flatMap(x -> x).toList();
     public static final int SWORD = 0;
     public static final int AXE = 1;
     public static final int MACE = 2;
@@ -26,6 +28,35 @@ public final class BotCommand {
     public static final int NETHPOT = 7;
     public static final int NO_ARMOR = 4;
     public static final int COPY_GEAR = 5;
+    /** Gear values from here on are your saved inventories. */
+    public static final int SAVED_GEAR = 6;
+    public static final int SAVED_KITS = 3;
+
+    /** Which saved kit this gear value means, or -1. */
+    public static int savedSlot(int gear) {
+        return gear >= SAVED_GEAR && gear < SAVED_GEAR + SAVED_KITS ? gear - SAVED_GEAR : -1;
+    }
+
+    /** The practice mode a set of item ids is for; {@code firstWeapon} is the leftmost weapon in the hotbar. */
+    public static int detect(java.util.Set<String> items, String firstWeapon, boolean healingSplash) {
+        if (items.contains("end_crystal") && items.contains("obsidian")) {
+            return CRYSTAL;
+        }
+        if (items.contains("tnt_minecart") && items.contains("rail")) {
+            return CART;
+        }
+        boolean spear = items.stream().anyMatch(i -> i.endsWith("_spear"));
+        if (items.contains("mace")) {
+            return spear ? SPEAR : items.contains("elytra") ? ELYTRA_MACE : MACE;
+        }
+        if (spear) {
+            return SPEAR;
+        }
+        if (healingSplash) {
+            return NETHPOT;
+        }
+        return firstWeapon.endsWith("_axe") ? AXE : SWORD;
+    }
 
     /** 0 fights at the tier you picked; the others pick it for you. */
     public static final List<String> PERSONALITIES =

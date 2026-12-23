@@ -876,7 +876,8 @@ public class SmokeTest implements FabricClientGameTest {
             Kits.Piece p = Kits.piece(mode, slots[i]);
             bad.append(problem(b.getEquippedStack(equip[i]), p, p.itemIn(material), false));
         }
-        Kits.Piece weapon = Kits.weapon(mode);
+        // the mace kit fights on the ground with its sword and jumps with the mace
+        Kits.Piece weapon = mode == BotCommand.MACE ? Kits.piece(mode, "hotbar.2") : Kits.weapon(mode);
         bad.append(problem(b.getMainHandStack(), weapon, weapon.itemIn(material), false));
         Kits.Piece off = Kits.piece(mode, Kits.OFFHAND);
         bad.append(problem(b.getOffHandStack(), off, off.item(), false));
@@ -949,6 +950,7 @@ public class SmokeTest implements FabricClientGameTest {
             System.out.println("SMOKE INFO Give kit worked without extra operator rights");
         }
         check(bad.isEmpty(), "the Give kit button gives the Crystal kit" + bad);
+        savedKit(ctx, server);
         server.runOnServer(s -> s.getPlayerManager().removeFromOperators(player(s).getPlayerConfigEntry()));
         ctx.runOnClient(mc -> WingConfig.myKit = 0);
         boolean anchors = server.computeOnServer(s -> {
@@ -1263,6 +1265,92 @@ public class SmokeTest implements FabricClientGameTest {
         check(jump > 4 && closest < 6, "the pearl carries the bot to you" + facts);
     }
 
+    /** Save what you carry, lose it, get it back; then the bot wears it too. Runs with the Crystal kit in hand. */
+    private void savedKit(ClientGameTestContext ctx, TestServerContext server) {
+        ctx.runOnClient(mc -> com.tempestwings.PvpBot.saveKit(mc, 0));
+        ctx.waitTicks(10);
+        server.runCommand("clear @a");
+        ctx.waitTicks(5);
+        ctx.runOnClient(mc -> {
+            WingConfig.myKit = BotCommand.MODES.size() + 1;
+            com.tempestwings.PvpBot.giveKit(mc);
+        });
+        String bad = waitKit(ctx, server, BotCommand.CRYSTAL);
+        check(bad.isEmpty(), "a saved kit comes back with its enchantments" + bad);
+        ctx.runOnClient(mc -> {
+            WingConfig.botGear = BotCommand.SAVED_GEAR;
+            WingConfig.botMode = BotCommand.SWORD; // the saved kit says how it fights, not this
+            com.tempestwings.PvpBot.summon(mc);
+        });
+        ctx.waitTicks(5);
+        String worn = server.computeOnServer(s -> bot(s) == null ? "no bot"
+                : bot(s).getEquippedStack(EquipmentSlot.HEAD).getItem() + " " + bot(s).getMainHandStack().getItem() + " "
+                        + botName(s));
+        check(worn.contains("netherite_helmet") && worn.contains("netherite_sword") && worn.contains("Crystal"),
+                "the bot fights with your saved kit (" + worn + ")");
+        ctx.runOnClient(mc -> {
+            WingConfig.botGear = 0;
+            WingConfig.myKit = 0;
+            com.tempestwings.PvpBot.remove(mc);
+        });
+        ctx.waitTicks(5);
+    }
+
+    /** Standing still, the bot still turns head and body to you, on the server and on your screen. */
+    private void looksAtYou(ClientGameTestContext ctx, TestServerContext server) {
+        summon(ctx, server, 7, BotCommand.SWORD, false);
+        ctx.waitTicks(5);
+        for (double[] side : new double[][] {{6, 0}, {0, -6}, {-6, 0}}) {
+            server.runOnServer(s -> {
+                MannequinEntity b = bot(s);
+                player(s).requestTeleport(b.getX() + side[0], b.getY(), b.getZ() + side[1]);
+            });
+            ctx.waitTicks(20);
+            float want = (float) Math.toDegrees(Math.atan2(-side[0], side[1]));
+            float head = ctx.computeOnClient(mc -> {
+                for (var e : mc.world.getEntities()) {
+                    if (e instanceof MannequinEntity m) {
+                        return m.getHeadYaw();
+                    }
+                }
+                return 0f;
+            });
+            float off = Math.abs(net.minecraft.util.math.MathHelper.wrapDegrees(head - want));
+            check(off < 20, "the bot looks at you on your screen (off by " + Math.round(off) + " degrees)");
+        }
+    }
+
+    /** A bow kit shoots from range: you see it draw, and an arrow flies. */
+    private void bowShot(ClientGameTestContext ctx, TestServerContext server) {
+        summon(ctx, server, 4, BotCommand.AXE, true);
+        ctx.waitTicks(62);
+        server.runOnServer(s -> {
+            MannequinEntity b = bot(s);
+            player(s).requestTeleport(b.getX() + 8, b.getY(), b.getZ());
+        });
+        boolean sawDraw = false;
+        boolean sawArrow = false;
+        for (int t = 0; t < 80 && !(sawDraw && sawArrow); t++) {
+            ctx.waitTicks(1);
+            sawDraw |= ctx.computeOnClient(mc -> {
+                for (var e : mc.world.getEntities()) {
+                    if (e instanceof MannequinEntity m && m.isUsingItem()
+                            && m.getMainHandStack().isOf(net.minecraft.item.Items.BOW)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            sawArrow |= server.computeOnServer(s -> {
+                player(s).setHealth(POOL);
+                return tagged(s).stream()
+                        .anyMatch(e -> e instanceof net.minecraft.entity.projectile.ArrowEntity);
+            });
+        }
+        check(sawDraw, "you see the bot draw its bow");
+        check(sawArrow, "the bot shoots an arrow");
+    }
+
     private static final float POOL = 100f;
 
     private void keepAlive(TestServerContext server, ClientGameTestContext ctx, int ticks) {
@@ -1449,6 +1537,8 @@ public class SmokeTest implements FabricClientGameTest {
         check(fighting > 0.4, String.format("your hit knocks the bot back in a fight [pushed=%.2f]", fighting));
         healing(ctx, server);
         pearls(ctx, server);
+        looksAtYou(ctx, server);
+        bowShot(ctx, server);
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
         // gear options

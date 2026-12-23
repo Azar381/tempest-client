@@ -9,7 +9,7 @@ import net.minecraft.util.Identifier;
 public final class Training {
     private Training() {}
 
-    public enum Action { SUMMON, UPDATE, RESET, REMOVE, STATS, KIT }
+    public enum Action { SUMMON, UPDATE, RESET, REMOVE, STATS, KIT, SAVE }
 
     /** Client to server. The server clamps every number. */
     public record Request(Action action, BotCommand.Settings settings) implements CustomPayload {

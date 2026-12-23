@@ -22,11 +22,14 @@ import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
+import net.minecraft.entity.projectile.ArrowEntity;
+import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.item.AxeItem;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.particle.ParticleTypes;
 import net.minecraft.potion.Potions;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
@@ -108,6 +111,14 @@ final class PracticeBot {
     private final ItemStack mace;
     /** The kit's axe for breaking shields, or null. */
     private final ItemStack axe;
+    private final ItemStack bow;
+    private final boolean hasPearls;
+    private final boolean hasApples;
+    private final boolean hasPots;
+    private final boolean hasTotems;
+    private final boolean hasWindCharges;
+    private final boolean hasRockets;
+    private boolean drawingBow;
     private final BotCommand.Tier tier;
     private final BotBrain brain;
     private final ThreadLocalRandom random = ThreadLocalRandom.current();
@@ -132,12 +143,22 @@ final class PracticeBot {
     private float before;
 
     private PracticeBot(MannequinEntity bot, Setup setup, int kit, int mode, String material, ItemStack weapon,
-                         ItemStack mace, ItemStack axe) {
+                         Loadout load) {
         this.bot = bot;
         this.kit = kit;
         this.weapon = weapon;
-        this.mace = mace;
-        this.axe = axe;
+        ItemStack smash = load.mace();
+        this.mace = smash.isEmpty() ? stack("mace") : smash;
+        ItemStack chop = load.find(i -> Loadout.id(i).endsWith("_axe"));
+        this.axe = chop.isEmpty() ? null : chop;
+        ItemStack ranged = load.find(i -> i.isOf(Items.BOW) || i.isOf(Items.CROSSBOW));
+        this.bow = ranged.isEmpty() ? null : ranged;
+        this.hasPearls = load.has("ender_pearl");
+        this.hasApples = load.has("golden_apple") || load.has("enchanted_golden_apple");
+        this.hasPots = load.hasHealingSplash();
+        this.hasTotems = load.has("totem_of_undying");
+        this.hasWindCharges = load.has("wind_charge");
+        this.hasRockets = load.has("elytra") && load.has("firework_rocket");
         this.owner = setup.owner();
         this.tierIndex = BotCommand.clamp(setup.tier(), BotCommand.TIERS);
         this.mode = mode;
@@ -193,9 +214,22 @@ final class PracticeBot {
         if (bot == null) {
             return;
         }
-        int kit = BotCommand.clamp(s.mode(), BotCommand.MODES);
+        int picked = BotCommand.clamp(s.mode(), BotCommand.MODES);
+        int slot = BotCommand.savedSlot(s.gear());
+        Loadout own = null;
+        if (slot >= 0) {
+            own = Loadout.read(player, slot);
+            if (own == null) {
+                player.sendMessage(Text.literal("Saved kit " + (slot + 1) + " is empty: the bot uses the mode's kit"),
+                        false);
+            }
+        } else if (s.gear() == BotCommand.COPY_GEAR) {
+            own = Loadout.of(player);
+        }
+        // a saved kit says for itself how it fights
+        int kit = own != null && slot >= 0 ? own.detect() : picked;
         int m = BotCommand.behaviour(kit);
-        String material = BotCommand.material(s.gear(), kit);
+        Loadout load = own != null ? own : fromKit(world, kit, BotCommand.material(s.gear(), kit));
 
         double yaw = Math.toRadians(player.getYaw());
         bot.refreshPositionAndAngles(player.getX() - Math.sin(yaw) * 3, player.getY(),
@@ -203,47 +237,68 @@ final class PracticeBot {
         if (!world.isSpaceEmpty(bot)) {
             bot.refreshPositionAndAngles(player.getX(), player.getY(), player.getZ(), player.getYaw() + 180f, 0f);
         }
+        // head and body start at south by themselves: turn them to you as well
+        bot.setHeadYaw(bot.getYaw());
+        bot.setBodyYaw(bot.getYaw());
 
         bot.setCustomNameVisible(true);
         ((MannequinAccessor) bot).tempest$setHideDescription(true);
         bot.addCommandTag(BotCommand.TAG);
         bot.getAttributeInstance(EntityAttributes.MAX_HEALTH).setBaseValue(s.health());
         bot.setHealth(s.health());
-        ItemStack weapon = dress(world, bot, player, s, kit, m, material);
-
-        Kits.Piece smash = Kits.smashMace(kit);
-        ItemStack mace = weapon.isOf(Items.MACE) ? weapon
-                : smash != null && s.gear() != BotCommand.COPY_GEAR ? build(world, smash, material) : stack("mace");
-        Kits.Piece chop = Kits.axe(kit);
-        ItemStack axe = chop != null && s.gear() != BotCommand.COPY_GEAR ? build(world, chop, material) : null;
-        PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon, mace, axe);
-        // the kit's own off hand: a totem, or the enchanted shield
-        bot.equipStack(EquipmentSlot.OFFHAND, build(world, Kits.piece(kit, Kits.OFFHAND), material));
+        ItemStack weapon = dress(world, bot, player, s, kit, m, load);
+        String held = Loadout.id(weapon);
+        String material = held.startsWith("netherite") ? "netherite" : held.startsWith("iron") ? "iron" : "diamond";
+        PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon, load);
         world.spawnEntity(bot);
         current = practice;
         practice.updateLabel();
     }
 
-    /** Armour and weapon for the chosen gear option. "Copy my gear" reads your own equipment once, at summon. */
-    private static ItemStack dress(ServerWorld world, MannequinEntity bot, ServerPlayerEntity player, Setup s, int kit,
-                                   int mode, String material) {
-        EquipmentSlot[] armour = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
-        if (s.gear() == BotCommand.COPY_GEAR) {
-            for (EquipmentSlot slot : armour) {
-                bot.equipStack(slot, player.getEquippedStack(slot).copy());
+    /** A built-in kit as a loadout. */
+    private static Loadout fromKit(ServerWorld world, int kit, String material) {
+        Loadout load = new Loadout();
+        for (Kits.Piece p : Kits.kit(kit)) {
+            String[] slot = p.slot().split("\\.");
+            String key = slot[0].equals("hotbar") ? slot[1]
+                    : slot[0].equals("inventory") ? Integer.toString(9 + Integer.parseInt(slot[1])) : slot[1];
+            ItemStack stack = build(world, p, material);
+            if (p.components().contains("strong_healing")) {
+                stack.set(DataComponentTypes.POTION_CONTENTS, new PotionContentsComponent(Potions.STRONG_HEALING));
             }
-            ItemStack held = player.getMainHandStack();
-            ItemStack copy = held.isEmpty() ? stack(BotCommand.weapon(mode, material)) : held.copy();
-            bot.equipStack(EquipmentSlot.MAINHAND, copy);
-            return copy;
+            load.put(key, stack);
         }
+        return load;
+    }
+
+    /** Puts the loadout on the bot and returns what it holds between attacks. */
+    private static ItemStack dress(ServerWorld world, MannequinEntity bot, ServerPlayerEntity player, Setup s, int kit,
+                                   int mode, Loadout load) {
+        EquipmentSlot[] armour = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         if (s.gear() != BotCommand.NO_ARMOR) {
             for (int i = 0; i < armour.length; i++) {
-                bot.equipStack(armour[i], build(world, Kits.piece(kit, Kits.ARMOUR_SLOTS[i]), material));
+                bot.equipStack(armour[i], load.get(Loadout.WORN.get(i)));
             }
         }
-        ItemStack weapon = build(world, Kits.weapon(kit), material);
-        bot.equipStack(EquipmentSlot.MAINHAND, weapon);
+        ItemStack off = load.get("offhand");
+        if (off.isEmpty() && s.gear() == BotCommand.COPY_GEAR) {
+            off = fromKit(world, kit, "diamond").get("offhand");
+        }
+        if (off.isEmpty()) {
+            off = load.find(i -> i.isOf(Items.TOTEM_OF_UNDYING));
+            if (off.isEmpty()) {
+                off = load.find(i -> i.isOf(Items.SHIELD));
+            }
+        }
+        bot.equipStack(EquipmentSlot.OFFHAND, off);
+        ItemStack weapon = load.weapon(mode);
+        if (s.gear() == BotCommand.COPY_GEAR && !player.getMainHandStack().isEmpty()) {
+            weapon = player.getMainHandStack().copy();
+        }
+        if (weapon.isEmpty()) {
+            weapon = stack(BotCommand.weapon(mode, "diamond"));
+        }
+        bot.equipStack(EquipmentSlot.MAINHAND, weapon.copy());
         return weapon;
     }
 
@@ -409,8 +464,7 @@ final class PracticeBot {
     }
 
     private boolean usesTotems() {
-        return mode == BotCommand.MACE || mode == BotCommand.SPEAR || mode == BotCommand.CRYSTAL
-                || kit == BotCommand.CART || kit == BotCommand.NETHPOT;
+        return hasTotems;
     }
 
     private void think(ServerWorld world, ServerPlayerEntity target) {
@@ -454,6 +508,7 @@ final class PracticeBot {
         }
         boolean fighting = live.has(BotCommand.MOVES);
         if (!fighting) {
+            face(target, Vec3d.ZERO); // standing still, it still watches you
             idle();
             return;
         }
@@ -465,6 +520,7 @@ final class PracticeBot {
             return;
         }
         if (countdown > 0) {
+            face(target, Vec3d.ZERO);
             tickCountdown(target);
             return;
         }
@@ -502,11 +558,11 @@ final class PracticeBot {
         s.falling = !bot.isOnGround() && bot.getVelocity().y < 0;
         double eye = bot.getEyeY();
         s.rise = Math.max(0, Math.max(target.getY() - eye, eye - target.getY() - target.getHeight()));
-        s.hasPots = kit == BotCommand.NETHPOT;
+        s.hasPots = hasPots;
+        s.hasBow = bow != null;
         s.hasCarts = kit == BotCommand.CART;
         s.hasAxe = axe != null;
-        s.hasPearls = live.gear() != BotCommand.COPY_GEAR
-                && Kits.kit(kit).stream().anyMatch(k -> k.item().equals("ender_pearl"));
+        s.hasPearls = hasPearls;
         s.aimed = aimed(target);
         s.health = bot.getHealth() / Math.max(1f, bot.getMaxHealth());
         s.justHurt = bot.hurtTime == 9;
@@ -520,7 +576,7 @@ final class PracticeBot {
         return new BotBrain.Options(mode, tier, reachTenths() / 10f, reactionTicks(),
                 live.has(BotCommand.ATTACK), live.has(BotCommand.SHIELD), live.has(BotCommand.STRAFE),
                 live.has(BotCommand.CRITS), live.has(BotCommand.WTAP), live.has(BotCommand.JUMP_RESET),
-                live.has(BotCommand.APPLES));
+                live.has(BotCommand.APPLES) && hasApples);
     }
 
     /** Puts the next totem in the empty off hand after the tier's delay; the count comes from the tier. */
@@ -616,12 +672,12 @@ final class PracticeBot {
             detonate(world, target); // the brain fires this once: eating or a leap this tick must not drop it
         }
         if (a.leap) {
-            startLeap(fx, fz, dist);
+            startLeap(world, fx, fz, dist);
             return;
         }
         if (a.potting) {
             holdPotion();
-        } else if (!a.eating) {
+        } else if (!a.eating && !a.drawing) {
             holdWeapon(a.mace); // never while eating: swapping the hand would cancel the apple
         }
         if (a.axe && a.swing == BotBrain.Swing.MELEE) {
@@ -630,6 +686,7 @@ final class PracticeBot {
         if (a.pot) {
             splash(world);
         }
+        draw(world, target, a); // before eating, which starts using the other item
         setBlocking(a.block);
         setEating(a.eating);
         if (a.jump && bot.isOnGround()) {
@@ -639,6 +696,9 @@ final class PracticeBot {
         if (a.jumpReset) {
             Vec3d v = bot.getVelocity();
             bot.setVelocity(v.x * 0.6, v.y, v.z * 0.6);
+        }
+        if (brain.leaping() && !bot.isOnGround() && bot.getVelocity().y < 0) {
+            steerDown(fx, fz, dist);
         }
         move(a);
         bot.setSprinting(a.sprint && a.forward > 0 && bot.isOnGround()); // the sprint pose and dust, as on a player
@@ -706,7 +766,7 @@ final class PracticeBot {
             sound(world, SoundEvents.ENTITY_PLAYER_ATTACK_CRIT);
         }
         // the enchantments on what it holds count: Sharpness, Density, Fire Aspect, Knockback
-        java.util.Map<String, Integer> enchants = enchantsOf(bot.getMainHandStack());
+        java.util.Map<String, Integer> enchants = Loadout.enchants(bot.getMainHandStack());
         boolean smash = a.swing == BotBrain.Swing.SMASH || a.mace;
         damage += BotCommand.enchantDamage(enchants, smash, smash ? Math.max(0, apexY - bot.getY()) : 0);
         if ((mode == BotCommand.AXE || a.axe) && target.isBlocking()) {
@@ -730,14 +790,6 @@ final class PracticeBot {
         if (a.swing == BotBrain.Swing.SMASH) {
             sound(world, SoundEvents.ITEM_MACE_SMASH_GROUND);
         }
-    }
-
-    private static java.util.Map<String, Integer> enchantsOf(ItemStack st) {
-        java.util.Map<String, Integer> found = new java.util.HashMap<>();
-        for (var e : st.getEnchantments().getEnchantmentEntries()) {
-            e.getKey().getKey().ifPresent(k -> found.put(k.getValue().getPath(), e.getIntValue()));
-        }
-        return found;
     }
 
     private void setBlocking(boolean on) {
@@ -807,12 +859,76 @@ final class PracticeBot {
         world.syncWorldEvent(2007, bot.getBlockPos(), 0xF82423); // instant splash potion: glass and particles
     }
 
-    private void startLeap(double fx, double fz, double dist) {
-        // air drag makes a leap cover about 5.6 times its starting speed; aim to come down just short of you
-        double push = MathHelper.clamp((dist - 1.5) / 5.6, 0, 1.0);
-        // a real mace jump: high enough that the way down is worth the smash bonus
-        bot.setVelocity(fx * push, 0.62, fz * push);
+    /** A mace jump, as high as the kit allows: rocket with elytra, wind charge, or legs alone. */
+    private void startLeap(ServerWorld world, double fx, double fz, double dist) {
+        // carry is how many times its starting speed the jump covers; aim to come down just short of you
+        double up = 0.62;
+        double carry = 5.6;
+        if (hasRockets) {
+            up = 1.25;
+            carry = 6.6;
+            use(Items.FIREWORK_ROCKET);
+            world.spawnParticles(ParticleTypes.FIREWORK, bot.getX(), bot.getY() + 0.2, bot.getZ(), 30, 0.2, 0.2, 0.2, 0.1);
+            sound(world, SoundEvents.ENTITY_FIREWORK_ROCKET_LAUNCH);
+        } else if (hasWindCharges) {
+            up = 0.95;
+            carry = 6.3;
+            use(Items.WIND_CHARGE);
+            world.spawnParticles(ParticleTypes.GUST, bot.getX(), bot.getY() + 0.2, bot.getZ(), 3, 0.2, 0.1, 0.2, 0.0);
+        }
+        double push = MathHelper.clamp((dist - 1.5) / carry, 0, 1.0);
+        bot.setVelocity(fx * push, up, fz * push);
         apexY = bot.getY();
+    }
+
+    /** Shows the item in hand for the tick it is used; the next tick swaps the weapon back. */
+    private void use(Item item) {
+        bot.equipStack(EquipmentSlot.MAINHAND, new ItemStack(item));
+        bot.swingHand(Hand.MAIN_HAND);
+    }
+
+    /** Air control on the way down: towards you, braking once above you. Better tiers correct harder. */
+    private void steerDown(double fx, double fz, double dist) {
+        Vec3d v = bot.getVelocity();
+        double steer = 0.02 + 0.06 * tier.lead();
+        if (dist > 1) {
+            bot.setVelocity(v.x + fx * steer, v.y, v.z + fz * steer);
+        } else {
+            bot.setVelocity(v.x * 0.7, v.y, v.z * 0.7);
+        }
+    }
+
+    /** Draws the bow where you can see it, then looses a real arrow. */
+    private void draw(ServerWorld world, ServerPlayerEntity target, BotBrain.Action a) {
+        if (a.drawing && !a.shoot) {
+            if (!drawingBow) {
+                drawingBow = true;
+                bot.equipStack(EquipmentSlot.MAINHAND, bow.copy());
+                bot.setCurrentHand(Hand.MAIN_HAND);
+            }
+        } else if (drawingBow) {
+            drawingBow = false;
+            bot.stopUsingItem();
+            if (a.shoot) {
+                loose(world, target);
+            }
+        }
+    }
+
+    private void loose(ServerWorld world, ServerPlayerEntity target) {
+        double dx = target.getX() - bot.getX();
+        double dz = target.getZ() - bot.getZ();
+        double flat = Math.max(0.1, Math.hypot(dx, dz));
+        double ticks = flat / 2.8;
+        double dy = target.getBodyY(0.5) - (bot.getEyeY() - 0.1) + 0.025 * ticks * ticks;
+        // no owner: an arrow owned by a mannequin does no damage on Peaceful
+        ArrowEntity arrow = new ArrowEntity(world, bot.getX() + dx / flat * 0.8, bot.getEyeY() - 0.1,
+                bot.getZ() + dz / flat * 0.8, new ItemStack(Items.ARROW), bow.copy());
+        arrow.setVelocity(dx, dy, dz, 2.8f, (1f - tier.accuracy()) * 10f);
+        arrow.pickupType = PersistentProjectileEntity.PickupPermission.DISALLOWED;
+        arrow.addCommandTag(BotCommand.TAG);
+        world.spawnEntity(arrow);
+        sound(world, SoundEvents.ENTITY_ARROW_SHOOT);
     }
 
     /**
@@ -969,6 +1085,12 @@ final class PracticeBot {
     /** Before a hit on the bot: notes its health and disables its shield for an axe. Only strangers are refused. */
     static boolean allowDamage(LivingEntity entity, DamageSource source, float amount) {
         PracticeBot p = current;
+        // the bot's arrows are for the trainee alone, not for anyone who walks into them
+        if (source.getSource() instanceof PersistentProjectileEntity arrow
+                && arrow.getCommandTags().contains(BotCommand.TAG)
+                && (p == null || !entity.getUuid().equals(p.owner))) {
+            return false;
+        }
         if (p == null || entity != p.bot) {
             return true;
         }
@@ -1026,6 +1148,7 @@ final class PracticeBot {
         bot.stopUsingItem();
         blocking = false;
         eating = false;
+        drawingBow = false;
     }
 
     private static boolean holdsTotem(LivingEntity entity) {

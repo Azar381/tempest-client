@@ -47,7 +47,7 @@ public class SelfCheck {
 
     /** Every kit: legal slots, stack sizes, enchantments, and the items a player of that style needs. */
     static void kits() {
-        must(BotCommand.MODES.size() == 8 && BotCommand.MY_KITS.size() == 9, "eight kits plus match-mode");
+        must(BotCommand.MODES.size() == 8 && BotCommand.MY_KITS.size() == 12, "eight kits, three saved, match-mode");
         for (int m = 0; m < BotCommand.MODES.size(); m++) {
             String name = BotCommand.MODES.get(m);
             java.util.Set<String> slots = new java.util.HashSet<>();
@@ -199,8 +199,20 @@ public class SelfCheck {
         totems();
         must(BotCommand.weapon(BotCommand.MACE, "netherite").equals("mace"), "the mace bot holds a mace");
         must(BotCommand.weapon(BotCommand.SPEAR, "diamond").equals("diamond_spear"), "the spear bot holds a spear");
-        must(BotCommand.MY_KITS.size() == BotCommand.MODES.size() + 1, "player kits");
-        must(BotCommand.GEARS.size() == 6, "gear options");
+        must(BotCommand.MY_KITS.size() == BotCommand.MODES.size() + 1 + BotCommand.SAVED_KITS, "player kits");
+        must(BotCommand.savedSlot(BotCommand.SAVED_GEAR + 2) == 2 && BotCommand.savedSlot(BotCommand.COPY_GEAR) == -1
+                && BotCommand.GEARS.size() == BotCommand.SAVED_GEAR + BotCommand.SAVED_KITS, "saved gear slots");
+        for (int mode = 0; mode < BotCommand.MODES.size(); mode++) {
+            java.util.Set<String> items = new java.util.HashSet<>();
+            boolean heal = false;
+            for (Kits.Piece p : Kits.kit(mode)) {
+                items.add(p.item());
+                heal |= p.item().equals("splash_potion") && p.components().contains("healing");
+            }
+            int found = BotCommand.detect(items, Kits.weapon(mode).item(), heal);
+            must(found == mode, "a saved copy of kit " + mode + " is recognised, got " + found);
+        }
+        must(BotCommand.GEARS.size() == 9, "gear options");
         must(BotCommand.material(1, 0).equals("iron") && BotCommand.material(3, 0).equals("netherite"), "gear material");
         must(BotCommand.material(0, 0).equals("diamond") && BotCommand.material(0, 4).equals("netherite")
                 && BotCommand.material(0, BotCommand.NETHPOT).equals("netherite"), "kit material");
@@ -241,10 +253,11 @@ public class SelfCheck {
         must(run(BotCommand.SWORD, 9, 2.6, 300, opts(BotCommand.SWORD, 9, true, true), 11)[2] > 0, "crits still swing");
 
         must(axeSwings(9, true) > 0, "a top tier breaks a shield with the axe");
-        must(axeSwings(9, false) == 0 && axeSwings(0, true) == 0, "no axe or a low tier: no shield break");
+        must(axeSwings(9, false) == 0 && axeSwings(0, true) > 0, "no axe: no shield break; a low tier still tries");
         must(Kits.axe(BotCommand.SWORD) != null && Kits.axe(BotCommand.NETHPOT) == null, "kit axe");
 
-        must(pearlAndGuard(9)[0] >= 2 && pearlAndGuard(0)[0] == 0, "a top tier pearls in from far off, a low one never");
+        must(pearlAndGuard(0)[0] >= 1 && pearlAndGuard(9)[0] > pearlAndGuard(0)[0], "every tier pearls, better ones more");
+        must(shots(0, 12) > 0 && shots(9, 12) > 0 && shots(9, 2) == 0, "a bow kit shoots from range, not up close");
         must(pearlAndGuard(9)[1] > 0, "a top tier shields between its own swings");
 
         int[] noAttack = run(BotCommand.SWORD, 5, 2.6, 300, opts(BotCommand.SWORD, 5, false, true), 3);
@@ -319,7 +332,7 @@ public class SelfCheck {
         BotCommand.Settings sent = new BotCommand.Settings(4, 2, 1, 20, true, -1, 5, 100, 513);
         must(BotCommand.Settings.of(sent.toArray()).equals(sent) && sent.clamped().equals(sent), "settings");
         BotCommand.Settings bad = BotCommand.Settings.of(new int[] {99, -4, 50, 100000, 1, 9999, 0, 1, -1}).clamped();
-        must(bad.equals(new BotCommand.Settings(9, 0, 5, 100, true, 60, 1, 70, 1023)), "settings clamped " + bad);
+        must(bad.equals(new BotCommand.Settings(9, 0, 8, 100, true, 60, 1, 70, 1023)), "settings clamped " + bad);
 
         // swing feel: the ends stay put, it only reshapes the middle
         must(FxMath.swingCurve(0f, 2f) == 0f && FxMath.swingCurve(1f, 2f) == 1f && FxMath.swingCurve(1.3f, 0.5f) == 1f, "swing ends");
@@ -513,6 +526,19 @@ public class SelfCheck {
             if (a.block) out[1]++;
         }
         return out;
+    }
+
+    static int shots(int tier, double distance) {
+        BotBrain brain = new BotBrain(new java.util.Random(7), BotCommand.tier(tier));
+        int shots = 0;
+        for (int i = 0; i < 300; i++) {
+            BotBrain.Senses s = senses(distance);
+            s.targetCharged = false;
+            s.health = 1;
+            s.hasBow = true;
+            if (brain.tick(s, plain(BotCommand.AXE, tier)).shoot) shots++;
+        }
+        return shots;
     }
 
     static BotBrain.Senses senses(double distance) {
