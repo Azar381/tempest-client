@@ -19,7 +19,11 @@ public abstract class LightmapMixin {
     private Object tempest$fullbright(SimpleOption<?> option) {
         MixinProof.hit(MixinProof.LIGHT);
         if (WingConfig.fullbright && option == MinecraftClient.getInstance().options.getGamma()) {
-            return 16.0;
+            return switch (WingConfig.fullbrightMode) {
+                case 0 -> 16.0; // adaptive: maximum gamma plus the hidden night-vision fallback
+                case 1 -> (double) WingConfig.fullbrightGamma;
+                default -> option.getValue(); // night-vision-only mode
+            };
         }
         return option.getValue();
     }
