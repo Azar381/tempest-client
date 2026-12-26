@@ -267,7 +267,6 @@ public class SmokeTest implements FabricClientGameTest {
 
     /** Liquid Glass: all eight variants and every page draw, and the choice survives a reload until it is reset. */
     private void glass(ClientGameTestContext ctx) {
-        ctx.getInput().setCursorPos(10, 10);
         for (int i = 0; i < 8; i++) {
             int variant = i;
             ctx.runOnClient(mc -> {
@@ -276,6 +275,10 @@ public class SmokeTest implements FabricClientGameTest {
             });
             openPage(ctx, "SETTINGS");
             scrollTo(ctx, "Liquid Glass");
+            // opening a screen centres the cursor, which is on a glass card here and would preview that one instead
+            ctx.getInput().setCursorPos(10, 10);
+            ctx.waitTicks(5);
+            check(ctx.computeOnClient(mc -> glassPreview() == -1), "nothing is previewed with the pointer away");
             ctx.takeScreenshot("j" + i + "_glass_variant");
         }
         for (String name : new String[] {"COMBAT", "VISUALS", "TEXTURES", "PLAYER"}) {
