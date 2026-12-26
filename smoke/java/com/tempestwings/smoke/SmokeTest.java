@@ -113,7 +113,11 @@ public class SmokeTest implements FabricClientGameTest {
             KitTest.singleplayer(ctx, server);
             adaptive(ctx, server);
             menu(ctx);
+            camera(ctx, server);
             totems(ctx, server);
+            check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.silent(true)).isEmpty(),
+                    "every always-on game hook runs (silent: "
+                            + ctx.computeOnClient(mc -> com.tempestwings.MixinProof.silent(true)) + ")");
             glass(ctx);
         }
         KitTest.dedicated(ctx);
@@ -150,6 +154,26 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.getInput().releaseKey(o -> o.forwardKey);
         ctx.getInput().releaseKey(o -> o.attackKey);
         check(ctx.computeOnClient(SmokeTest::hudClean), "default HUD boxes do not overlap");
+
+        // attack rebound to the keyboard: pressing it is an attack, not a mouse click
+        ctx.runOnClient(mc -> {
+            mc.options.attackKey.setBoundKey(net.minecraft.client.util.InputUtil.fromTranslationKey("key.keyboard.g"));
+            net.minecraft.client.option.KeyBinding.updateKeysByCode();
+        });
+        // rates cover the last real second: wait for the earlier presses to age out
+        ctx.waitFor(mc -> com.tempestwings.HudOverlay.text(mc, 4).startsWith("0 |")
+                && com.tempestwings.HudOverlay.text(mc, 8).startsWith("Attack 0 "), 1200);
+        ctx.getInput().holdKey(o -> o.attackKey);
+        ctx.waitTicks(3);
+        String clicks = ctx.computeOnClient(mc -> com.tempestwings.HudOverlay.text(mc, 4));
+        String keys = ctx.computeOnClient(mc -> com.tempestwings.HudOverlay.text(mc, 8));
+        ctx.getInput().releaseKey(o -> o.attackKey);
+        ctx.runOnClient(mc -> {
+            mc.options.attackKey.setBoundKey(mc.options.attackKey.getDefaultKey());
+            net.minecraft.client.option.KeyBinding.updateKeysByCode();
+        });
+        check(clicks.startsWith("0 |") && keys.startsWith("Attack 1 "),
+                "a keyboard attack counts as a key press, not a mouse click (" + clicks + ", " + keys + ")");
 
         ctx.setScreen(() -> new com.tempestwings.HudEditScreen(null));
         ctx.waitTicks(5);
@@ -401,6 +425,46 @@ public class SmokeTest implements FabricClientGameTest {
             }
         }
         ctx.setScreen(() -> null);
+    }
+
+    /** The orbit camera in a small stone room: it must stay inside, and give the perspective back afterwards. */
+    private void camera(ClientGameTestContext ctx, TestServerContext server) {
+        server.runCommand("execute as @a at @s run tp @s ~ ~ ~");
+        server.runCommand("execute at @a run fill ~-2 ~-1 ~-2 ~2 ~4 ~2 stone outline");
+        ctx.waitTicks(20);
+        ctx.runOnClient(mc -> {
+            mc.options.setPerspective(Perspective.FIRST_PERSON);
+            WingConfig.camDistance = 8f;
+            com.tempestwings.CinematicCamera.start(mc, com.tempestwings.CinematicCamera.Mode.ORBIT);
+        });
+        int inside = 0;
+        int inWall = 0;
+        double farthest = 0;
+        for (int i = 0; i < 8; i++) {
+            ctx.waitTicks(10);
+            double[] seen = ctx.computeOnClient(mc -> {
+                double x = com.tempestwings.CinematicCamera.outX;
+                double y = com.tempestwings.CinematicCamera.outY;
+                double z = com.tempestwings.CinematicCamera.outZ;
+                boolean air = mc.world.getBlockState(BlockPos.ofFloored(x, y, z)).isAir();
+                return new double[] {air ? 1 : 0, Math.hypot(x - mc.player.getX(), z - mc.player.getZ())};
+            });
+            inside += (int) seen[0];
+            inWall += seen[0] == 0 ? 1 : 0;
+            farthest = Math.max(farthest, seen[1]);
+        }
+        ctx.takeScreenshot("m0_camera_in_a_room");
+        check(inWall == 0 && inside == 8 && farthest < 3.0,
+                "the orbit camera stays inside the room (in a wall " + inWall + " of 8, farthest "
+                        + Math.round(farthest * 100) / 100.0 + ")");
+        ctx.runOnClient(mc -> com.tempestwings.CinematicCamera.interrupt());
+        ctx.waitTicks(30);
+        check(ctx.computeOnClient(mc -> mc.options.getPerspective() == Perspective.FIRST_PERSON
+                && !com.tempestwings.CinematicCamera.active()), "stopping the camera restores the perspective");
+        ctx.runOnClient(mc -> WingConfig.camDistance = 5f);
+        server.runCommand("execute at @a run fill ~-2 ~ ~-2 ~2 ~4 ~2 air");
+        server.runCommand("execute at @a run fill ~-2 ~-1 ~-2 ~2 ~-1 ~2 grass_block");
+        ctx.waitTicks(10);
     }
 
     private void wings(ClientGameTestContext ctx, TestServerContext server) {

@@ -6,6 +6,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
+import com.tempestwings.MixinProof;
 import com.tempestwings.Totems;
 import com.tempestwings.WingConfig;
 
@@ -26,6 +27,7 @@ public abstract class ItemModelManagerMixin {
     // clearAndUpdate is the public entry and calls update; both are named so either way the stack is replaced once
     @ModifyVariable(method = {"clearAndUpdate", "update"}, at = @At("HEAD"), argsOnly = true)
     private ItemStack tempest$totem(ItemStack stack) {
+        MixinProof.hit(MixinProof.TOTEM_MODEL);
         Totems.Totem pick = Totems.at(WingConfig.customTotem);
         if (pick == null || !stack.isOf(Items.TOTEM_OF_UNDYING) || stack.contains(DataComponentTypes.CUSTOM_MODEL_DATA)) {
             return stack;

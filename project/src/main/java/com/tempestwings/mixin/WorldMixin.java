@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import com.tempestwings.MixinProof;
 import com.tempestwings.WingConfig;
 
 import net.minecraft.client.world.ClientWorld;
@@ -15,8 +16,11 @@ import net.minecraft.world.World;
 public abstract class WorldMixin {
     @Inject(method = "getRainGradient(F)F", at = @At("RETURN"), cancellable = true)
     private void tempest$noRain(float tickProgress, CallbackInfoReturnable<Float> cir) {
-        if (WingConfig.hideWeather && (Object) this instanceof ClientWorld) {
-            cir.setReturnValue(0f);
+        if ((Object) this instanceof ClientWorld) {
+            MixinProof.hit(MixinProof.WEATHER);
+            if (WingConfig.hideWeather) {
+                cir.setReturnValue(0f);
+            }
         }
     }
 

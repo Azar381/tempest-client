@@ -460,6 +460,19 @@ public class WingsScreen extends Screen {
     }
 
     // ---------------------------------------------------------------- rows
+    /** Which of the mod's game hooks are working, for bug reports on a new Minecraft build. */
+    private static String hookReport() {
+        if (MinecraftClient.getInstance().world == null) {
+            return "Join a world to check the game hooks.";
+        }
+        String broken = MixinProof.silent(true);
+        if (!broken.isEmpty()) {
+            return "Not working on this game build: " + broken + ".";
+        }
+        String idle = MixinProof.silent(false);
+        return idle.isEmpty() ? "All game hooks have run." : "Core hooks work. Not used yet: " + idle + ".";
+    }
+
     private static String pct(float v) {
         return Math.round(v * 100f) + "%";
     }
@@ -939,6 +952,8 @@ public class WingsScreen extends Screen {
             WingConfig.loadProfile(slot);
             say(exists ? "Loaded profile " + (slot + 1) : "Profile " + (slot + 1) + " is empty");
         }, true));
+        ui.add(new Section("Diagnostics"));
+        ui.add(new Live(WingsScreen::hookReport));
         ui.add(new Section("Window"));
         ui.add(new Action("Position", "Reset position", () -> {
             WingConfig.guiX = -1;

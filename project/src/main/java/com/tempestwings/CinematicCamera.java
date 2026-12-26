@@ -242,18 +242,20 @@ public final class CinematicCamera {
         lastOutYaw = yaw;
         lastOutPitch = pitch;
 
-        // terrain: pull the camera in along its line to the player so it never sits inside a wall.
-        // Scaling the offset keeps yaw and pitch, so the shot keeps its framing.
-        float free = freeFraction(mc, p, fx, fy, fz, camX, camY, camZ);
-        clip = free < clip ? free : clip + (free - clip) * (1f - (float) Math.exp(-4f * dt));
-        camX = fx + (camX - fx) * clip;
-        camY = fy + (camY - fy) * clip;
-        camZ = fz + (camZ - fz) * clip;
-
         float e = CameraPath.ease(blend, WingConfig.camEase);
-        outX = cx + (camX - cx) * e;
-        outY = cy + (camY - cy) * e;
-        outZ = cz + (camZ - cz) * e;
+        double wantX = cx + (camX - cx) * e;
+        double wantY = cy + (camY - cy) * e;
+        double wantZ = cz + (camZ - cz) * e;
+
+        // terrain, applied after the blend so the glide in, the fade out and shot changes are covered too: pull the
+        // camera in along its line to the player. The line starts at the eyes while blended out (that is where vanilla
+        // clips from) and slides to the middle of the body. Yaw and pitch are untouched, so the framing holds.
+        double ay = fy + (p.getStandingEyeHeight() - 1.0) * (1f - e);
+        float free = freeFraction(mc, p, fx, ay, fz, wantX, wantY, wantZ);
+        clip = free < clip ? free : clip + (free - clip) * (1f - (float) Math.exp(-4f * dt));
+        outX = fx + (wantX - fx) * clip;
+        outY = ay + (wantY - ay) * clip;
+        outZ = fz + (wantZ - fz) * clip;
         outYaw = lerpAngle(cyaw, yaw, e);
         outPitch = cpitch + (pitch - cpitch) * e;
         return true;
@@ -265,18 +267,25 @@ public final class CinematicCamera {
         if (mc.world == null) {
             return 1f;
         }
-        // shortcut: two Vec3d and a context per frame while a shot runs; nothing at all when the camera is off
-        Vec3d from = new Vec3d(fx, fy, fz);
-        Vec3d to = new Vec3d(cx, cy, cz);
-        double total = from.distanceTo(to);
+        // shortcut: eight short raycasts per frame while a shot runs (vanilla's third person does the same);
+        // nothing at all when the camera is off
+        double total = Math.sqrt((cx - fx) * (cx - fx) + (cy - fy) * (cy - fy) + (cz - fz) * (cz - fz));
         if (total < 1.0e-3) {
             return 1f;
         }
-        var hit = mc.world.raycast(new RaycastContext(from, to, RaycastContext.ShapeType.VISUAL,
-                RaycastContext.FluidHandling.NONE, p));
-        if (hit.getType() == HitResult.Type.MISS) {
-            return 1f;
+        double open = total;
+        // eight lines around the middle one, so the view cannot clip through a corner or an edge
+        for (int i = 0; i < 8; i++) {
+            double ox = (i & 1) * 0.2 - 0.1;
+            double oy = (i >> 1 & 1) * 0.2 - 0.1;
+            double oz = (i >> 2 & 1) * 0.2 - 0.1;
+            Vec3d from = new Vec3d(fx + ox, fy + oy, fz + oz);
+            var hit = mc.world.raycast(new RaycastContext(from, new Vec3d(cx + ox, cy + oy, cz + oz),
+                    RaycastContext.ShapeType.VISUAL, RaycastContext.FluidHandling.NONE, p));
+            if (hit.getType() != HitResult.Type.MISS) {
+                open = Math.min(open, from.distanceTo(hit.getPos()));
+            }
         }
-        return (float) Math.max(0.1, (from.distanceTo(hit.getPos()) - 0.25) / total);
+        return open >= total ? 1f : (float) Math.max(0.02, (open - 0.25) / total);
     }
 }

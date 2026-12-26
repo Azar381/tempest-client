@@ -5,6 +5,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import com.tempestwings.MixinProof;
 import com.tempestwings.WingVisibility;
 
 import net.minecraft.client.render.command.OrderedRenderCommandQueue;
@@ -26,6 +27,7 @@ public abstract class ElytraFeatureRendererMixin {
     private void tempestwings$hideVanillaElytra(MatrixStack matrices, OrderedRenderCommandQueue queue, int light,
                                                 BipedEntityRenderState state, float limbAngle, float limbDistance,
                                                 CallbackInfo ci) {
+        MixinProof.hit(MixinProof.ELYTRA);
         if (state instanceof PlayerEntityRenderState playerState && WingVisibility.showing(playerState.id)) {
             ci.cancel();
         }

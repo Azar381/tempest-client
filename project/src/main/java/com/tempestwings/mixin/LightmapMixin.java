@@ -4,6 +4,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 
+import com.tempestwings.MixinProof;
 import com.tempestwings.WingConfig;
 
 import net.minecraft.client.MinecraftClient;
@@ -16,6 +17,7 @@ public abstract class LightmapMixin {
     @Redirect(method = "update(F)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/option/SimpleOption;getValue()Ljava/lang/Object;"))
     private Object tempest$fullbright(SimpleOption<?> option) {
+        MixinProof.hit(MixinProof.LIGHT);
         if (WingConfig.fullbright && option == MinecraftClient.getInstance().options.getGamma()) {
             return 16.0;
         }

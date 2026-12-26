@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.ModifyArgs;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.invoke.arg.Args;
 
+import com.tempestwings.MixinProof;
 import com.tempestwings.WingConfig;
 
 import net.minecraft.client.gui.hud.InGameOverlayRenderer;
@@ -29,6 +30,7 @@ public abstract class InGameOverlayRendererMixin {
     private static void tempestwings$fireHead(MatrixStack matrices, VertexConsumerProvider vertexConsumers, Sprite sprite,
                                               CallbackInfo ci) {
         matrices.push();
+        MixinProof.hit(MixinProof.FIRE);
         // 1 texture pixel = 1/16 of the 1-block-tall fire quad
         float down = WingConfig.fireLowerPx / 16f;
         float size = WingConfig.fireSizePct / 100f;
@@ -51,6 +53,7 @@ public abstract class InGameOverlayRendererMixin {
     @ModifyArgs(method = FLOATING,
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/util/math/MatrixStack;scale(FFF)V"))
     private void tempestwings$totemPop(Args args) {
+        MixinProof.hit(MixinProof.TOTEM_POP);
         float k = WingConfig.totemPopPct / 100f;
         if (Math.abs(k - 1f) > 0.001f) {
             args.set(0, args.<Float>get(0) * k);

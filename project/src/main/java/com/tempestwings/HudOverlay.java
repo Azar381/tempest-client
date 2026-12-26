@@ -15,65 +15,79 @@ public final class HudOverlay {
     private HudOverlay() {}
 
     public static final String[] NAMES = {"FPS", "Coordinates", "Speed", "Ping", "CPS", "Game time", "WASD keys",
-            "Mouse buttons"};
+            "Mouse buttons", "Attack/use keys"};
     private static final int BASE_HEIGHT = 14;
     private static final int WASD_WIDTH = 54;
     private static final int WASD_HEIGHT = 44;
     private static final int MOUSE_WIDTH = 76;
     private static final int MOUSE_HEIGHT = 18;
 
-    // click timestamps (ms) in fixed ring buffers, no allocation per frame
-    private static final long[] LEFT = new long[32];
-    private static final long[] RIGHT = new long[32];
-    private static int leftHead;
-    private static int rightHead;
-    /** True once the mouse mixin delivered a press; until then (mixin failed to apply) key state is the fallback. */
+    // Physical mouse clicks and attack / use key presses are counted apart: a key bound to the keyboard is not a
+    // click, and a click while attack is rebound is not an attack. Timestamps (ms) in fixed rings, nothing per frame.
+    private static final int LEFT = 0;
+    private static final int RIGHT = 1;
+    private static final int ATTACK = 2;
+    private static final int USE = 3;
+    private static final long[][] PRESSES = new long[4][32];
+    private static final int[] HEADS = new int[4];
+    /** True once the mouse mixin delivered a button; until then (mixin failed to apply) key state is the fallback. */
     private static boolean rawMouse;
-    private static boolean leftDown;
-    private static boolean rightDown;
+    private static final boolean[] MOUSE_HELD = new boolean[2];
+    private static boolean attackDown;
+    private static boolean useDown;
 
-    /** A physical mouse press (from the mouse mixin): button 0 is left, 1 is right. Counts real clicks, not key state. */
-    public static void click(int button) {
+    /** A physical mouse button going down or up (from the mouse mixin): 0 is left, 1 is right. */
+    public static void mouse(int button, boolean down) {
         rawMouse = true;
-        if (MinecraftClient.getInstance().currentScreen == null) {
+        if (button != LEFT && button != RIGHT) {
+            return;
+        }
+        MOUSE_HELD[button] = down;
+        if (down && MinecraftClient.getInstance().currentScreen == null) {
             record(button);
         }
     }
 
-    private static void record(int button) {
-        long now = System.currentTimeMillis();
-        if (button == 0) {
-            LEFT[leftHead++ & 31] = now;
-        } else if (button == 1) {
-            RIGHT[rightHead++ & 31] = now;
-        }
+    private static void record(int ring) {
+        PRESSES[ring][HEADS[ring]++ & 31] = System.currentTimeMillis();
     }
 
     /**
-     * Counts presses of attack / use when they are bound to a keyboard key (mouse buttons arrive through
-     * {@link #click}). Runs every frame: sampling once per tick would cap the reading at 10 clicks per second.
+     * Counts attack / use key presses, however they are bound. Runs every frame: sampling once per tick would cap the
+     * reading at 10 per second.
      */
     private static void sampleClicks(MinecraftClient mc) {
-        boolean l = mc.options.attackKey.isPressed() && !(rawMouse && mouseBound(mc.options.attackKey));
-        boolean r = mc.options.useKey.isPressed() && !(rawMouse && mouseBound(mc.options.useKey));
-        if (l && !leftDown) {
-            record(0);
+        boolean a = mc.options.attackKey.isPressed();
+        boolean u = mc.options.useKey.isPressed();
+        if (a && !attackDown) {
+            record(ATTACK);
+            if (!rawMouse && mouseBound(mc.options.attackKey)) {
+                record(LEFT);
+            }
         }
-        if (r && !rightDown) {
-            record(1);
+        if (u && !useDown) {
+            record(USE);
+            if (!rawMouse && mouseBound(mc.options.useKey)) {
+                record(RIGHT);
+            }
         }
-        leftDown = l;
-        rightDown = r;
+        attackDown = a;
+        useDown = u;
+    }
+
+    private static boolean mouseHeld(MinecraftClient mc, int button) {
+        return rawMouse ? MOUSE_HELD[button]
+                : (button == LEFT ? mc.options.attackKey : mc.options.useKey).isPressed();
     }
 
     private static boolean mouseBound(net.minecraft.client.option.KeyBinding key) {
         return key.getBoundKeyTranslationKey().startsWith("key.mouse");
     }
 
-    private static int cps(long[] ring) {
+    private static int rate(int ring) {
         long cutoff = System.currentTimeMillis() - 1000L;
         int n = 0;
-        for (long t : ring) {
+        for (long t : PRESSES[ring]) {
             if (t > cutoff) {
                 n++;
             }
@@ -101,7 +115,7 @@ public final class HudOverlay {
                 return (e == null ? 0 : e.getLatency()) + " ms";
             }
             case 4:
-                return cps(LEFT) + " | " + cps(RIGHT) + " CPS";
+                return rate(LEFT) + " | " + rate(RIGHT) + " CPS";
             case 5:
                 return String.format("%02d:%02d", LocalTime.now().getHour(), LocalTime.now().getMinute());
             case 6: {
@@ -109,10 +123,10 @@ public final class HudOverlay {
                 return "" + key(o.forwardKey.isPressed(), 'W') + ' ' + key(o.leftKey.isPressed(), 'A') + ' '
                         + key(o.backKey.isPressed(), 'S') + ' ' + key(o.rightKey.isPressed(), 'D');
             }
-            default: {
-                var o = mc.options;
-                return (o.attackKey.isPressed() ? "[LMB]" : " LMB ") + ' ' + (o.useKey.isPressed() ? "[RMB]" : " RMB ");
-            }
+            case 7:
+                return (mouseHeld(mc, LEFT) ? "[LMB]" : " LMB ") + ' ' + (mouseHeld(mc, RIGHT) ? "[RMB]" : " RMB ");
+            default:
+                return "Attack " + rate(ATTACK) + " | Use " + rate(USE) + " /s";
         }
     }
 
@@ -143,7 +157,7 @@ public final class HudOverlay {
         if (mc.player == null || mc.currentScreen instanceof HudEditScreen) {
             return;
         }
-        if (WingConfig.hudOn[4] || WingConfig.hudOn[7]) {
+        if (WingConfig.hudOn[4] || WingConfig.hudOn[7] || WingConfig.hudOn[8]) {
             sampleClicks(mc);
         }
         for (int i = 0; i < NAMES.length; i++) {
@@ -256,8 +270,8 @@ public final class HudOverlay {
         ctx.fill(0, 0, MOUSE_WIDTH, MOUSE_HEIGHT, 0xD20B0B10);
         ctx.fill(0, 0, MOUSE_WIDTH, 1, 0x664A4A56);
         ctx.fill(0, MOUSE_HEIGHT - 1, MOUSE_WIDTH, MOUSE_HEIGHT, Ui.accent());
-        drawMouseButton(ctx, mc, 3, 2, "LMB", mc.options.attackKey.isPressed());
-        drawMouseButton(ctx, mc, 39, 2, "RMB", mc.options.useKey.isPressed());
+        drawMouseButton(ctx, mc, 3, 2, "LMB", mouseHeld(mc, LEFT));
+        drawMouseButton(ctx, mc, 39, 2, "RMB", mouseHeld(mc, RIGHT));
         matrices.popMatrix();
     }
 
@@ -266,7 +280,7 @@ public final class HudOverlay {
         boolean left = label.equals("LMB");
         ctx.fill(x, y, x + 34, y + 14, 0xFF484853);
         ctx.fill(x + 1, y + 1, x + 33, y + 13, press(left ? 5 : 6, pressed));
-        int rate = cps(left ? LEFT : RIGHT);
+        int rate = rate(left ? LEFT : RIGHT);
         String shown = rate > 0 ? label.charAt(0) + " " + rate : label;
         int text = pressed ? Ui.onAccent() : 0xFFB9B9C4;
         ctx.drawText(mc.textRenderer, shown, x + 17 - mc.textRenderer.getWidth(shown) / 2, y + 3, text, false);

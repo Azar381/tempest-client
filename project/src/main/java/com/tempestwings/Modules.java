@@ -17,8 +17,8 @@ public final class Modules {
     public static final List<Mod> ALL = new ArrayList<>();
 
     private static final String[] HUD_ABOUT = {"Frames per second", "Your block position", "Horizontal speed",
-            "Latency to the server", "Left and right clicks per second", "Real clock time", "Movement keys held",
-            "Attack and use buttons held"};
+            "Latency to the server", "Physical mouse clicks per second", "Real clock time", "Movement keys held",
+            "Left and right mouse buttons, with their click rate", "Attack and use key presses per second"};
 
     static {
         add("Elytra texture", "Textures", "Draw the animated wings on your elytra",

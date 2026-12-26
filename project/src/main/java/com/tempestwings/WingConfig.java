@@ -119,9 +119,9 @@ public final class WingConfig {
     public static String camSequence = CameraPath.DEFAULT_TEXT;
 
     // ---- HUD (FPS, coordinates, speed): on/off and position in GUI-scaled pixels ----
-    public static final boolean[] hudOn = new boolean[8];
-    public static final int[] hudX = {6, 6, 6, 6, 6, 6, 6, 6};
-    public static final int[] hudY = {6, 20, 34, 48, 62, 76, 90, 138};
+    public static final boolean[] hudOn = new boolean[9];
+    public static final int[] hudX = {6, 6, 6, 6, 6, 6, 6, 6, 6};
+    public static final int[] hudY = {6, 20, 34, 48, 62, 76, 90, 138, 158};
     /** Size of every HUD box in percent. */
     public static int hudScalePct = 100;
 
@@ -624,7 +624,7 @@ public final class WingConfig {
 
     // slot 6 (WASD keycaps) is 44 high, so slot 7 starts below it
     private static int defaultHudY(int i) {
-        return i == 7 ? 138 : 6 + 14 * i;
+        return i == 7 ? 138 : i == 8 ? 158 : 6 + 14 * i;
     }
 
     private static boolean bool(Properties p, String key, boolean def) {

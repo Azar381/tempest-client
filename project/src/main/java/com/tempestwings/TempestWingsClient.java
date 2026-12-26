@@ -2,6 +2,7 @@ package com.tempestwings;
 
 import java.util.List;
 
+import org.slf4j.LoggerFactory;
 import org.lwjgl.glfw.GLFW;
 
 import net.fabricmc.api.ClientModInitializer;
@@ -29,6 +30,7 @@ import net.minecraft.util.Identifier;
  * V = next style, G = replay the reveal. Keys can be changed in the menu (Settings page) or in vanilla Controls.
  */
 public class TempestWingsClient implements ClientModInitializer {
+    private static int hookWait;
     public static final String MOD_ID = "tempestwings";
 
     private static KeyBinding guiKey;
@@ -106,6 +108,12 @@ public class TempestWingsClient implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(TempestWingsClient::menuChord);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // report once a hook that should have run by now: with defaultRequire 0 it would otherwise fail quietly
+            if (client.world != null && client.currentScreen == null && ++hookWait == 200
+                    && !MixinProof.silent(true).isEmpty()) {
+                LoggerFactory.getLogger("tempestclient").warn("Game hooks that never ran (features inactive): {}",
+                        MixinProof.silent(true));
+            }
             // wing state is keyed by entity id, and ids repeat in the next world: never carry it over
             if (client.world != lastWorld) {
                 lastWorld = client.world;

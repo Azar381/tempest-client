@@ -7,6 +7,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.tempestwings.CinematicCamera;
+import com.tempestwings.MixinProof;
 
 import net.minecraft.client.render.Camera;
 import net.minecraft.entity.Entity;
@@ -34,6 +35,7 @@ public abstract class CameraMixin {
     @Inject(method = "update(Lnet/minecraft/world/World;Lnet/minecraft/entity/Entity;ZZF)V", at = @At("TAIL"))
     private void tempestclient$cinematic(World area, Entity focusedEntity, boolean thirdPerson, boolean inverseView,
                                          float tickProgress, CallbackInfo ci) {
+        MixinProof.hit(MixinProof.CAMERA);
         if (CinematicCamera.active()
                 && CinematicCamera.apply(tickProgress, pos.x, pos.y, pos.z, getYaw(), getPitch())) {
             setPos(CinematicCamera.outX, CinematicCamera.outY, CinematicCamera.outZ);
