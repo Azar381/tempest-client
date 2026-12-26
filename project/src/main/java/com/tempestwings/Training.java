@@ -1,5 +1,8 @@
 package com.tempestwings;
 
+import io.netty.buffer.Unpooled;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.network.PacketByteBuf;
 import net.minecraft.network.RegistryByteBuf;
 import net.minecraft.network.codec.PacketCodec;
 import net.minecraft.network.packet.CustomPayload;
@@ -8,6 +11,17 @@ import net.minecraft.util.Identifier;
 /** What travels between a TEMPEST client and the training module on a server (also the integrated one). */
 public final class Training {
     private Training() {}
+
+    /** Bytes this compound takes in a packet. */
+    static int wireSize(NbtCompound nbt) {
+        PacketByteBuf buf = new PacketByteBuf(Unpooled.buffer());
+        try {
+            buf.writeNbt(nbt);
+            return buf.readableBytes();
+        } finally {
+            buf.release();
+        }
+    }
 
     public enum Action { SUMMON, UPDATE, RESET, REMOVE, STATS, KIT, SAVE }
 
@@ -30,6 +44,71 @@ public final class Training {
                 v[i] = buf.readVarInt();
             }
             return new Request(action, BotCommand.Settings.of(v));
+        }
+
+        @Override
+        public CustomPayload.Id<? extends CustomPayload> getId() {
+            return ID;
+        }
+    }
+
+    /** New actions go on this channel, so an older server never mistakes one for something else. */
+    public enum KitAction { LIST, SAVE, GIVE, GIVE_MODE, EXPORT, IMPORT }
+
+    /** Client to server. {@code arg} is a saved slot (a mode for GIVE_MODE); {@code data} is the kit for IMPORT. */
+    public record KitRequest(KitAction action, int arg, NbtCompound data) implements CustomPayload {
+        public static final CustomPayload.Id<KitRequest> ID = new CustomPayload.Id<>(Identifier.of("tempestwings", "kit"));
+        public static final PacketCodec<RegistryByteBuf, KitRequest> CODEC =
+                PacketCodec.of(KitRequest::write, KitRequest::read);
+
+        private void write(RegistryByteBuf buf) {
+            buf.writeVarInt(action.ordinal());
+            buf.writeVarInt(arg);
+            buf.writeNbt(data);
+        }
+
+        private static KitRequest read(RegistryByteBuf buf) {
+            int a = buf.readVarInt();
+            KitAction action = a >= 0 && a < KitAction.values().length ? KitAction.values()[a] : KitAction.LIST;
+            int arg = buf.readVarInt();
+            NbtCompound data = buf.readNbt();
+            return new KitRequest(action, arg, data == null ? new NbtCompound() : data);
+        }
+
+        @Override
+        public CustomPayload.Id<? extends CustomPayload> getId() {
+            return ID;
+        }
+    }
+
+    /**
+     * Server to client: what happened. {@code action} is null for a plain message. {@code slots} holds, per saved kit,
+     * the number of stacks, -1 for empty or -2 for unreadable.
+     */
+    public record KitReply(KitAction action, int arg, boolean ok, String message, int[] slots, NbtCompound data)
+            implements CustomPayload {
+        public static final CustomPayload.Id<KitReply> ID =
+                new CustomPayload.Id<>(Identifier.of("tempestwings", "kit_reply"));
+        public static final PacketCodec<RegistryByteBuf, KitReply> CODEC = PacketCodec.of(KitReply::write, KitReply::read);
+
+        private void write(RegistryByteBuf buf) {
+            buf.writeVarInt(action == null ? 0 : action.ordinal() + 1);
+            buf.writeVarInt(arg);
+            buf.writeBoolean(ok);
+            buf.writeString(message);
+            buf.writeIntArray(slots);
+            buf.writeNbt(data);
+        }
+
+        private static KitReply read(RegistryByteBuf buf) {
+            int a = buf.readVarInt();
+            KitAction action = a > 0 && a <= KitAction.values().length ? KitAction.values()[a - 1] : null;
+            int arg = buf.readVarInt();
+            boolean ok = buf.readBoolean();
+            String message = buf.readString();
+            int[] slots = buf.readIntArray();
+            NbtCompound data = buf.readNbt();
+            return new KitReply(action, arg, ok, message, slots, data == null ? new NbtCompound() : data);
         }
 
         @Override

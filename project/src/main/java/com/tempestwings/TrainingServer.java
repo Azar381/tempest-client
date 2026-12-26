@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.nbt.NbtCompound;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.text.Text;
@@ -20,6 +21,16 @@ public final class TrainingServer implements ModInitializer {
     public void onInitialize() {
         PayloadTypeRegistry.playC2S().register(Training.Request.ID, Training.Request.CODEC);
         PayloadTypeRegistry.playS2C().register(Training.Status.ID, Training.Status.CODEC);
+        PayloadTypeRegistry.playC2S().register(Training.KitRequest.ID, Training.KitRequest.CODEC);
+        PayloadTypeRegistry.playS2C().register(Training.KitReply.ID, Training.KitReply.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(Training.KitRequest.ID, (request, context) -> {
+            Training.KitReply reply =
+                    kit(context.server(), context.player(), request.action(), request.arg(), request.data());
+            if (request.action() != Training.KitAction.LIST) {
+                context.player().sendMessage(Text.literal(reply.message()), true);
+            }
+            ServerPlayNetworking.send(context.player(), reply);
+        });
         ServerPlayNetworking.registerGlobalReceiver(Training.Request.ID,
                 (request, context) -> handle(context.server(), context.player(), request));
 
@@ -37,12 +48,25 @@ public final class TrainingServer implements ModInitializer {
     }
 
     private static void handle(MinecraftServer server, ServerPlayerEntity player, Training.Request request) {
-        String refused = refusal(server, player);
-        if (refused != null) {
-            player.sendMessage(Text.literal(refused), true);
+        BotCommand.Settings settings = request.settings().clamped();
+        // your own kits are not a bot session: they do not need you to be alone, or the bot to be free
+        int slot = BotCommand.savedSlot(settings.gear());
+        if (request.action() == Training.Action.SAVE) {
+            if (slot >= 0) {
+                tell(player, kit(server, player, Training.KitAction.SAVE, slot, new NbtCompound()).message());
+            }
             return;
         }
-        BotCommand.Settings settings = request.settings().clamped();
+        if (request.action() == Training.Action.KIT) {
+            tell(player, kit(server, player, slot >= 0 ? Training.KitAction.GIVE : Training.KitAction.GIVE_MODE,
+                    slot >= 0 ? slot : settings.mode(), new NbtCompound()).message());
+            return;
+        }
+        String refused = refusal(server, player);
+        if (refused != null) {
+            tell(player, refused);
+            return;
+        }
         switch (request.action()) {
             case SUMMON -> PracticeBot.summon(server, player, settings);
             case UPDATE -> PracticeBot.update(player.getUuid(), settings);
@@ -50,66 +74,121 @@ public final class TrainingServer implements ModInitializer {
                 if (PracticeBot.hasSetup(player.getUuid())) {
                     PracticeBot.resetRound(server);
                 } else {
-                    player.sendMessage(Text.literal("No practice bot yet: summon one first"), true);
+                    tell(player, "No practice bot yet: summon one first");
                 }
             }
             case REMOVE -> {
                 if (PracticeBot.ownedByOther(player.getUuid())) {
-                    player.sendMessage(Text.literal("That session belongs to someone else"), true);
+                    tell(player, "That session belongs to someone else");
                     return;
                 }
                 PracticeBot.clear(server);
                 PracticeBot.sendStatus(player);
-                player.sendMessage(Text.literal("Practice bot removed"), true);
+                tell(player, "Practice bot removed");
             }
             case STATS -> {
                 PracticeBot.sendStatus(player);
                 player.sendMessage(Text.literal(PracticeBot.statsLine()), false);
             }
-            case SAVE -> {
-                int slot = BotCommand.savedSlot(settings.gear());
-                if (slot >= 0) {
-                    save(player, slot);
-                }
-            }
-            // runs on the server, not as a chat command, so a long /item line is never dropped on the way
-            case KIT -> {
-                if (!server.getPlayerManager().isOperator(player.getPlayerConfigEntry())) {
-                    player.sendMessage(Text.literal("Give kit needs cheats on (operator rights)"), true);
-                    return;
-                }
-                int slot = BotCommand.savedSlot(settings.gear());
-                if (slot >= 0) {
-                    Loadout saved = Loadout.read(player, slot);
-                    if (saved != null) {
-                        saved.give(player);
-                    }
-                    player.sendMessage(Text.literal("Saved kit " + (slot + 1) + (saved != null ? " given" : " is empty")),
-                            true);
-                    return;
-                }
-                // by name: /clear takes players only and refuses a UUID selector
-                for (String command : Kits.commands(settings.mode(), player.getName().getString())) {
-                    server.getCommandManager().parseAndExecute(server.getCommandSource(), command);
-                }
-                player.sendMessage(Text.literal(BotCommand.MODES.get(settings.mode()) + " kit given"), true);
-            }
+            case SAVE, KIT -> throw new IllegalStateException("handled above");
         }
     }
 
-    private static void save(ServerPlayerEntity player, int slot) {
-        Loadout mine = Loadout.of(player);
-        String said = "Saved kit " + (slot + 1) + " saved";
-        if (mine.isEmpty()) {
-            said = "You carry nothing: saved kit " + (slot + 1) + " is unchanged";
-        } else {
+    /** Says something on the action bar and in the menu, which covers the action bar. */
+    static void tell(ServerPlayerEntity player, String message) {
+        player.sendMessage(Text.literal(message), true);
+        if (ServerPlayNetworking.canSend(player, Training.KitReply.ID)) {
+            ServerPlayNetworking.send(player,
+                    new Training.KitReply(null, 0, false, message, new int[0], new NbtCompound()));
+        }
+    }
+
+    private static Training.KitReply kit(MinecraftServer server, ServerPlayerEntity player, Training.KitAction action,
+                                         int arg, NbtCompound data) {
+        boolean operator = server.getPlayerManager().isOperator(player.getPlayerConfigEntry());
+        if (server.isDedicated() ? !operator : !server.isHost(player.getPlayerConfigEntry())) {
+            return reply(player, action, arg, false, server.isDedicated()
+                    ? "Kits need operator rights on this server" : "Only the host can use kits in this world", false);
+        }
+        boolean changesItems = action == Training.KitAction.GIVE || action == Training.KitAction.GIVE_MODE
+                || action == Training.KitAction.IMPORT;
+        if (changesItems && !operator) {
+            return reply(player, action, arg, false,
+                    "Needs cheats on (operator rights): in singleplayer use Open to LAN, Allow Commands", true);
+        }
+        int slot = Math.max(0, Math.min(BotCommand.SAVED_KITS - 1, arg));
+        String name = "Saved kit " + (slot + 1);
+        try {
+            switch (action) {
+                case LIST -> {
+                    return reply(player, action, arg, true, "", true);
+                }
+                case SAVE -> {
+                    Loadout mine = Loadout.of(player);
+                    if (mine.isEmpty()) {
+                        return reply(player, action, slot, false, "You carry nothing: " + name + " is unchanged", true);
+                    }
+                    mine.save(player, slot);
+                    return reply(player, action, slot, true, name + " saved (" + mine.size() + " stacks)", true);
+                }
+                case GIVE -> {
+                    Loadout saved = Loadout.read(player, slot);
+                    if (saved == null) {
+                        return reply(player, action, slot, false, name + " is empty", true);
+                    }
+                    saved.give(player);
+                    return reply(player, action, slot, true, name + " restored (" + saved.size() + " stacks)", true);
+                }
+                case GIVE_MODE -> {
+                    int mode = BotCommand.clamp(arg, BotCommand.MODES);
+                    // by name: /clear takes players only and refuses a UUID selector
+                    for (String command : Kits.commands(mode, player.getName().getString())) {
+                        server.getCommandManager().parseAndExecute(server.getCommandSource(), command);
+                    }
+                    return reply(player, action, mode, true, BotCommand.MODES.get(mode) + " kit given", true);
+                }
+                case EXPORT -> {
+                    Loadout saved = Loadout.read(player, slot);
+                    if (saved == null) {
+                        return reply(player, action, slot, false, name + " is empty", true);
+                    }
+                    NbtCompound out = saved.toNbt(player.getRegistryManager());
+                    if (Training.wireSize(out) > 1_000_000) {
+                        return reply(player, action, slot, false, name + " is too large to export", true);
+                    }
+                    return new Training.KitReply(action, slot, true, name + " exported", states(player), out);
+                }
+                case IMPORT -> {
+                    // parsed in full before anything is written, so a bad file leaves the old kit
+                    Loadout in = Loadout.fromNbt(data, player.getRegistryManager());
+                    in.save(player, slot);
+                    return reply(player, action, slot, true, name + " imported (" + in.size() + " stacks)", true);
+                }
+            }
+        } catch (java.io.IOException e) {
+            String kept = action == Training.KitAction.GIVE ? "Your inventory is unchanged" : "The old kit is unchanged";
+            return reply(player, action, slot, false, name + " failed: " + e.getMessage() + ". " + kept, true);
+        }
+        throw new IllegalStateException("unknown kit action " + action);
+    }
+
+    private static Training.KitReply reply(ServerPlayerEntity player, Training.KitAction action, int arg, boolean ok,
+                                           String message, boolean allowed) {
+        return new Training.KitReply(action, arg, ok, message, allowed ? states(player) : new int[0],
+                new NbtCompound());
+    }
+
+    private static int[] states(ServerPlayerEntity player) {
+        int[] out = new int[BotCommand.SAVED_KITS];
+        for (int i = 0; i < out.length; i++) {
             try {
-                mine.save(player, slot);
+                Loadout l = Loadout.read(player, i);
+                out[i] = l == null ? -1 : l.size();
             } catch (java.io.IOException e) {
-                said = "Could not save the kit: " + e.getMessage();
+                out[i] = -2;
             }
         }
-        player.sendMessage(Text.literal(said), true);
+        return out;
     }
 
     private static String refusal(MinecraftServer server, ServerPlayerEntity player) {

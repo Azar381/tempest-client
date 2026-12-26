@@ -171,6 +171,26 @@ public class WingsScreen extends Screen {
         }
     }
 
+    /** Text that changes while the menu is open, wrapped over up to three lines. */
+    private static final class Live extends Row {
+        final Supplier<String> value;
+
+        Live(Supplier<String> value) {
+            super("");
+            this.value = value;
+        }
+
+        @Override
+        int height() {
+            return 34;
+        }
+
+        @Override
+        boolean setting() {
+            return false;
+        }
+    }
+
     private static final class Toggle extends Row {
         final BooleanSupplier get;
         final Consumer<Boolean> set;
@@ -383,9 +403,12 @@ public class WingsScreen extends Screen {
     private int contentLeft;
     private int contentWidth;
 
+    private static int kitFileSlot;
+
     public WingsScreen() {
         super(Text.literal("TEMPEST CLIENT"));
         buildRows();
+        PvpBot.refreshKits();
     }
 
     @Override
@@ -507,6 +530,7 @@ public class WingsScreen extends Screen {
                 : "None"));
         train.add(new Info("Rounds won / lost", () -> PvpBot.status().wins() + " / " + PvpBot.status().losses()));
         train.add(new Info("All time won / lost", () -> WingConfig.trainWins + " / " + WingConfig.trainLosses));
+        train.add(new Live(PvpBot::kitNotice));
         train.add(new Action("Bot", "Summon bot", () -> PvpBot.summon(MinecraftClient.getInstance())));
         train.add(new Action("Round", "Reset round", () -> PvpBot.resetRound(MinecraftClient.getInstance()), true));
         train.add(new Action("Stats", "Show stats", () -> PvpBot.stats(MinecraftClient.getInstance()), true));
@@ -557,13 +581,23 @@ public class WingsScreen extends Screen {
         train.add(new Action("My kit", "Give kit", () -> PvpBot.giveKit(MinecraftClient.getInstance())));
         train.add(new Note("Give kit needs cheats on and replaces your whole inventory. A crystal you hit yourself "
                 + "breaks blocks."));
+        train.add(new Live(PvpBot::kitNotice));
         for (int i = 0; i < BotCommand.SAVED_KITS; i++) {
             int slot = i;
-            train.add(new Action("Saved kit " + (i + 1), "Save my inventory",
+            train.add(new Info("Saved kit " + (i + 1), () -> PvpBot.kitState(slot)));
+            train.add(new Action("Store in kit " + (i + 1), "Save my inventory",
                     () -> PvpBot.saveKit(MinecraftClient.getInstance(), slot), true));
         }
-        train.add(new Note("Save stores what you carry and wear. Get it back under Player kit, or give it to the bot "
-                + "under Bot gear."));
+        train.add(new Note("Saved kits live on the world's computer: every singleplayer world shares them, each server "
+                + "keeps its own. Get one back under Player kit, or give it to the bot under Bot gear."));
+        train.add(new Choice("Kit file", () -> List.of("Kit 1", "Kit 2", "Kit 3"), () -> kitFileSlot,
+                i -> kitFileSlot = i));
+        train.add(new Action("To a file", "Export", () -> PvpBot.exportKit(MinecraftClient.getInstance(), kitFileSlot),
+                true));
+        train.add(new Action("From a file", "Import",
+                () -> PvpBot.importKit(MinecraftClient.getInstance(), kitFileSlot), true));
+        train.add(new Note("Files are tempestclient/kits/kit-1.nbt to kit-3.nbt. Copy one to move a kit to another "
+                + "server or computer. Import needs cheats on."));
 
         List<Row> rec = new ArrayList<>();
         rec.add(new Section("Recording"));
@@ -1511,6 +1545,13 @@ public class WingsScreen extends Screen {
             ctx.fill(x + 1, y + 5, x + 3, y + 7, c(Ui.alpha(acc, 0.5f)));
             for (int i = 0; i < n.lines.size(); i++) {
                 text(ctx, n.lines.get(i), x + 9, y + 3 + 10 * i, th[5]);
+            }
+            return;
+        }
+        if (r instanceof Live live) {
+            var lines = textRenderer.wrapLines(Text.literal(Lang.tr(live.value.get())), w - 12);
+            for (int i = 0; i < Math.min(3, lines.size()); i++) {
+                ctx.drawText(textRenderer, lines.get(i), x + 9, y + 3 + 10 * i, c(th[5]), false);
             }
             return;
         }

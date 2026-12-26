@@ -34,20 +34,20 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.math.BlockPos;
 
 public class SmokeTest implements FabricClientGameTest {
-    private static void say(String s) {
+    static void say(String s) {
         System.out.println("SMOKE " + s);
     }
 
     private static final List<String> FAILURES = new ArrayList<>();
 
-    private static void check(boolean ok, String what) {
+    static void check(boolean ok, String what) {
         say((ok ? "PASS " : "FAIL ") + what);
         if (!ok) {
             FAILURES.add(what);
         }
     }
 
-    private static ServerPlayerEntity player(MinecraftServer s) {
+    static ServerPlayerEntity player(MinecraftServer s) {
         return s.getPlayerManager().getPlayerList().get(0);
     }
 
@@ -61,7 +61,7 @@ public class SmokeTest implements FabricClientGameTest {
         return out;
     }
 
-    private static MannequinEntity bot(MinecraftServer s) {
+    static MannequinEntity bot(MinecraftServer s) {
         for (Entity e : tagged(s)) {
             if (e instanceof MannequinEntity m) {
                 return m;
@@ -110,11 +110,13 @@ public class SmokeTest implements FabricClientGameTest {
             styles();
             bots(ctx, server);
             kits(ctx, server);
+            KitTest.singleplayer(ctx, server);
             adaptive(ctx, server);
             menu(ctx);
             totems(ctx, server);
-            say("DONE");
         }
+        KitTest.dedicated(ctx);
+        say("DONE");
         // thrown at the end so one run reports every failed check
         if (!FAILURES.isEmpty()) {
             throw new AssertionError("smoke checks failed: " + FAILURES);

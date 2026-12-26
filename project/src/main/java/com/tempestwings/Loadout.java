@@ -1,10 +1,10 @@
 package com.tempestwings;
 
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,6 +24,7 @@ import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.NbtSizeTracker;
 import net.minecraft.potion.Potions;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryWrapper;
 import net.minecraft.server.network.ServerPlayerEntity;
 
 /**
@@ -77,9 +78,10 @@ final class Loadout {
         return !find(s -> id(s).equals(item)).isEmpty();
     }
 
-    private static boolean isWeapon(ItemStack stack) {
+    static boolean isWeapon(ItemStack stack) {
         String id = id(stack);
-        return id.equals("mace") || id.endsWith("_sword") || id.endsWith("_axe") || id.endsWith("_spear");
+        return id.equals("mace") || id.equals("trident") || id.endsWith("_sword") || id.endsWith("_axe")
+                || id.endsWith("_spear");
     }
 
     /** What to fight with on the ground: an axe or spear for those styles, else a sword, else any weapon. */
@@ -87,6 +89,11 @@ final class Loadout {
         String want = behaviour == BotCommand.AXE ? "_axe" : behaviour == BotCommand.SPEAR ? "_spear" : "_sword";
         ItemStack found = find(s -> id(s).endsWith(want));
         return found.isEmpty() ? find(Loadout::isWeapon) : found;
+    }
+
+    /** For a copied loadout: what you held if it fights, else a weapon you carry, else nothing. Never an invented one. */
+    ItemStack copiedWeapon(ItemStack held, int behaviour) {
+        return isWeapon(held) ? held.copy() : weapon(behaviour);
     }
 
     /** The Density mace if there is one, else any mace. */
@@ -103,9 +110,10 @@ final class Loadout {
         }).isEmpty();
     }
 
-    /** The practice mode these items are for. */
-    int detect() {
-        String first = stacks.values().stream().filter(Loadout::isWeapon).map(Loadout::id).findFirst().orElse("");
+    /** The practice mode these items are for; a weapon in {@code held} outranks the leftmost one. */
+    int detect(ItemStack held) {
+        String first = isWeapon(held) ? id(held)
+                : stacks.values().stream().filter(Loadout::isWeapon).map(Loadout::id).findFirst().orElse("");
         return BotCommand.detect(stacks.values().stream().map(Loadout::id).collect(Collectors.toSet()), first,
                 hasHealingSplash());
     }
@@ -134,51 +142,73 @@ final class Loadout {
         });
     }
 
-    private static Path file(ServerPlayerEntity player, int slot) {
+    static Path file(ServerPlayerEntity player, int slot) {
         return FabricLoader.getInstance().getConfigDir().resolve("tempestclient-kits")
                 .resolve(player.getUuid() + "-" + (slot + 1) + ".nbt");
     }
 
-    void save(ServerPlayerEntity player, int slot) throws IOException {
-        var ops = player.getRegistryManager().getOps(NbtOps.INSTANCE);
-        NbtCompound root = new NbtCompound();
-        for (var e : stacks.entrySet()) {
-            NbtElement nbt = ItemStack.CODEC.encodeStart(ops, e.getValue()).result()
-                    .orElseThrow(() -> new IOException("cannot store " + id(e.getValue())));
-            root.put(e.getKey(), nbt);
-        }
-        Path file = file(player, slot);
-        Files.createDirectories(file.getParent());
-        // written beside, then swapped in: a failed save leaves the old kit
-        Path part = file.resolveSibling(file.getFileName() + ".part");
-        NbtIo.writeCompressed(root, part);
-        Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
+    int size() {
+        return stacks.size();
     }
 
-    /** The saved kit, or null when the slot is empty or unreadable. */
-    static Loadout read(ServerPlayerEntity player, int slot) {
+    /** Every stack through the game's own codec (components, enchantments, damage, contents). All or nothing. */
+    NbtCompound toNbt(RegistryWrapper.WrapperLookup registries) throws IOException {
+        var ops = registries.getOps(NbtOps.INSTANCE);
+        NbtCompound root = new NbtCompound();
+        for (var e : stacks.entrySet()) {
+            var encoded = ItemStack.CODEC.encodeStart(ops, e.getValue());
+            NbtElement nbt = encoded.result().orElseThrow(() -> new IOException("cannot store " + id(e.getValue())));
+            root.put(e.getKey(), nbt);
+        }
+        return root;
+    }
+
+    /** The reverse of {@link #toNbt}. An entry that cannot be read fails the whole kit: nothing is dropped quietly. */
+    static Loadout fromNbt(NbtCompound root, RegistryWrapper.WrapperLookup registries) throws IOException {
+        var ops = registries.getOps(NbtOps.INSTANCE);
+        Loadout l = new Loadout();
+        for (String slot : root.getKeys()) {
+            if (!WORN.contains(slot) && !slot.matches("[0-9]|[12][0-9]|3[0-5]")) {
+                throw new IOException("unknown slot " + slot);
+            }
+            ItemStack stack = ItemStack.CODEC.parse(ops, root.get(slot)).result()
+                    .orElseThrow(() -> new IOException("the item in slot " + slot + " cannot be read"));
+            l.put(slot, stack);
+        }
+        if (l.isEmpty()) {
+            throw new IOException("the kit holds nothing");
+        }
+        return l;
+    }
+
+    void save(ServerPlayerEntity player, int slot) throws IOException {
+        NbtCompound root = toNbt(player.getRegistryManager());
+        Path file = file(player, slot);
+        Files.createDirectories(file.getParent());
+        // written beside, then swapped in: a failed or interrupted save leaves the old kit
+        writeAtomically(root, file);
+    }
+
+    static void writeAtomically(NbtCompound root, Path file) throws IOException {
+        Path part = file.resolveSibling(file.getFileName() + ".part");
+        NbtIo.writeCompressed(root, part);
+        try {
+            Files.move(part, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    /** The saved kit, or null when the slot is empty. Throws when a file is there but cannot be read in full. */
+    static Loadout read(ServerPlayerEntity player, int slot) throws IOException {
         Path file = file(player, slot);
         if (!Files.exists(file)) {
             return null;
         }
         try {
-            NbtCompound root = NbtIo.readCompressed(file, NbtSizeTracker.ofUnlimitedBytes());
-            var ops = player.getRegistryManager().getOps(NbtOps.INSTANCE);
-            Loadout l = new Loadout();
-            List<String> slots = new ArrayList<>();
-            for (int i = 0; i < 36; i++) {
-                slots.add(Integer.toString(i));
-            }
-            slots.addAll(WORN);
-            for (String s : slots) {
-                NbtElement nbt = root.get(s);
-                if (nbt != null) {
-                    ItemStack.CODEC.parse(ops, nbt).result().ifPresent(stack -> l.put(s, stack));
-                }
-            }
-            return l.isEmpty() ? null : l;
-        } catch (IOException e) {
-            return null;
+            return fromNbt(NbtIo.readCompressed(file, NbtSizeTracker.of(16L << 20)), player.getRegistryManager());
+        } catch (RuntimeException e) { // damaged NBT is reported unchecked
+            throw new IOException("the file is damaged", e);
         }
     }
 }

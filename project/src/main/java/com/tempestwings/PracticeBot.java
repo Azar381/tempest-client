@@ -79,10 +79,13 @@ final class PracticeBot {
     private static int wins;
     private static int losses;
 
-    /** What the round was started with, so a reset can start the same fight again. */
-    private record Setup(UUID owner, int tier, int mode, int gear, float health) {
+    /**
+     * What the round was started with, so a reset can start the same fight again. {@code own} (your gear or a saved kit,
+     * else null) and {@code held} are captured once, at summon: later rounds do not look at your inventory again.
+     */
+    private record Setup(UUID owner, int tier, int mode, int gear, float health, Loadout own, ItemStack held) {
         Setup withTier(int next) {
-            return new Setup(owner, next, mode, gear, health);
+            return new Setup(owner, next, mode, gear, health, own, held);
         }
     }
 
@@ -119,6 +122,9 @@ final class PracticeBot {
     private final boolean hasWindCharges;
     private final boolean hasRockets;
     private boolean drawingBow;
+    /** Dressed from your own gear: the off hand is exactly what was captured. */
+    private final boolean copied;
+    private final ItemStack offhand;
     private final BotCommand.Tier tier;
     private final BotBrain brain;
     private final ThreadLocalRandom random = ThreadLocalRandom.current();
@@ -147,8 +153,10 @@ final class PracticeBot {
         this.bot = bot;
         this.kit = kit;
         this.weapon = weapon;
+        this.copied = setup.gear() == BotCommand.COPY_GEAR;
+        this.offhand = bot.getOffHandStack().copy();
         ItemStack smash = load.mace();
-        this.mace = smash.isEmpty() ? stack("mace") : smash;
+        this.mace = !smash.isEmpty() ? smash : setup.own() != null ? weapon : stack("mace");
         ItemStack chop = load.find(i -> Loadout.id(i).endsWith("_axe"));
         this.axe = chop.isEmpty() ? null : chop;
         ItemStack ranged = load.find(i -> i.isOf(Items.BOW) || i.isOf(Items.CROSSBOW));
@@ -171,7 +179,24 @@ final class PracticeBot {
     static void summon(MinecraftServer server, ServerPlayerEntity player, BotCommand.Settings s) {
         removeAll(server);
         live = s;
-        setup = new Setup(player.getUuid(), s.tier(), s.mode(), s.gear(), s.health());
+        Loadout own = null;
+        ItemStack held = ItemStack.EMPTY;
+        int slot = BotCommand.savedSlot(s.gear());
+        if (slot >= 0) {
+            String why = "is empty";
+            try {
+                own = Loadout.read(player, slot);
+            } catch (java.io.IOException e) {
+                why = "is unreadable (" + e.getMessage() + ")";
+            }
+            if (own == null) {
+                TrainingServer.tell(player, "Saved kit " + (slot + 1) + " " + why + ": the bot uses the mode's kit");
+            }
+        } else if (s.gear() == BotCommand.COPY_GEAR) {
+            own = Loadout.of(player);
+            held = player.getMainHandStack().copy();
+        }
+        setup = new Setup(player.getUuid(), s.tier(), s.mode(), s.gear(), s.health(), own, held);
         wins = 0;
         losses = 0;
         round = 1;
@@ -214,20 +239,9 @@ final class PracticeBot {
         if (bot == null) {
             return;
         }
-        int picked = BotCommand.clamp(s.mode(), BotCommand.MODES);
-        int slot = BotCommand.savedSlot(s.gear());
-        Loadout own = null;
-        if (slot >= 0) {
-            own = Loadout.read(player, slot);
-            if (own == null) {
-                player.sendMessage(Text.literal("Saved kit " + (slot + 1) + " is empty: the bot uses the mode's kit"),
-                        false);
-            }
-        } else if (s.gear() == BotCommand.COPY_GEAR) {
-            own = Loadout.of(player);
-        }
-        // a saved kit says for itself how it fights
-        int kit = own != null && slot >= 0 ? own.detect() : picked;
+        Loadout own = s.own();
+        // your gear or a saved kit says for itself how it fights
+        int kit = own != null ? own.detect(s.held()) : BotCommand.clamp(s.mode(), BotCommand.MODES);
         int m = BotCommand.behaviour(kit);
         Loadout load = own != null ? own : fromKit(world, kit, BotCommand.material(s.gear(), kit));
 
@@ -246,9 +260,11 @@ final class PracticeBot {
         bot.addCommandTag(BotCommand.TAG);
         bot.getAttributeInstance(EntityAttributes.MAX_HEALTH).setBaseValue(s.health());
         bot.setHealth(s.health());
-        ItemStack weapon = dress(world, bot, player, s, kit, m, load);
+        ItemStack weapon = dress(bot, s, m, load);
         String held = Loadout.id(weapon);
-        String material = held.startsWith("netherite") ? "netherite" : held.startsWith("iron") ? "iron" : "diamond";
+        // wood, stone, gold and copper hit like iron, the weakest material the damage table has
+        String material = held.startsWith("netherite") ? "netherite" : held.startsWith("diamond") ? "diamond"
+                : s.gear() == BotCommand.COPY_GEAR ? "iron" : held.startsWith("iron") ? "iron" : "diamond";
         PracticeBot practice = new PracticeBot(bot, s, kit, m, material, weapon, load);
         world.spawnEntity(bot);
         current = practice;
@@ -272,8 +288,7 @@ final class PracticeBot {
     }
 
     /** Puts the loadout on the bot and returns what it holds between attacks. */
-    private static ItemStack dress(ServerWorld world, MannequinEntity bot, ServerPlayerEntity player, Setup s, int kit,
-                                   int mode, Loadout load) {
+    private static ItemStack dress(MannequinEntity bot, Setup s, int mode, Loadout load) {
         EquipmentSlot[] armour = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
         if (s.gear() != BotCommand.NO_ARMOR) {
             for (int i = 0; i < armour.length; i++) {
@@ -281,22 +296,22 @@ final class PracticeBot {
             }
         }
         ItemStack off = load.get("offhand");
-        if (off.isEmpty() && s.gear() == BotCommand.COPY_GEAR) {
-            off = fromKit(world, kit, "diamond").get("offhand");
-        }
-        if (off.isEmpty()) {
+        // a copy of your gear keeps an empty off hand empty
+        if (off.isEmpty() && s.gear() != BotCommand.COPY_GEAR) {
             off = load.find(i -> i.isOf(Items.TOTEM_OF_UNDYING));
             if (off.isEmpty()) {
                 off = load.find(i -> i.isOf(Items.SHIELD));
             }
         }
         bot.equipStack(EquipmentSlot.OFFHAND, off);
-        ItemStack weapon = load.weapon(mode);
-        if (s.gear() == BotCommand.COPY_GEAR && !player.getMainHandStack().isEmpty()) {
-            weapon = player.getMainHandStack().copy();
-        }
-        if (weapon.isEmpty()) {
-            weapon = stack(BotCommand.weapon(mode, "diamond"));
+        ItemStack weapon;
+        if (s.own() != null) {
+            weapon = load.copiedWeapon(s.held(), mode); // may be nothing: then it fights bare-handed
+        } else {
+            weapon = load.weapon(mode);
+            if (weapon.isEmpty()) {
+                weapon = stack(BotCommand.weapon(mode, "diamond"));
+            }
         }
         bot.equipStack(EquipmentSlot.MAINHAND, weapon.copy());
         return weapon;
@@ -464,7 +479,7 @@ final class PracticeBot {
     }
 
     private boolean usesTotems() {
-        return hasTotems;
+        return copied ? offhand.isOf(Items.TOTEM_OF_UNDYING) : hasTotems;
     }
 
     private void think(ServerWorld world, ServerPlayerEntity target) {
@@ -593,7 +608,9 @@ final class PracticeBot {
     private void restoreTotems() {
         totems = tier.totems();
         totemWait = 0;
-        if (usesTotems()) {
+        if (copied) {
+            bot.equipStack(EquipmentSlot.OFFHAND, offhand.copy());
+        } else if (usesTotems()) {
             bot.equipStack(EquipmentSlot.OFFHAND, stack("totem_of_undying"));
         }
     }
@@ -761,6 +778,9 @@ final class PracticeBot {
             default -> a.axe ? BotCommand.meleeDamage(BotCommand.AXE, material)
                     : a.mace ? BotCommand.smashDamage(0) : BotCommand.meleeDamage(mode, material);
         };
+        if (weapon.isEmpty() && !a.axe && !a.mace) {
+            damage = 1f; // a copied loadout with no weapon punches
+        }
         if (a.swing == BotBrain.Swing.MELEE && !bot.isOnGround() && bot.getVelocity().y < 0) {
             damage *= 1.5f; // falling hit: a critical
             sound(world, SoundEvents.ENTITY_PLAYER_ATTACK_CRIT);
