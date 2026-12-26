@@ -51,6 +51,12 @@ public class WingsScreen extends Screen {
         COMBAT("Combat"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
         SETTINGS("Settings");
 
+        private static final Identifier COMBAT_ICON = Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/combat.png");
+        private static final Identifier VISUALS_ICON = Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/visuals.png");
+        private static final Identifier TEXTURES_ICON = Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/textures.png");
+        private static final Identifier PLAYER_ICON = Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/player.png");
+        private static final Identifier SETTINGS_ICON = Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/settings.png");
+
         final String title;
 
         Page(String title) {
@@ -69,11 +75,11 @@ public class WingsScreen extends Screen {
 
         Identifier icon() {
             return switch (this) {
-                case COMBAT -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/combat.png");
-                case VISUALS -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/visuals.png");
-                case TEXTURES -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/textures.png");
-                case PLAYER -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/player.png");
-                case SETTINGS -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/settings.png");
+                case COMBAT -> COMBAT_ICON;
+                case VISUALS -> VISUALS_ICON;
+                case TEXTURES -> TEXTURES_ICON;
+                case PLAYER -> PLAYER_ICON;
+                case SETTINGS -> SETTINGS_ICON;
             };
         }
     }
