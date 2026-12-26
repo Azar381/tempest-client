@@ -819,6 +819,11 @@ public class WingsScreen extends Screen {
         vis.add(new Slider("Sun ray strength", 0f, 1f, 0.05f, () -> WingConfig.sunRaysStrength,
                 v -> WingConfig.sunRaysStrength = v, WingsScreen::pct));
         vis.add(new Toggle("Fullbright", () -> WingConfig.fullbright, v -> WingConfig.fullbright = v));
+        vis.add(new Choice("Fullbright mode", () -> List.of("Adaptive", "Gamma only", "Night vision only"),
+                () -> WingConfig.fullbrightMode, i -> WingConfig.fullbrightMode = i));
+        vis.add(new Slider("Gamma level", 2f, 16f, 0.5f, () -> WingConfig.fullbrightGamma,
+                v -> WingConfig.fullbrightGamma = v, v -> String.format(Locale.ROOT, "%.1f", v)));
+        vis.add(new Note("Adaptive uses maximum gamma with a hidden night-vision fallback. Gamma only uses this level."));
         vis.add(new Section("Fire"));
         vis.add(new Slider("Fire lowered", 0f, 16f, 1f, () -> WingConfig.fireLowerPx,
                 v -> WingConfig.fireLowerPx = Math.round(v), v -> Math.round(v) + " px"));
