@@ -84,16 +84,13 @@ public final class WingParticles {
             if (s.open < 0.45f) {
                 continue;
             }
-            if (WingConfig.lowLag && (world.getTime() & 1) == 1) {
-                continue; // half the trail particles
-            }
             WingGeometry.Pose pose = s.pose();
             float g = s.glide;
             float open = Math.min(1f, s.open);
             boolean lower = WingConfig.secondPair && style.lowerScale > 0f;
             float scale = WingConfig.scale * s.grow;
             // the bigger the wings are during the reveal, the more they shed
-            float boost = s.revealing() ? 3f : 1f;
+            float boost = (s.revealing() ? 3f : 1f) * (WingConfig.particlePct / 100f);
 
             for (int side = -1; side <= 1; side += 2) {
                 spawn(world, rng, player, style, style.particle, style.particleChance * open * boost * (1f + g * 0.6f),

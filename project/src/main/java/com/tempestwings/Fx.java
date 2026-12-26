@@ -16,13 +16,23 @@ public final class Fx {
 
     /** Particles really created; the smoke test reads this. */
     public static int spawned;
+    private static int budget;
+
+    /** A new client tick: the particle limit counts from zero again. */
+    static void newTick() {
+        budget = WingConfig.particleLimit;
+    }
 
     static void particle(ParticleEffect effect, double x, double y, double z, double vx, double vy, double vz) {
+        if (budget <= 0) {
+            return;
+        }
         ParticleManager manager = MinecraftClient.getInstance().particleManager;
         Particle p = ((ParticleManagerAccessor) manager).tempest$create(effect, x, y, z, vx, vy, vz);
         if (p != null) {
             manager.addParticle(p);
             spawned++;
+            budget--;
         }
     }
 }

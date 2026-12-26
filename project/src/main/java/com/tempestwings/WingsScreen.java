@@ -779,9 +779,24 @@ public class WingsScreen extends Screen {
 
         List<Row> vis = new ArrayList<>();
         vis.add(new Section("Performance"));
+        vis.add(new Choice("Performance profile", () -> List.of(WingConfig.PROFILES), WingConfig::profile,
+                WingConfig::applyProfile));
+        vis.add(new Note("A profile sets every option in this section; changing one of them shows Custom. Ultra Lite, "
+                + "for phones and weak GPUs, also turns the glass blur off. Your effect settings below stay saved."));
         vis.add(new Toggle("Low-lag mode", () -> WingConfig.lowLag, v -> WingConfig.lowLag = v));
-        vis.add(new Note("For phones and weak GPUs: turns off motion blur, bloom, sun rays, enhanced rain and ground mist, "
-                + "and halves the wing particles. Your settings below stay saved."));
+        vis.add(new Note("Turns off motion blur, bloom, sun rays, enhanced rain and ground mist."));
+        vis.add(new Slider("Wing particle density", 25f, 200f, 25f, () -> (float) WingConfig.particlePct,
+                v -> WingConfig.particlePct = Math.round(v), v -> Math.round(v) + "%"));
+        vis.add(new Slider("Particle limit per tick", 20f, 600f, 20f, () -> (float) WingConfig.particleLimit,
+                v -> WingConfig.particleLimit = Math.round(v), v -> Integer.toString(Math.round(v))));
+        List<String> quality = List.of("Low", "Medium", "High");
+        vis.add(new Choice("Motion blur quality", () -> quality, () -> WingConfig.blurQuality,
+                i -> WingConfig.blurQuality = i));
+        vis.add(new Choice("Bloom quality", () -> quality, () -> WingConfig.bloomQuality,
+                i -> WingConfig.bloomQuality = i));
+        vis.add(new Choice("Sun ray quality", () -> quality, () -> WingConfig.sunQuality,
+                i -> WingConfig.sunQuality = i));
+        vis.add(new Toggle("Reduced animation", () -> WingConfig.reducedMotion, v -> WingConfig.reducedMotion = v));
         vis.add(new Section("Motion blur"));
         vis.add(new Toggle("Motion blur", () -> WingConfig.motionBlur, v -> WingConfig.motionBlur = v));
         vis.add(new Slider("Blur strength", 0f, 1f, 0.05f, () -> WingConfig.blurStrength,
@@ -889,9 +904,8 @@ public class WingsScreen extends Screen {
         ui.add(new Section("Liquid Glass"));
         ui.add(new GlassRow());
         ui.add(new Toggle("Glass background blur", () -> WingConfig.glassBlur, v -> WingConfig.glassBlur = v));
-        ui.add(new Toggle("Reduced animation", () -> WingConfig.reducedMotion, v -> WingConfig.reducedMotion = v));
         ui.add(new Note("Point at a colour to try it on, click to keep it. Liquid Glass uses the colour's own accent. "
-                + "Blur strength follows Accessibility, Menu Background Blur."));
+                + "Blur strength follows Accessibility, Menu Background Blur. Reduced animation is under Visuals, Performance."));
         ui.add(new Section("Shape"));
         ui.add(new Slider("Window opacity", 0.5f, 1f, 0.01f, () -> WingConfig.guiOpacity,
                 v -> WingConfig.guiOpacity = v, WingsScreen::pct));

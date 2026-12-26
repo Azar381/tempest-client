@@ -114,6 +114,7 @@ public class SmokeTest implements FabricClientGameTest {
             adaptive(ctx, server);
             menu(ctx);
             camera(ctx, server);
+            performance(ctx);
             totems(ctx, server);
             check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.silent(true)).isEmpty(),
                     "every always-on game hook runs (silent: "
@@ -428,6 +429,103 @@ public class SmokeTest implements FabricClientGameTest {
             }
         }
         ctx.setScreen(() -> null);
+    }
+
+    /** Profiles, the particle limit, effect quality and the background picture loader. */
+    private void performance(ClientGameTestContext ctx) {
+        check(ctx.computeOnClient(mc -> {
+            WingConfig.applyProfile(0);
+            WingConfig.save();
+            WingConfig.applyProfile(2);
+            WingConfig.load();
+            boolean lite = WingConfig.profile() == 0 && WingConfig.lowLag && !WingConfig.glassBlur;
+            WingConfig.particlePct = 75;
+            boolean custom = WingConfig.profile() == 3;
+            WingConfig.applyProfile(1);
+            return lite && custom && WingConfig.profile() == 1 && !WingConfig.lowLag && WingConfig.particlePct == 100;
+        }), "performance profiles apply, survive a reload and show Custom after a change");
+
+        int made = ctx.computeOnClient(mc -> {
+            try {
+                var fx = com.tempestwings.Fx.class;
+                var tick = fx.getDeclaredMethod("newTick");
+                var spawn = fx.getDeclaredMethod("particle", net.minecraft.particle.ParticleEffect.class,
+                        double.class, double.class, double.class, double.class, double.class, double.class);
+                tick.setAccessible(true);
+                spawn.setAccessible(true);
+                WingConfig.particleLimit = 20;
+                tick.invoke(null);
+                int before = com.tempestwings.Fx.spawned;
+                for (int i = 0; i < 50; i++) {
+                    spawn.invoke(null, net.minecraft.particle.ParticleTypes.CRIT, mc.player.getX(), mc.player.getY() + 1,
+                            mc.player.getZ(), 0.0, 0.0, 0.0);
+                }
+                WingConfig.particleLimit = 200;
+                return com.tempestwings.Fx.spawned - before;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        check(made == 20, "the particle limit holds (" + made + " of 50 at a limit of 20)");
+
+        // a shader that fails to compile draws no frames, so each quality must keep drawing
+        ctx.runOnClient(mc -> WingConfig.bloom = true);
+        for (int quality = 0; quality < 3; quality++) {
+            int q = quality;
+            int before = ctx.computeOnClient(mc -> {
+                WingConfig.bloomQuality = q;
+                return com.tempestwings.PostFx.bloomFrames;
+            });
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("n" + q + "_bloom_quality");
+            check(ctx.computeOnClient(mc -> com.tempestwings.PostFx.bloomFrames) > before,
+                    "bloom draws at quality " + q);
+        }
+        ctx.runOnClient(mc -> {
+            WingConfig.bloom = false;
+            WingConfig.bloomQuality = 1;
+        });
+
+        ctx.runOnClient(mc -> {
+            try {
+                var folder = net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir()
+                        .resolve("tempestclient-backgrounds");
+                java.nio.file.Files.createDirectories(folder);
+                var picture = new java.awt.image.BufferedImage(64, 36, java.awt.image.BufferedImage.TYPE_INT_RGB);
+                javax.imageio.ImageIO.write(picture, "png", folder.resolve("smoke-good.png").toFile());
+                java.nio.file.Files.writeString(folder.resolve("smoke-bad.png"), "not a picture");
+                var rescan = Class.forName("com.tempestwings.BgImages").getDeclaredMethod("rescan");
+                rescan.setAccessible(true);
+                rescan.invoke(null);
+                WingConfig.bgImage = "smoke-good.png";
+                WingConfig.bgPreset = 6; // the picture backdrop
+            } catch (ReflectiveOperationException | java.io.IOException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.setScreen(() -> new com.tempestwings.WingsScreen());
+        ctx.waitTicks(30);
+        String good = ctx.computeOnClient(mc -> backgroundStatus());
+        check(good.equals("smoke-good.png (64x36)"), "a background picture loads (" + good + ")");
+        ctx.runOnClient(mc -> WingConfig.bgImage = "smoke-bad.png");
+        ctx.waitTicks(30);
+        String bad = ctx.computeOnClient(mc -> backgroundStatus());
+        check(bad.contains("not a picture"), "a broken picture is reported, not crashed on (" + bad + ")");
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(mc -> {
+            WingConfig.bgImage = "";
+            WingConfig.bgPreset = 0;
+        });
+    }
+
+    private static String backgroundStatus() {
+        try {
+            var status = Class.forName("com.tempestwings.BgImages").getDeclaredField("status");
+            status.setAccessible(true);
+            return (String) status.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** The orbit camera in a small stone room: it must stay inside, and give the perspective back afterwards. */

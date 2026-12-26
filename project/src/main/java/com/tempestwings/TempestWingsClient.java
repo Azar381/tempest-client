@@ -159,6 +159,7 @@ public class TempestWingsClient implements ClientModInitializer {
             while (recordKey.wasPressed()) {
                 Recorder.toggle(client);
             }
+            Fx.newTick();
             WingParticles.tick(client);
             CinematicCamera.tick(client);
             VisualFx.tick(client);

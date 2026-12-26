@@ -64,7 +64,7 @@ public final class WingConfig {
     public static int shieldPct = 100;
     public static int totemPct = 100;
     public static int totemPopPct = 100;
-    /** Switches off the costly effects (blur, bloom, sun rays, rain and mist) and thins the wing particles for a weak GPU or phone. */
+    /** Switches off the costly effects (blur, bloom, sun rays, rain and mist) for a weak GPU or phone. */
     public static boolean lowLag = false;
     public static boolean bloom = false;
     public static float bloomStrength = 0.4f;
@@ -243,6 +243,46 @@ public final class WingConfig {
     public static int glassVariant = 0;
     public static boolean glassBlur = true;
     public static boolean reducedMotion = false;
+
+    // ---- performance: what a profile sets (see applyProfile) ----
+    /** Wing trail particles, percent of the style's normal amount. */
+    public static int particlePct = 100;
+    /** Most particles the mod creates in one tick, all effects together. */
+    public static int particleLimit = 200;
+    /** Texture samples of each screen effect: 0 low, 1 medium, 2 high. */
+    public static int blurQuality = 1;
+    public static int bloomQuality = 1;
+    public static int sunQuality = 1;
+    public static final String[] PROFILES = {"Ultra Lite", "Balanced", "Visual Quality", "Custom"};
+    // lowLag, particlePct, particleLimit, effect quality, reducedMotion, glassBlur
+    private static final int[][] PRESETS = {{1, 50, 40, 0, 1, 0}, {0, 100, 200, 1, 0, 1}, {0, 150, 400, 2, 0, 1}};
+
+    /** The preset the current values match, or 3 (Custom). Derived, so it can never disagree with them. */
+    public static int profile() {
+        for (int i = 0; i < PRESETS.length; i++) {
+            int[] p = PRESETS[i];
+            if (lowLag == (p[0] == 1) && particlePct == p[1] && particleLimit == p[2] && blurQuality == p[3]
+                    && bloomQuality == p[3] && sunQuality == p[3] && reducedMotion == (p[4] == 1)
+                    && glassBlur == (p[5] == 1)) {
+                return i;
+            }
+        }
+        return 3;
+    }
+
+    /** Sets every performance value of a preset; Custom (3) keeps what is there. */
+    public static void applyProfile(int i) {
+        if (i < 0 || i >= PRESETS.length) {
+            return;
+        }
+        int[] p = PRESETS[i];
+        lowLag = p[0] == 1;
+        particlePct = p[1];
+        particleLimit = p[2];
+        blurQuality = bloomQuality = sunQuality = p[3];
+        reducedMotion = p[4] == 1;
+        glassBlur = p[5] == 1;
+    }
     public static int accent = 0;
     public static float guiOpacity = 0.94f;
     public static int guiRadius = 8;
@@ -368,6 +408,12 @@ public final class WingConfig {
 
         motionBlur = bool(p, "motionBlur", true);
         lowLag = bool(p, "lowLag", false);
+        // older configs: low-lag mode also halved the wing particles
+        particlePct = num(p, "particlePct", lowLag ? 50 : 100, 25, 200);
+        particleLimit = num(p, "particleLimit", 200, 20, 600);
+        blurQuality = num(p, "blurQuality", 1, 0, 2);
+        bloomQuality = num(p, "bloomQuality", 1, 0, 2);
+        sunQuality = num(p, "sunQuality", 1, 0, 2);
         bloom = bool(p, "bloom", false);
         bloomStrength = flt(p, "bloomStrength", 0.4f, 0f, 1f);
         sunRays = bool(p, "sunRays", false);
@@ -553,6 +599,9 @@ public final class WingConfig {
         glassVariant = 0;
         glassBlur = true;
         reducedMotion = false;
+        particlePct = 100;
+        particleLimit = 200;
+        blurQuality = bloomQuality = sunQuality = 1;
         accent = 0;
         guiOpacity = 0.94f;
         guiRadius = 8;
@@ -691,6 +740,11 @@ public final class WingConfig {
         p.setProperty("glow", Float.toString(glow));
         p.setProperty("motionBlur", Boolean.toString(motionBlur));
         p.setProperty("lowLag", Boolean.toString(lowLag));
+        p.setProperty("particlePct", Integer.toString(particlePct));
+        p.setProperty("particleLimit", Integer.toString(particleLimit));
+        p.setProperty("blurQuality", Integer.toString(blurQuality));
+        p.setProperty("bloomQuality", Integer.toString(bloomQuality));
+        p.setProperty("sunQuality", Integer.toString(sunQuality));
         p.setProperty("bloom", Boolean.toString(bloom));
         p.setProperty("bloomStrength", Float.toString(bloomStrength));
         p.setProperty("sunRays", Boolean.toString(sunRays));

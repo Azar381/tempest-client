@@ -17,8 +17,8 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.Util;
 
 /**
- * Your own menu background: pictures (png, jpg) from config/tempestclient-backgrounds. The file is read off the
- * game thread, checked (size, dimensions, decodable) and uploaded as one texture that exists only while the menu is
+ * Your own menu background: pictures (png, jpg) from config/tempestclient-backgrounds. The file is read and decoded
+ * off the game thread, checked (size, dimensions, decodable) and uploaded as one texture that exists only while the menu is
  * open; {@link #release()} frees it. Only plain file names from the folder listing are ever used as paths.
  */
 final class BgImages {
@@ -106,56 +106,49 @@ final class BgImages {
         status = "Loading " + want;
         Path file = folder().resolve(want);
         Util.getIoWorkerExecutor().execute(() -> {
-            byte[] bytes = null;
+            NativeImage image = null;
             String error = null;
             try {
                 if (Files.size(file) > MAX_BYTES) {
-                    error = "larger than 24 MB";
+                    error = "is larger than 24 MB";
                 } else {
-                    bytes = Files.readAllBytes(file);
+                    image = NativeImage.read(new ByteArrayInputStream(Files.readAllBytes(file)));
                 }
-            } catch (IOException e) {
-                error = "could not be read";
+            } catch (IOException | RuntimeException e) {
+                error = "is not a picture this game can read";
             }
-            byte[] data = bytes;
+            if (image != null && (image.getWidth() > MAX_SIDE || image.getHeight() > MAX_SIDE)) {
+                error = "is larger than " + MAX_SIDE + " px";
+                image.close();
+                image = null;
+            }
+            NativeImage decoded = image;
             String problem = error;
-            MinecraftClient.getInstance().execute(() -> finish(want, data, problem));
+            MinecraftClient.getInstance().execute(() -> finish(want, decoded, problem));
         });
     }
 
-    private static void finish(String want, byte[] bytes, String problem) {
+    private static void finish(String want, NativeImage image, String problem) {
         loading = false;
         if (!want.equals(WingConfig.bgImage)) {
+            if (image != null) {
+                image.close();
+            }
             return; // another picture was chosen while this one loaded; ready() starts that one
         }
-        if (problem == null) {
-            NativeImage image = null;
-            try {
-                image = NativeImage.read(new ByteArrayInputStream(bytes));
-                if (image.getWidth() > MAX_SIDE || image.getHeight() > MAX_SIDE) {
-                    problem = "is larger than " + MAX_SIDE + " px";
-                } else {
-                    release();
-                    imgW = image.getWidth();
-                    imgH = image.getHeight();
-                    NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "tempest menu background", image);
-                    image = null; // the texture owns it now
-                    texture.upload();
-                    MinecraftClient.getInstance().getTextureManager().registerTexture(ID, texture);
-                    loaded = want;
-                    status = want + " (" + imgW + "x" + imgH + ")";
-                    return;
-                }
-            } catch (IOException | RuntimeException e) {
-                problem = "is not a picture this game can read";
-            } finally {
-                if (image != null) {
-                    image.close();
-                }
-            }
+        if (problem != null) {
+            failed = want;
+            status = want + " " + problem;
+            return;
         }
-        failed = want;
-        status = want + " " + problem;
+        release();
+        imgW = image.getWidth();
+        imgH = image.getHeight();
+        NativeImageBackedTexture texture = new NativeImageBackedTexture(() -> "tempest menu background", image);
+        texture.upload(); // the texture owns the image from here
+        MinecraftClient.getInstance().getTextureManager().registerTexture(ID, texture);
+        loaded = want;
+        status = want + " (" + imgW + "x" + imgH + ")";
     }
 
     /** Frees the texture (the menu calls this when it closes). */

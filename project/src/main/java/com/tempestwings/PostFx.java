@@ -30,6 +30,10 @@ public final class PostFx {
     private static final Identifier SUN = Identifier.of(TempestWingsClient.MOD_ID, "sun_rays");
     private static final Identifier BLOOM = Identifier.of(TempestWingsClient.MOD_ID, "bloom");
     private static final Identifier BLUR = Identifier.of(TempestWingsClient.MOD_ID, "motion_blur");
+    // texture samples (steps, or directions for bloom) at low, medium and high quality
+    private static final int[] SUN_STEPS = {12, 24, 40};
+    private static final int[] BLOOM_STEPS = {4, 8, 12};
+    private static final int[] BLUR_STEPS = {6, 12, 20};
 
     /** Frames each effect has really drawn; the smoke test reads these. */
     public static int sunFrames;
@@ -64,18 +68,19 @@ public final class PostFx {
         if (WingConfig.sunRays && mc.world.getRegistryKey() == World.OVERWORLD && mc.world.getRainGradient(1f) < 0.5f
                 && mc.world.isSkyVisible(camera.getBlockPos())) {
             float[] sun = BlurMath.sun(mc.world.getTimeOfDay(), yaw, pitch, vfov, aspect);
-            if (sun != null && run(mc, allocator, SUN, sun[0], sun[1], WingConfig.sunRaysStrength * sun[2])) {
+            if (sun != null && run(mc, allocator, SUN, sun[0], sun[1], WingConfig.sunRaysStrength * sun[2],
+                    SUN_STEPS[WingConfig.sunQuality])) {
                 sunFrames++;
             }
         }
         if (WingConfig.bloom && WingConfig.bloomStrength > 0.01f
-                && run(mc, allocator, BLOOM, WingConfig.bloomStrength, 0f, 0f)) {
+                && run(mc, allocator, BLOOM, WingConfig.bloomStrength, 0f, 0f, BLOOM_STEPS[WingConfig.bloomQuality])) {
             bloomFrames++;
         }
         // a new world or a long hitch has no meaningful "previous view"
         if (WingConfig.motionBlur && mc.world == lastWorld && seconds < 0.25f) {
             float[] v = BlurMath.vector(yaw - lastYaw, pitch - lastPitch, seconds, WingConfig.blurStrength, vfov, aspect);
-            if (v != null && run(mc, allocator, BLUR, v[0], v[1], 0f)) {
+            if (v != null && run(mc, allocator, BLUR, v[0], v[1], 0f, BLUR_STEPS[WingConfig.blurQuality])) {
                 blurFrames++;
             }
         }
@@ -85,7 +90,8 @@ public final class PostFx {
         lastWorld = mc.world;
     }
 
-    private static boolean run(MinecraftClient mc, ObjectAllocator allocator, Identifier id, float x, float y, float z) {
+    private static boolean run(MinecraftClient mc, ObjectAllocator allocator, Identifier id, float x, float y, float z,
+                               int steps) {
         PostEffectProcessor processor = mc.getShaderLoader().loadPostEffect(id, DefaultFramebufferSet.MAIN_ONLY);
         if (processor == null) {
             return false;
@@ -105,7 +111,7 @@ public final class PostFx {
             }
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 ByteBuffer data = stack.malloc(16);
-                data.putFloat(x).putFloat(y).putFloat(z).putFloat(0f).flip();
+                data.putFloat(x).putFloat(y).putFloat(z).putFloat(steps).flip();
                 RenderSystem.getDevice().createCommandEncoder().writeToBuffer(buffer.slice(), data);
             }
         }
