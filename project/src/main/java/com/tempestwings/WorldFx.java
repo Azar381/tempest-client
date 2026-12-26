@@ -1,8 +1,10 @@
 package com.tempestwings;
 
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.network.ClientPlayerEntity;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.particle.ParticleEffect;
@@ -18,27 +20,51 @@ public final class WorldFx {
     public static final String[] TIMES = {"Normal", "Always day", "Always night", "Sunset"};
     private static final long[] TICKS = {0L, 6000L, 18000L, 12800L};
 
-    /** Our own night vision: endless, no icon, no particles. Told apart from a real potion by being infinite. */
-    private static boolean ours(StatusEffectInstance e) {
-        return e != null && e.isInfinite() && !e.shouldShowIcon();
-    }
+    /**
+     * Track the exact hidden effect instance Tempest adds. This avoids removing a real potion or another mod's effect
+     * when fullbright is turned off. The effect is applied only for the Adaptive and Night Vision Only modes.
+     */
+    private static UUID nightVisionOwner;
+    private static StatusEffectInstance nightVisionEffect;
 
     /**
-     * Fullbright a second way, through the game's own night vision, which every renderer path (Sodium, Iris, phone
-     * launchers) reads, so it still works where the gamma redirect in LightmapMixin is bypassed. Client side only.
+     * Night vision is a compatibility fallback for renderers that bypass the lightmap gamma hook. Adaptive mode uses
+     * both paths; Gamma Only leaves the player's status effects untouched. Everything here is client-side.
      */
     private static void nightVision(MinecraftClient mc) {
-        if (mc.player == null) {
+        ClientPlayerEntity player = mc.player;
+        if (player == null) {
+            nightVisionOwner = null;
+            nightVisionEffect = null;
             return;
         }
-        StatusEffectInstance now = mc.player.getStatusEffect(StatusEffects.NIGHT_VISION);
-        if (WingConfig.fullbright) {
-            if (now == null) {
-                mc.player.addStatusEffect(new StatusEffectInstance(StatusEffects.NIGHT_VISION,
-                        StatusEffectInstance.INFINITE, 0, true, false, false));
+
+        UUID playerId = player.getUuid();
+        if (nightVisionOwner != null && !nightVisionOwner.equals(playerId)) {
+            nightVisionOwner = null;
+            nightVisionEffect = null;
+        }
+
+        boolean enabled = WingConfig.fullbright
+                && (WingConfig.fullbrightMode == 0 || WingConfig.fullbrightMode == 2);
+        if (!enabled) {
+            StatusEffectInstance active = player.getStatusEffect(StatusEffects.NIGHT_VISION);
+            if (nightVisionEffect != null && playerId.equals(nightVisionOwner) && active == nightVisionEffect) {
+                player.removeStatusEffect(StatusEffects.NIGHT_VISION);
             }
-        } else if (ours(now)) {
-            mc.player.removeStatusEffect(StatusEffects.NIGHT_VISION);
+            nightVisionOwner = null;
+            nightVisionEffect = null;
+            return;
+        }
+
+        // Respect an existing potion or another mod's night vision. Add our fallback only when there is none.
+        if (player.getStatusEffect(StatusEffects.NIGHT_VISION) == null) {
+            StatusEffectInstance effect = new StatusEffectInstance(StatusEffects.NIGHT_VISION,
+                    StatusEffectInstance.INFINITE, 0, true, false, false);
+            if (player.addStatusEffect(effect)) {
+                nightVisionOwner = playerId;
+                nightVisionEffect = effect;
+            }
         }
     }
 
