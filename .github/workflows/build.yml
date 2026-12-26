@@ -3,7 +3,7 @@ name: Build TEMPEST CLIENT
 
 on:
   push:
-    branches: [main, 'test/**']
+    branches: [main, 'test/**', 'feature/**']
   workflow_dispatch:
 
 permissions:
