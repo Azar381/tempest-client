@@ -71,6 +71,10 @@ public final class WingConfig {
     public static boolean sunRays = false;
     public static float sunRaysStrength = 0.5f;
     public static boolean fullbright = false;
+    /** 0 adaptive (gamma + hidden night vision), 1 gamma only, 2 hidden night vision only. */
+    public static int fullbrightMode = 0;
+    /** Gamma override used by the gamma-only mode. */
+    public static float fullbrightGamma = 16f;
     /** First-person size of every held item except shield and totem. */
     public static int heldPct = 100;
     /** First-person item position (hundredths of a block: right, up, away) and tilt in degrees. */
@@ -419,6 +423,8 @@ public final class WingConfig {
         sunRays = bool(p, "sunRays", false);
         sunRaysStrength = flt(p, "sunRaysStrength", 0.5f, 0f, 1f);
         fullbright = bool(p, "fullbright", false);
+        fullbrightMode = num(p, "fullbrightMode", 0, 0, 2);
+        fullbrightGamma = flt(p, "fullbrightGamma", 16f, 2f, 16f);
         heldPct = num(p, "heldPct", 100, 50, 150);
         heldX = num(p, "heldX", 0, -30, 30);
         heldY = num(p, "heldY", 0, -30, 30);
@@ -567,6 +573,8 @@ public final class WingConfig {
         sunRays = false;
         sunRaysStrength = 0.5f;
         fullbright = false;
+        fullbrightMode = 0;
+        fullbrightGamma = 16f;
         heldPct = 100;
         heldX = 0;
         heldY = 0;
@@ -750,6 +758,8 @@ public final class WingConfig {
         p.setProperty("sunRays", Boolean.toString(sunRays));
         p.setProperty("sunRaysStrength", Float.toString(sunRaysStrength));
         p.setProperty("fullbright", Boolean.toString(fullbright));
+        p.setProperty("fullbrightMode", Integer.toString(fullbrightMode));
+        p.setProperty("fullbrightGamma", Float.toString(fullbrightGamma));
         p.setProperty("heldPct", Integer.toString(heldPct));
         p.setProperty("heldX", Integer.toString(heldX));
         p.setProperty("heldY", Integer.toString(heldY));
