@@ -31,6 +31,7 @@ import net.minecraft.entity.ItemEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.potion.Potions;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
@@ -77,6 +78,13 @@ final class KitTest {
             }
         }
         return out.toString();
+    }
+
+    /** The stacks as stored NBT: enchantment entries differ between server instances, their encoding does not. */
+    private static List<String> encoded(MinecraftServer s) {
+        var ops = s.getRegistryManager().getOps(NbtOps.INSTANCE);
+        return carried(s).stream()
+                .map(st -> st.isEmpty() ? "" : ItemStack.CODEC.encodeStart(ops, st).getOrThrow().toString()).toList();
     }
 
     private static void enchant(MinecraftServer s, ItemStack stack, RegistryKey<Enchantment> key, int level) {
@@ -386,6 +394,7 @@ final class KitTest {
 
     static void dedicated(ClientGameTestContext ctx) {
         List<ItemStack> saved;
+        List<String> stored;
         try (TestDedicatedServerContext server = ctx.worldBuilder().createServer()) {
             try (TestServerConnection connection = server.connect()) {
                 connection.getClientWorld().waitForChunksRender();
@@ -400,6 +409,7 @@ final class KitTest {
                 fill(server, 1);
                 ctx.waitTicks(5);
                 saved = carried(server);
+                stored = server.computeOnServer(KitTest::encoded);
                 save(ctx, 0);
                 check(state(ctx, 0).equals("Saved (41 stacks)"), "server: kit saves (" + state(ctx, 0) + ")");
                 wipe(server);
@@ -430,8 +440,8 @@ final class KitTest {
                 wipe(server);
                 ctx.waitTicks(5);
                 give(ctx, 0);
-                String bad = diff(saved, carried(server));
-                check(bad.isEmpty(), "after a server restart the kit restores" + bad);
+                List<String> now = server.computeOnServer(KitTest::encoded);
+                check(now.equals(stored), "after a server restart the kit restores " + now);
                 ctx.runOnClient(mc -> WingConfig.myKit = 0);
             }
         }

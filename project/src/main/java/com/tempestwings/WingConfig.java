@@ -239,6 +239,10 @@ public final class WingConfig {
 
     // ---- interface ----
     public static int theme = 0;
+    /** Liquid Glass colour scheme (index into Ui.GLASSES), whether the world is blurred behind it, and calm motion. */
+    public static int glassVariant = 0;
+    public static boolean glassBlur = true;
+    public static boolean reducedMotion = false;
     public static int accent = 0;
     public static float guiOpacity = 0.94f;
     public static int guiRadius = 8;
@@ -403,7 +407,10 @@ public final class WingConfig {
         totemPct = num(p, "totemPct", 100, 50, 150);
         totemPopPct = num(p, "totemPopPct", 100, 30, 150);
 
-        theme = num(p, "theme", 0, 0, 2);
+        theme = num(p, "theme", 0, 0, 3);
+        glassVariant = num(p, "glassVariant", 0, 0, 7);
+        glassBlur = bool(p, "glassBlur", true);
+        reducedMotion = bool(p, "reducedMotion", false);
         accent = num(p, "accent", 0, 0, 7);
         guiOpacity = flt(p, "guiOpacity", 0.94f, 0.5f, 1f);
         guiRadius = num(p, "guiRadius", 8, 2, 12);
@@ -543,6 +550,9 @@ public final class WingConfig {
         totemPct = 100;
         totemPopPct = 100;
         theme = 0;
+        glassVariant = 0;
+        glassBlur = true;
+        reducedMotion = false;
         accent = 0;
         guiOpacity = 0.94f;
         guiRadius = 8;
@@ -717,6 +727,9 @@ public final class WingConfig {
         p.setProperty("totemPct", Integer.toString(totemPct));
         p.setProperty("totemPopPct", Integer.toString(totemPopPct));
         p.setProperty("theme", Integer.toString(theme));
+        p.setProperty("glassVariant", Integer.toString(glassVariant));
+        p.setProperty("glassBlur", Boolean.toString(glassBlur));
+        p.setProperty("reducedMotion", Boolean.toString(reducedMotion));
         p.setProperty("accent", Integer.toString(accent));
         p.setProperty("guiOpacity", Float.toString(guiOpacity));
         p.setProperty("guiRadius", Integer.toString(guiRadius));

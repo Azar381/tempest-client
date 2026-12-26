@@ -114,6 +114,7 @@ public class SmokeTest implements FabricClientGameTest {
             adaptive(ctx, server);
             menu(ctx);
             totems(ctx, server);
+            glass(ctx);
         }
         KitTest.dedicated(ctx);
         say("DONE");
@@ -186,6 +187,159 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.setScreen(() -> null);
     }
 
+    private void openPage(ClientGameTestContext ctx, String name) {
+        ctx.setScreen(() -> new com.tempestwings.WingsScreen());
+        ctx.runOnClient(mc -> {
+            try {
+                var f = com.tempestwings.WingsScreen.class.getDeclaredField("page");
+                f.setAccessible(true);
+                for (Object value : f.getType().getEnumConstants()) {
+                    if (((Enum<?>) value).name().equals(name)) {
+                        f.set(mc.currentScreen, value);
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.waitTicks(10);
+    }
+
+    /** Puts the section with this title at the top of the open page. */
+    private void scrollTo(ClientGameTestContext ctx, String section) {
+        ctx.runOnClient(mc -> {
+            try {
+                var cls = com.tempestwings.WingsScreen.class;
+                var place = cls.getDeclaredMethod("place", java.util.List.class);
+                var visible = cls.getDeclaredMethod("visibleRows");
+                place.setAccessible(true);
+                visible.setAccessible(true);
+                for (Object placed : (java.util.List<?>) place.invoke(mc.currentScreen, visible.invoke(mc.currentScreen))) {
+                    var rowOf = placed.getClass().getDeclaredMethod("row");
+                    rowOf.setAccessible(true);
+                    Object row = rowOf.invoke(placed);
+                    if (!row.getClass().getSimpleName().equals("Section")) {
+                        continue;
+                    }
+                    var title = row.getClass().getSuperclass().getDeclaredField("title");
+                    title.setAccessible(true);
+                    if (section.equals(title.get(row))) {
+                        var y = placed.getClass().getDeclaredMethod("y");
+                        y.setAccessible(true);
+                        float at = (int) y.invoke(placed) - (int) field(mc.currentScreen, "contentTop");
+                        for (String f : new String[] {"scroll", "scrollTarget"}) {
+                            var scroll = cls.getDeclaredField(f);
+                            scroll.setAccessible(true);
+                            scroll.setFloat(mc.currentScreen, at);
+                        }
+                    }
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.waitTicks(10);
+    }
+
+    /** Liquid Glass: all eight variants and every page draw, and the choice survives a reload until it is reset. */
+    private void glass(ClientGameTestContext ctx) {
+        ctx.getInput().setCursorPos(10, 10);
+        for (int i = 0; i < 8; i++) {
+            int variant = i;
+            ctx.runOnClient(mc -> {
+                WingConfig.theme = 3;
+                WingConfig.glassVariant = variant;
+            });
+            openPage(ctx, "SETTINGS");
+            scrollTo(ctx, "Liquid Glass");
+            ctx.takeScreenshot("j" + i + "_glass_variant");
+        }
+        for (String name : new String[] {"COMBAT", "VISUALS", "TEXTURES", "PLAYER"}) {
+            openPage(ctx, name);
+            ctx.takeScreenshot("k_glass_" + name);
+        }
+        ctx.setScreen(() -> new com.tempestwings.QuickPanelScreen());
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("k_glass_quick");
+        ctx.setScreen(() -> new com.tempestwings.HudEditScreen(null));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("k_glass_hud_editor");
+        ctx.setScreen(() -> null);
+
+        ctx.runOnClient(mc -> WingConfig.theme = 0);
+        openPage(ctx, "SETTINGS");
+        scrollTo(ctx, "Liquid Glass");
+        double[] card = ctx.computeOnClient(mc -> glassCardAt(mc, 2));
+        ctx.getInput().setCursorPos(card[0], card[1]);
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> WingConfig.theme == 0 && glassPreview() == 2),
+                "hovering a glass card previews it without applying it");
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> WingConfig.theme == 3 && WingConfig.glassVariant == 2),
+                "clicking a glass card applies it");
+        ctx.setScreen(() -> null);
+
+        ctx.runOnClient(mc -> {
+            WingConfig.glassVariant = 5;
+            WingConfig.glassBlur = false;
+            WingConfig.reducedMotion = true;
+            WingConfig.save();
+            WingConfig.theme = 0;
+            WingConfig.glassVariant = 0;
+            WingConfig.glassBlur = true;
+            WingConfig.reducedMotion = false;
+            WingConfig.load();
+        });
+        check(ctx.computeOnClient(mc -> WingConfig.theme == 3 && WingConfig.glassVariant == 5 && !WingConfig.glassBlur
+                && WingConfig.reducedMotion), "Liquid Glass settings survive a config reload");
+        openPage(ctx, "SETTINGS");
+        ctx.takeScreenshot("k_glass_no_blur");
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(mc -> {
+            WingConfig.reset();
+            WingConfig.save();
+        });
+        check(ctx.computeOnClient(mc -> WingConfig.theme == 0 && WingConfig.glassVariant == 0 && WingConfig.glassBlur
+                && !WingConfig.reducedMotion), "Reset all restores the default theme and glass settings");
+    }
+
+    private static int glassPreview() {
+        try {
+            var f = Class.forName("com.tempestwings.Ui").getDeclaredField("preview");
+            f.setAccessible(true);
+            return f.getInt(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Centre of glass card i on the open Settings page, in window pixels. */
+    private static double[] glassCardAt(net.minecraft.client.MinecraftClient mc, int i) {
+        try {
+            var cls = com.tempestwings.WingsScreen.class;
+            var place = cls.getDeclaredMethod("place", java.util.List.class);
+            var visible = cls.getDeclaredMethod("visibleRows");
+            place.setAccessible(true);
+            visible.setAccessible(true);
+            for (Object placed : (java.util.List<?>) place.invoke(mc.currentScreen, visible.invoke(mc.currentScreen))) {
+                var rowOf = placed.getClass().getDeclaredMethod("row");
+                rowOf.setAccessible(true);
+                if (!rowOf.invoke(placed).getClass().getSimpleName().equals("GlassRow")) {
+                    continue;
+                }
+                var cardOf = cls.getDeclaredMethod("glassCard", placed.getClass(), int.class);
+                cardOf.setAccessible(true);
+                int[] b = (int[]) cardOf.invoke(mc.currentScreen, placed, i);
+                double scale = mc.getWindow().getScaleFactor();
+                return new double[] {(b[0] + b[2] / 2.0) * scale, (b[1] + b[3] / 2.0) * scale};
+            }
+            throw new AssertionError("no glass picker on the Settings page");
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     private void menu(ClientGameTestContext ctx) throws RuntimeException {
         ctx.setScreen(() -> new com.tempestwings.WingsScreen());
         ctx.runOnClient(mc -> {
@@ -212,21 +366,7 @@ public class SmokeTest implements FabricClientGameTest {
             ctx.takeScreenshot("g" + i + "_menu");
         }
         for (String name : new String[] {"SETTINGS", "PLAYER", "VISUALS", "TEXTURES"}) {
-            ctx.setScreen(() -> new com.tempestwings.WingsScreen());
-            ctx.runOnClient(mc -> {
-              try {
-                var f = com.tempestwings.WingsScreen.class.getDeclaredField("page");
-                f.setAccessible(true);
-                for (Object value : f.getType().getEnumConstants()) {
-                    if (((Enum<?>) value).name().equals(name)) {
-                        f.set(mc.currentScreen, value);
-                    }
-                }
-              } catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
-              }
-            });
-            ctx.waitTicks(10);
+            openPage(ctx, name);
             ctx.takeScreenshot("g3_menu_" + name);
             int spare = ctx.computeOnClient(mc -> {
                 int[] navY = (int[]) field(mc.currentScreen, "navY");
@@ -236,35 +376,7 @@ public class SmokeTest implements FabricClientGameTest {
             check(spare >= 0, "every page fits in the menu rail (" + spare + " px spare)");
             if (name.equals("PLAYER")) {
                 // Recording is a section far down the Player page: scroll it to the top, where the old Record page began
-                ctx.runOnClient(mc -> {
-                    try {
-                        var cls = com.tempestwings.WingsScreen.class;
-                        var place = cls.getDeclaredMethod("place", java.util.List.class);
-                        var visible = cls.getDeclaredMethod("visibleRows");
-                        place.setAccessible(true);
-                        visible.setAccessible(true);
-                        for (Object placed : (java.util.List<?>) place.invoke(mc.currentScreen, visible.invoke(mc.currentScreen))) {
-                            var rowOf = placed.getClass().getDeclaredMethod("row");
-                            rowOf.setAccessible(true);
-                            Object row = rowOf.invoke(placed);
-                            var title = row.getClass().getSuperclass().getDeclaredField("title");
-                            title.setAccessible(true);
-                            if (row.getClass().getSimpleName().equals("Section") && "Recording".equals(title.get(row))) {
-                                var y = placed.getClass().getDeclaredMethod("y");
-                                y.setAccessible(true);
-                                float at = (int) y.invoke(placed) - (int) field(mc.currentScreen, "contentTop");
-                                for (String f : new String[] {"scroll", "scrollTarget"}) {
-                                    var scroll = cls.getDeclaredField(f);
-                                    scroll.setAccessible(true);
-                                    scroll.setFloat(mc.currentScreen, at);
-                                }
-                            }
-                        }
-                    } catch (ReflectiveOperationException e) {
-                        throw new AssertionError(e);
-                    }
-                });
-                ctx.waitTicks(10);
+                scrollTo(ctx, "Recording");
                 ctx.takeScreenshot("g3_menu_RECORDING");
                 // the "Frame rate" value box, in window pixels at the 854x480 test size
                 ctx.getInput().setCursorPos(666, 390);

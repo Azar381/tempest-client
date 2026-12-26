@@ -243,7 +243,7 @@ public final class HudOverlay {
         int n = "WASD".indexOf(label);
         ctx.fill(x, y, x + 14, y + 14, 0xFF484853);
         ctx.fill(x + 1, y + 1, x + 13, y + 13, press(n, pressed));
-        int text = pressed ? 0xFFFFFFFF : 0xFFB9B9C4;
+        int text = pressed ? Ui.onAccent() : 0xFFB9B9C4;
         ctx.drawText(mc.textRenderer, label, x + 7 - mc.textRenderer.getWidth(label) / 2, y + 3, text, false);
     }
 
@@ -268,7 +268,7 @@ public final class HudOverlay {
         ctx.fill(x + 1, y + 1, x + 33, y + 13, press(left ? 5 : 6, pressed));
         int rate = cps(left ? LEFT : RIGHT);
         String shown = rate > 0 ? label.charAt(0) + " " + rate : label;
-        int text = pressed ? 0xFFFFFFFF : 0xFFB9B9C4;
+        int text = pressed ? Ui.onAccent() : 0xFFB9B9C4;
         ctx.drawText(mc.textRenderer, shown, x + 17 - mc.textRenderer.getWidth(shown) / 2, y + 3, text, false);
     }
 }

@@ -86,7 +86,7 @@ public class QuickPanelScreen extends Screen {
     public void render(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
         layout();
         float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 180f);
-        int slide = Math.round((1f - t) * (1f - t) * 10f);
+        int slide = WingConfig.reducedMotion ? 0 : Math.round((1f - t) * (1f - t) * 10f);
         int[] th = Ui.theme();
         int acc = Ui.accent();
         int right = px + panelWidth();
@@ -96,11 +96,16 @@ public class QuickPanelScreen extends Screen {
         for (int i = 5; i >= 1; i--) {
             Ui.rrect(ctx, px - i, py - i + 3, panelWidth() + 2 * i, ph + 2 * i, 6 + i, 0x0C000000);
         }
-        Ui.rrect(ctx, px - 1, py - 1, panelWidth() + 2, ph + 2, 7, 0x1EFFFFFF);
-        Ui.rrect(ctx, px, py, panelWidth(), ph, 6, Ui.PANEL);
-        Ui.rrect(ctx, px + 4, py + 4, panelWidth() - 8, compact ? 22 : 30, 4, Ui.RAIL);
-        ctx.fill(px + 10, py + 4, right - 10, py + 6, acc);
-        Ui.text(ctx, textRenderer, "TEMPEST", px + 12, py + (compact ? 8 : 11), Ui.TEXT);
+        if (Ui.glass()) {
+            Ui.pane(ctx, px, py, panelWidth(), ph, 10, 0.78f, 1f);
+            Ui.pane(ctx, px + 4, py + 4, panelWidth() - 8, compact ? 22 : 30, 7, 0.30f, 1f);
+        } else {
+            Ui.rrect(ctx, px - 1, py - 1, panelWidth() + 2, ph + 2, 7, 0x1EFFFFFF);
+            Ui.rrect(ctx, px, py, panelWidth(), ph, 6, Ui.PANEL);
+            Ui.rrect(ctx, px + 4, py + 4, panelWidth() - 8, compact ? 22 : 30, 4, Ui.RAIL);
+            ctx.fill(px + 10, py + 4, right - 10, py + 6, acc);
+        }
+        Ui.text(ctx, textRenderer, "TEMPEST", px + 12, py + (compact ? 8 : 11), th[4]);
         Ui.text(ctx, textRenderer, "QUICK PANEL", px + 78, py + (compact ? 9 : 12), Ui.alpha(acc, 0.9f));
         String count = Modules.enabled() + " / " + Modules.ALL.size() + " ON";
         Ui.textRight(ctx, textRenderer, count, right - 12, py + (compact ? 9 : 12), th[5]);
@@ -115,6 +120,9 @@ public class QuickPanelScreen extends Screen {
             boolean on = m.on().getAsBoolean();
             float light = Ui.hover(m, hover);
             Ui.rrect(ctx, x, y, tileWidth, tileHeight, 3, Ui.lerp(th[2], th[3], light));
+            if (Ui.glass()) {
+                Ui.shine(ctx, x, y, tileWidth, tileHeight, 3, light, 1f);
+            }
             if (on) {
                 Ui.rrect(ctx, x, y + 4, 2, tileHeight - 8, 1, acc);
             }
@@ -129,7 +137,7 @@ public class QuickPanelScreen extends Screen {
 
         int bottom = gridBottom();
         int rule = bottom + (compact ? -1 : 3);
-        ctx.fill(px + 10, rule, right - 10, rule + 1, Ui.LINE);
+        ctx.fill(px + 10, rule, right - 10, rule + 1, Ui.glass() ? Ui.alpha(Ui.variant().rim(), 0.3f) : Ui.LINE);
         Ui.text(ctx, textRenderer, Ui.fit(textRenderer, about, panelWidth() - 24), px + 12,
                 bottom + (compact ? 2 : 9), th[5]);
 

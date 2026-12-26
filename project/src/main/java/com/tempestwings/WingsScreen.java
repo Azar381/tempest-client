@@ -191,6 +191,20 @@ public class WingsScreen extends Screen {
         }
     }
 
+    /** The eight glass colour schemes as miniature panes: point at one to try it on, click to keep it. */
+    private static final class GlassRow extends Row {
+        static final int CARD_H = 40;
+
+        GlassRow() {
+            super("Liquid Glass colours");
+        }
+
+        @Override
+        int height() {
+            return 2 * CARD_H + 4;
+        }
+    }
+
     private static final class Toggle extends Row {
         final BooleanSupplier get;
         final Consumer<Boolean> set;
@@ -420,9 +434,20 @@ public class WingsScreen extends Screen {
     @Override
     public void removed() {
         WingConfig.previewStyle = null;
+        Ui.preview = -1;
         Ui.forget(); // hover states are keyed by this screen's rows
         BgImages.release();
         WingConfig.save();
+    }
+
+    /** With Liquid Glass blur switched off the world stays sharp, only dimmed. */
+    @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
+        if (Ui.glass() && !WingConfig.glassBlur && client.world != null) {
+            ctx.fill(0, 0, width, height, 0x66000000);
+            return;
+        }
+        super.renderBackground(ctx, mouseX, mouseY, deltaTicks);
     }
 
     @Override
@@ -848,6 +873,12 @@ public class WingsScreen extends Screen {
         ui.add(new Section("Colors"));
         ui.add(new Choice("Theme", () -> List.of(Ui.THEME_NAMES), () -> WingConfig.theme, i -> WingConfig.theme = i));
         ui.add(new Choice("Accent color", () -> List.of(Ui.ACCENT_NAMES), () -> WingConfig.accent, i -> WingConfig.accent = i));
+        ui.add(new Section("Liquid Glass"));
+        ui.add(new GlassRow());
+        ui.add(new Toggle("Glass background blur", () -> WingConfig.glassBlur, v -> WingConfig.glassBlur = v));
+        ui.add(new Toggle("Reduced animation", () -> WingConfig.reducedMotion, v -> WingConfig.reducedMotion = v));
+        ui.add(new Note("Point at a colour to try it on, click to keep it. Liquid Glass uses the colour's own accent. "
+                + "Blur strength follows Accessibility, Menu Background Blur."));
         ui.add(new Section("Shape"));
         ui.add(new Slider("Window opacity", 0.5f, 1f, 0.01f, () -> WingConfig.guiOpacity,
                 v -> WingConfig.guiOpacity = v, WingsScreen::pct));
@@ -1213,9 +1244,10 @@ public class WingsScreen extends Screen {
     // ---------------------------------------------------------------- render
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
-        float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 200f);
+        boolean calm = WingConfig.reducedMotion;
+        float t = calm ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / 200f);
         anim = 1f - (1f - t) * (1f - t) * (1f - t);
-        float fade = Math.min(1f, (System.currentTimeMillis() - pageChangedAt) / 140f);
+        float fade = calm ? 1f : Math.min(1f, (System.currentTimeMillis() - pageChangedAt) / 140f);
         pageFade = 0.35f + 0.65f * fade;
         layout();
         int[] th = theme();
@@ -1233,14 +1265,21 @@ public class WingsScreen extends Screen {
         }
 
         drawBackground(ctx);
-        for (int i = style == 2 ? 0 : 6; i >= 1; i--) {
+        boolean glass = Ui.glass();
+        for (int i = style == 2 && !glass ? 0 : 6; i >= 1; i--) {
             rrect(ctx, px - i, py - i + 3, pw + 2 * i, ph + 2 * i, rad + i, 0x0C000000);
         }
         boolean liquid = style == 3;
         float opacity = liquid ? Math.min(WingConfig.guiOpacity, 0.5f)
                 : style == 1 ? Math.min(WingConfig.guiOpacity, 0.72f) : WingConfig.guiOpacity;
         int panelA = Math.round(255f * opacity);
-        if (style == 4) {
+        if (glass) {
+            // translucent, but never so thin that text is lost over a bright sky
+            float solid = Math.max(0.68f, Math.min(WingConfig.guiOpacity, 0.82f));
+            rad = Math.max(rad, 10);
+            Ui.pane(ctx, px, py, pw, ph, rad, solid, anim);
+            Ui.pane(ctx, px + 4, py + 4, railW, ph - 8, rad - 2, 0.30f, anim);
+        } else if (style == 4) {
             // neon: the accent glows around the edge
             for (int i = 4; i >= 1; i--) {
                 rrect(ctx, px - i, py - i, pw + 2 * i, ph + 2 * i, rad + i, Ui.alpha(acc, 0.07f));
@@ -1251,8 +1290,10 @@ public class WingsScreen extends Screen {
         } else if (style != 2) {
             rrect(ctx, px - 1, py - 1, pw + 2, ph + 2, rad + 1, liquid ? 0x55FFFFFF : style == 1 ? 0x3AFFFFFF : 0x1EFFFFFF);
         }
-        rrect(ctx, px, py, pw, ph, rad, (panelA << 24) | (th[0] & 0xFFFFFF));
-        if (liquid) {
+        if (!glass) {
+            rrect(ctx, px, py, pw, ph, rad, (panelA << 24) | (th[0] & 0xFFFFFF));
+        }
+        if (liquid && !glass) {
             // light from the top left: a sheen that fades over the first 40 px, and a bright edge
             for (int i = 0; i < 40; i++) {
                 ctx.fill(px + rad, py + 1 + i, px + pw - rad, py + 2 + i, Ui.alpha(0xFFFFFF, 0.10f * (1f - i / 40f)));
@@ -1260,8 +1301,10 @@ public class WingsScreen extends Screen {
             ctx.fill(px + rad, py, px + pw - rad, py + 1, Ui.alpha(0xFFFFFF, 0.45f));
         }
         // charcoal rail, separated by a hairline
-        rrect(ctx, px + 4, py + 4, railW, ph - 8, Math.max(2, rad - 2),
-                liquid ? Ui.alpha(0xFFFFFF, 0.06f) : (panelA << 24) | (th[1] & 0xFFFFFF));
+        if (!glass) {
+            rrect(ctx, px + 4, py + 4, railW, ph - 8, Math.max(2, rad - 2),
+                    liquid ? Ui.alpha(0xFFFFFF, 0.06f) : (panelA << 24) | (th[1] & 0xFFFFFF));
+        }
         ctx.fill(contentLeft - 9, py + 8, contentLeft - 8, py + ph - 8, c(Ui.alpha(0xFFFFFF, 0.05f)));
 
         alphaScale = 1f;
@@ -1276,12 +1319,13 @@ public class WingsScreen extends Screen {
         }
         float max = maxScroll(rows);
         long now = System.currentTimeMillis();
-        float ease = 1f - (float) Math.exp(-Math.min(100L, now - lastFrame) / 55f);
+        float ease = calm ? 1f : 1f - (float) Math.exp(-Math.min(100L, now - lastFrame) / 55f);
         lastFrame = now;
         scrollTarget = Math.max(0f, Math.min(max, scrollTarget));
         scroll = Math.abs(scrollTarget - scroll) < 0.5f ? scrollTarget : scroll + (scrollTarget - scroll) * ease;
         scroll = Math.max(0f, Math.min(max, scroll));
         WingConfig.previewStyle = null;
+        Ui.preview = -1; // set again by the picker while the mouse is on a colour
         List<Placed> placed = place(rows);
         hint = null;
         ctx.enableScissor(contentLeft - 2, contentTop - 2, contentLeft + contentWidth + 2, contentBottom);
@@ -1355,6 +1399,36 @@ public class WingsScreen extends Screen {
             }
             text(ctx, Ui.fit(textRenderer, names.get(n), w - 12), x + 6, iy + 3,
                     n == open.get.getAsInt() ? acc : th[4]);
+        }
+    }
+
+    private int[] glassCard(Placed p, int i) {
+        int cw = (p.w() - 3 * 4) / 4;
+        return new int[] {p.x() + (i % 4) * (cw + 4), p.y() + (i / 4) * (GlassRow.CARD_H + 4), cw, GlassRow.CARD_H};
+    }
+
+    private void drawGlassRow(DrawContext ctx, Placed p, int mx, int my, boolean inContent) {
+        for (int i = 0; i < Ui.GLASSES.length; i++) {
+            Ui.Glass g = Ui.GLASSES[i];
+            int[] b = glassCard(p, i);
+            boolean hover = inContent && inside(mx, my, b[0], b[1], b[2], b[3]);
+            boolean kept = WingConfig.theme == Ui.LIQUID_GLASS && WingConfig.glassVariant == i;
+            float a = anim * alphaScale;
+            rrect(ctx, b[0], b[1], b[2], b[3], 7, c(0xFF000000 | g.tint()));
+            ctx.fillGradient(b[0] + 2, b[1] + b[3] / 3, b[0] + b[2] - 2, b[1] + b[3] - 2, Ui.alpha(g.depth(), 0f),
+                    Ui.alpha(g.depth(), a));
+            ctx.fillGradient(b[0] + 7, b[1] + 1, b[0] + b[2] - 7, b[1] + 14, Ui.alpha(g.light(), 0.30f * a),
+                    Ui.alpha(g.light(), 0f));
+            Ui.outline(ctx, b[0], b[1], b[2], b[3], 7, Ui.alpha(kept ? g.light() : g.rim(), (kept || hover ? 1f : 0.5f) * a));
+            rrect(ctx, b[0] + 7, b[1] + 8, 18, 6, 3, c(0xFF000000 | g.accent()));
+            if (kept) {
+                Ui.disc(ctx, b[0] + b[2] - 10, b[1] + 11, 3, c(0xFF000000 | g.light()));
+            }
+            String name = g.name().replace(" Glass", "");
+            text(ctx, Ui.fit(textRenderer, name, b[2] - 10), b[0] + 6, b[1] + b[3] - 14, 0xFFF7F8FC);
+            if (hover) {
+                Ui.preview = i;
+            }
         }
     }
 
@@ -1548,6 +1622,10 @@ public class WingsScreen extends Screen {
             }
             return;
         }
+        if (r instanceof GlassRow) {
+            drawGlassRow(ctx, p, mx, my, inContent);
+            return;
+        }
         if (r instanceof Live live) {
             var lines = textRenderer.wrapLines(Text.literal(Lang.tr(live.value.get())), w - 12);
             for (int i = 0; i < Math.min(3, lines.size()); i++) {
@@ -1580,7 +1658,8 @@ public class WingsScreen extends Screen {
         boolean hover = inContent && inside(mx, my, x, y, w, h);
         float light = Ui.hover(r, hover);
         int fill = Ui.lerp(th[2], th[3], light);
-        int look = WingConfig.winStyle;
+        // the Liquid Glass theme draws its own cards, whatever the window style
+        int look = Ui.glass() ? -1 : WingConfig.winStyle;
         if (look == 3) {
             fill = Ui.alpha(0xFFFFFF, 0.06f + 0.06f * light); // liquid glass: a pane of light, not a grey card
         } else if (look == 5) {
@@ -1590,7 +1669,12 @@ public class WingsScreen extends Screen {
             rrect(ctx, x, y + 2, w, h, CARD_RADIUS, c(0x40000000));
         }
         rrect(ctx, x, y, w, h, CARD_RADIUS, c(fill));
-        if (look == 3) {
+        if (look == -1) {
+            Ui.shine(ctx, x, y, w, h, CARD_RADIUS, light, anim * alphaScale);
+            if (hover) {
+                Ui.glow(ctx, x, y, w, h, mx, my, Ui.variant().light(), light * 0.8f);
+            }
+        } else if (look == 3) {
             ctx.fill(x + CARD_RADIUS, y, x + w - CARD_RADIUS, y + 1, c(Ui.alpha(0xFFFFFF, 0.16f + 0.2f * light)));
             if (hover) {
                 Ui.glow(ctx, x, y, w, h, mx, my, 0xFFFFFF, light);
@@ -1611,7 +1695,7 @@ public class WingsScreen extends Screen {
             boolean on = t.get.getAsBoolean();
             float target = on ? 1f : 0f;
             float cur = toggleAnim.getOrDefault(t, target);
-            cur += (target - cur) * 0.3f;
+            cur += (target - cur) * (WingConfig.reducedMotion ? 1f : 0.3f);
             if (Math.abs(target - cur) < 0.01f) {
                 cur = target;
             }
@@ -1667,13 +1751,16 @@ public class WingsScreen extends Screen {
             float light = Ui.hover(m, hover);
             boolean on = m.on().getAsBoolean();
             rrect(ctx, x, y, cardW, h, CARD_RADIUS, c(Ui.lerp(th[2], th[3], light)));
+            if (Ui.glass()) {
+                Ui.shine(ctx, x, y, cardW, h, CARD_RADIUS, light, anim * alphaScale);
+            }
             if (on) {
                 rrect(ctx, x, y + 6, 2, h - 12, 1, c(acc));
             }
             text(ctx, Ui.fit(textRenderer, m.name(), cardW - 54), x + 10, y + 8, on ? th[4] : Ui.alpha(th[4], 0.8f));
             text(ctx, Ui.fit(textRenderer, m.about(), cardW - 20), x + 10, y + 22, th[5]);
             float cur = toggleAnim.getOrDefault(m, on ? 1f : 0f);
-            cur += ((on ? 1f : 0f) - cur) * 0.3f;
+            cur += ((on ? 1f : 0f) - cur) * (WingConfig.reducedMotion ? 1f : 0.3f);
             if (Math.abs((on ? 1f : 0f) - cur) < 0.01f) {
                 cur = on ? 1f : 0f;
             }
@@ -1726,9 +1813,12 @@ public class WingsScreen extends Screen {
             boolean hover = i == hovered;
             float light = Ui.hover(i < Totems.ALL.size() ? TOTEM_ICONS.get(i) : VANILLA_TOTEM, hover);
             if (sel) {
-                rrect(ctx, cd[0] - 1, cd[1] - 1, cd[2] + 2, cd[3] + 2, CARD_RADIUS + 1, acc);
+                Ui.ring(ctx, cd[0] - 1, cd[1] - 1, cd[2] + 2, cd[3] + 2, CARD_RADIUS + 1, acc);
             }
             rrect(ctx, cd[0], cd[1], cd[2], cd[3], CARD_RADIUS, Ui.lerp(th[2], th[3], light));
+            if (Ui.glass()) {
+                Ui.shine(ctx, cd[0], cd[1], cd[2], cd[3], CARD_RADIUS, light, anim * alphaScale);
+            }
             boolean none = i == Totems.ALL.size();
             int size = Math.max(12, Math.min(cd[2] - 8, cd[3] - 24));
             int s = none ? 16 : 256;
@@ -1769,9 +1859,12 @@ public class WingsScreen extends Screen {
                     && inside(mx, my, contentLeft, contentTop, contentWidth, contentBottom - contentTop);
             float light = Ui.hover(st, hover);
             if (sel) {
-                rrect(ctx, x - 1, y - 1, cw + 2, p.h() + 2, CARD_RADIUS + 1, c(acc));
+                Ui.ring(ctx, x - 1, y - 1, cw + 2, p.h() + 2, CARD_RADIUS + 1, c(acc));
             }
             rrect(ctx, x, y, cw, p.h(), CARD_RADIUS, c(Ui.lerp(th[2], th[3], light)));
+            if (Ui.glass()) {
+                Ui.shine(ctx, x, y, cw, p.h(), CARD_RADIUS, light, anim * alphaScale);
+            }
             int iw = Math.min(cw - 12, 66);
             int ih = iw * 80 / 128;
             int ix = x + (cw - iw) / 2;
@@ -1892,7 +1985,16 @@ public class WingsScreen extends Screen {
 
     private void clickRow(Placed p, double mx, double my, int button) {
         Row r = p.row();
-        if (r instanceof Toggle t) {
+        if (r instanceof GlassRow) {
+            for (int i = 0; i < Ui.GLASSES.length; i++) {
+                int[] b = glassCard(p, i);
+                if (inside(mx, my, b[0], b[1], b[2], b[3])) {
+                    WingConfig.theme = Ui.LIQUID_GLASS;
+                    WingConfig.glassVariant = i;
+                    WingConfig.save();
+                }
+            }
+        } else if (r instanceof Toggle t) {
             t.set.accept(!t.get.getAsBoolean());
             WingConfig.save();
         } else if (r instanceof Slider s) {

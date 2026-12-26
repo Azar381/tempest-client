@@ -60,7 +60,7 @@ public class HudEditScreen extends Screen {
             int w = textRenderer.getWidth(label) + 16;
             int x = Math.max(0, Math.min(width - w, mouseX + 10));
             int y = Math.max(0, Math.min(height - 20, mouseY + 12));
-            Ui.rrect(ctx, x, y, w, 20, 3, Ui.PANEL);
+            Ui.rrect(ctx, x, y, w, 20, 3, Ui.surface());
             ctx.fill(x, y, x + 2, y + 20, acc);
             Ui.text(ctx, textRenderer, label, x + 8, y + 6, th[4]);
         }
@@ -70,7 +70,10 @@ public class HudEditScreen extends Screen {
         int hw = textRenderer.getWidth(hint) + 20;
         int hx = (width - hw) / 2;
         int hy = height / 2 - 34;
-        Ui.rrect(ctx, hx, hy, hw, 22, 3, Ui.PANEL);
+        Ui.rrect(ctx, hx, hy, hw, 22, 3, Ui.surface());
+        if (Ui.glass()) {
+            Ui.shine(ctx, hx, hy, hw, 22, 3, 0f, 1f);
+        }
         ctx.fill(hx, hy + 21, hx + hw, hy + 22, acc);
         Ui.text(ctx, textRenderer, hint, hx + 10, hy + 7, th[5]);
 
