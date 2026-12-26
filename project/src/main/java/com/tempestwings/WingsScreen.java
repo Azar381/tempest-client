@@ -26,6 +26,7 @@ import net.minecraft.client.util.InputUtil;
 import net.minecraft.text.StringVisitable;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 /**
  * The TEMPEST CLIENT menu (F10 or Right Ctrl): a floating black and charcoal panel with one crimson accent, a rail
@@ -42,6 +43,8 @@ public class WingsScreen extends Screen {
     private static final int HEADER = 62;
     private static final int ROW = 32;
     private static final int CARD_RADIUS = 5;
+    private static final Identifier SEARCH_ICON = Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/search.png");
+    private static final Identifier CLOSE_ICON = Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/close.png");
 
     // ---------------------------------------------------------------- pages
     private enum Page {
@@ -64,13 +67,13 @@ public class WingsScreen extends Screen {
             };
         }
 
-        String[] icon() {
+        Identifier icon() {
             return switch (this) {
-                case COMBAT -> new String[]{"......###", ".....##..", "....##...", "...##....", "..##.....", ".##..##..", "##...#...", ".....###.", "......#.."};
-                case VISUALS -> new String[]{".........", "..#####..", ".##...##.", "#...#...#", "#..###..#", "#...#...#", ".##...##.", "..#####..", "........."};
-                case TEXTURES -> new String[]{"#########", "#..#..#.#", "#..#..#.#", "#########", "#..#..#.#", "#..#..#.#", "#########", "#..#..#.#", "#########"};
-                case PLAYER -> new String[]{"...###...", "..#...#..", "..#...#..", "...###...", "....#....", "..#####..", ".#.....#.", "#.......#", "........."};
-                case SETTINGS -> new String[]{"...#.#...", "..##.##..", ".##...##.", "##..#..##", "##.###.##", "##..#..##", ".##...##.", "..##.##..", "...#.#..."};
+                case COMBAT -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/combat.png");
+                case VISUALS -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/visuals.png");
+                case TEXTURES -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/textures.png");
+                case PLAYER -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/player.png");
+                case SETTINGS -> Identifier.of(TempestWingsClient.MOD_ID, "textures/gui/icons/settings.png");
             };
         }
     }
@@ -1120,23 +1123,9 @@ public class WingsScreen extends Screen {
     }
 
     /** Draws a small bitmap icon ('#' = pixel), merging horizontal runs into single fills. */
-    private void icon(DrawContext ctx, String[] bits, int x, int y, int argb) {
-        int color = c(argb);
-        for (int row = 0; row < bits.length; row++) {
-            String line = bits[row];
-            int col = 0;
-            while (col < line.length()) {
-                if (line.charAt(col) != '#') {
-                    col++;
-                    continue;
-                }
-                int start = col;
-                while (col < line.length() && line.charAt(col) == '#') {
-                    col++;
-                }
-                ctx.fill(x + start, y + row, x + col, y + row + 1, color);
-            }
-        }
+    private void icon(DrawContext ctx, Identifier texture, int x, int y, int size, int argb) {
+        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, texture, x, y, 0f, 0f, size, size,
+                48, 48, 48, 48, c(argb));
     }
 
     private static List<String> languages;
@@ -1583,12 +1572,19 @@ public class WingsScreen extends Screen {
             if (sel) {
                 rrect(ctx, sx + 6, y + 3, 2, nh - 6, 1, c(acc));
             }
-            icon(ctx, all[i].icon(), sx + 12, y + (nh - 9) / 2, sel ? acc : th[5]);
+            int tileX = sx + 7;
+            int tileY = y + (nh - 20) / 2;
+            int tileFill = sel ? Ui.alpha(acc, 0.20f) : Ui.lerp(th[2], th[3], light * 0.65f);
+            Ui.rrect(ctx, tileX, tileY, 20, 20, 5, c(tileFill));
+            if (sel || hover) {
+                Ui.outline(ctx, tileX, tileY, 20, 20, 5, c(Ui.alpha(sel ? acc : th[4], sel ? 0.62f : 0.18f)));
+            }
+            icon(ctx, all[i].icon(), tileX + 3, tileY + 3, 14, sel ? acc : th[5]);
             String label = all[i].title;
-            text(ctx, label, sx + 25, y + (nh - 8) / 2, sel ? th[4] : Ui.alpha(th[4], 0.74f + 0.26f * light));
+            text(ctx, label, sx + 33, y + (nh - 8) / 2, sel ? th[4] : Ui.alpha(th[4], 0.74f + 0.26f * light));
             String count = Integer.toString(countOf(all[i]));
             // a long label would run into the count on this rail: leave the count out
-            if (textRenderer.getWidth(Lang.tr(label)) + textRenderer.getWidth(count) <= railW - 36) {
+            if (textRenderer.getWidth(Lang.tr(label)) + textRenderer.getWidth(count) <= railW - 48) {
                 textRight(ctx, count, sx + railW - 8, y + (nh - 8) / 2, Ui.alpha(th[5], sel ? 1f : 0.6f));
             }
         }
@@ -1618,16 +1614,17 @@ public class WingsScreen extends Screen {
         int sx = searchX();
         rrect(ctx, sx, py + 10, 128, 22, 4, c(searchFocused ? Ui.alpha(acc, 0.22f) : Ui.alpha(0xFFFFFF, 0.05f)));
         ctx.fill(sx, py + 11, sx + 128, py + 12, c(Ui.alpha(searchFocused ? acc : 0xFFFFFF, 0.18f)));
+        icon(ctx, SEARCH_ICON, sx + 7, py + 15, 12, th[5]);
         String shown = search.isEmpty() && !searchFocused ? "Search settings" : search + (searchFocused
                 && (System.currentTimeMillis() / 500L) % 2L == 0L ? "_" : "");
-        text(ctx, Ui.fit(textRenderer, shown, 116), sx + 8, py + 17, search.isEmpty() ? th[5] : th[4]);
+        text(ctx, Ui.fit(textRenderer, shown, 94), sx + 25, py + 17, search.isEmpty() ? th[5] : th[4]);
 
         int cx = px + pw - 26;
         boolean hoverX = inside(mx, my, cx, py + 10, 20, 22);
         float light = Ui.hover("close", hoverX);
         rrect(ctx, cx, py + 10, 20, 22, 4,
                 c(Ui.lerp(Ui.alpha(0xFFFFFF, 0.05f), Ui.alpha(acc, 0.55f), light)));
-        textCenter(ctx, "x", cx + 10, py + 17, hoverX ? 0xFFFFFFFF : th[5]);
+        icon(ctx, CLOSE_ICON, cx + 5, py + 16, 10, hoverX ? 0xFFFFFFFF : th[5]);
     }
 
     private void drawRow(DrawContext ctx, Placed p, int mx, int my, int[] th, int acc) {
