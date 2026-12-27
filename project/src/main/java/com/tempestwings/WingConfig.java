@@ -98,6 +98,10 @@ public final class WingConfig {
     /** Training rounds won and lost, all time. Kept by "Reset all settings" and not part of profiles. */
     public static int trainWins;
     public static int trainLosses;
+    /** Training page: the chosen exercise, its difficulty per exercise and the aim target's speed. */
+    public static int drill;
+    public static final int[] drillLevel = new int[Drills.NAMES.length];
+    public static int drillSpeed = 100;
     public static int recFps = 30;
     /** Recording height: 0 native, 1 720p, 2 480p. */
     public static int recHeight = 1;
@@ -435,6 +439,11 @@ public final class WingConfig {
         favourites = p.getProperty("favourites", "");
         trainWins = num(p, "trainWins", trainWins, 0, Integer.MAX_VALUE);
         trainLosses = num(p, "trainLosses", trainLosses, 0, Integer.MAX_VALUE);
+        drill = num(p, "drill", 0, 0, Drills.NAMES.length - 1);
+        for (int i = 0; i < drillLevel.length; i++) {
+            drillLevel[i] = num(p, "drillLevel" + i, 0, 0, 2);
+        }
+        drillSpeed = num(p, "drillSpeed", 100, 60, 140);
         botPersonality = num(p, "botPersonality", 0, 0, 4);
         adaptiveTier = num(p, "adaptiveTier", 3, 0, 9);
         recFps = num(p, "recFps", 30, 10, 60);
@@ -600,6 +609,9 @@ public final class WingConfig {
         glassBlur = true;
         reducedMotion = false;
         particlePct = 100;
+        drill = 0;
+        java.util.Arrays.fill(drillLevel, 0);
+        drillSpeed = 100;
         particleLimit = 200;
         blurQuality = bloomQuality = sunQuality = 1;
         accent = 0;
@@ -766,6 +778,11 @@ public final class WingConfig {
         p.setProperty("favourites", favourites);
         p.setProperty("trainWins", Integer.toString(trainWins));
         p.setProperty("trainLosses", Integer.toString(trainLosses));
+        p.setProperty("drill", Integer.toString(drill));
+        for (int i = 0; i < drillLevel.length; i++) {
+            p.setProperty("drillLevel" + i, Integer.toString(drillLevel[i]));
+        }
+        p.setProperty("drillSpeed", Integer.toString(drillSpeed));
         p.setProperty("botPersonality", Integer.toString(botPersonality));
         p.setProperty("adaptiveTier", Integer.toString(adaptiveTier));
         p.setProperty("recFps", Integer.toString(recFps));

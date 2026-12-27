@@ -183,8 +183,14 @@ public class QuickPanelScreen extends Screen {
         switch (action) {
             case 0 -> mc.setScreen(new WingsScreen());
             case 1 -> mc.setScreen(new HudEditScreen(this));
-            case 2 -> PvpBot.summon(mc);
-            case 3 -> PvpBot.remove(mc);
+            case 2 -> {
+                Coach.stop(mc);
+                PvpBot.summon(mc);
+            }
+            case 3 -> {
+                Coach.stop(mc);
+                PvpBot.remove(mc);
+            }
             default -> CinematicCamera.interrupt();
         }
     }

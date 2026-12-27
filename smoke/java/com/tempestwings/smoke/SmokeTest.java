@@ -112,6 +112,7 @@ public class SmokeTest implements FabricClientGameTest {
             kits(ctx, server);
             KitTest.singleplayer(ctx, server);
             adaptive(ctx, server);
+            training(ctx, server);
             menu(ctx);
             camera(ctx, server);
             performance(ctx);
@@ -1984,6 +1985,53 @@ public class SmokeTest implements FabricClientGameTest {
             }
             check(healed, BotCommand.MODES.get(mode) + " bot heals itself when hurt");
         }
+    }
+
+    /** Exercises run and score from server-confirmed hits; every sitting lands in the history file. */
+    private void training(ClientGameTestContext ctx, TestServerContext server) {
+        ctx.runOnClient(mc -> {
+            com.tempestwings.Coach.clearStats();
+            WingConfig.drill = com.tempestwings.Drills.COMBO;
+            WingConfig.drillLevel[com.tempestwings.Drills.COMBO] = 0;
+            mc.player.setYaw(0f);
+            mc.player.setPitch(0f);
+            com.tempestwings.Coach.start(mc);
+        });
+        ctx.waitTicks(80);
+        server.runOnServer(s -> {
+            player(s).setHealth(player(s).getMaxHealth());
+            LivingEntity b = bot(s);
+            b.damage(player(s).getEntityWorld(), b.getDamageSources().playerAttack(player(s)), 3f);
+        });
+        ctx.waitTicks(30);
+        ctx.takeScreenshot("t0_exercise");
+        int[] seen = ctx.computeOnClient(mc -> {
+            var run = com.tempestwings.Coach.run();
+            return new int[] {run.ticks, run.hits};
+        });
+        check(seen[0] > 40 && seen[1] == 1,
+                "the exercise is timed and counts the confirmed hit (ticks " + seen[0] + ", hits " + seen[1] + ")");
+        int won = ctx.computeOnClient(mc -> WingConfig.trainWins);
+        ctx.runOnClient(com.tempestwings.Coach::stop);
+        ctx.waitTicks(10);
+        check(ctx.computeOnClient(mc -> com.tempestwings.Coach.stats().records.size() == 1
+                && com.tempestwings.Coach.stats().records.get(0).kind().equals("Combo Training")
+                && WingConfig.trainWins == won), "the exercise is saved once and is not a win");
+        // a bot fight is recorded too, with its mode
+        summon(ctx, server, 3, BotCommand.SWORD, false);
+        ctx.waitTicks(10);
+        hurtBot(server);
+        ctx.waitTicks(10);
+        ctx.runOnClient(PvpBot::remove);
+        ctx.waitTicks(10);
+        check(ctx.computeOnClient(mc -> com.tempestwings.Coach.stats().records.size() == 2
+                && com.tempestwings.Coach.stats().records.get(1).kind().equals("Sword")
+                && com.tempestwings.Coach.stats().records.get(1).wins() == 1), "the bot fight is in the history");
+        openPage(ctx, "TRAINING");
+        ctx.takeScreenshot("t1_training_page");
+        scrollTo(ctx, "Statistics");
+        ctx.takeScreenshot("t2_statistics");
+        ctx.setScreen(() -> null);
     }
 
     private static void hurtBot(TestServerContext server) {

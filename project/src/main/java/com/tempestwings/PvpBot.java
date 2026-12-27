@@ -59,10 +59,15 @@ public final class PvpBot {
 
     private static void onStatus(Training.Status next) {
         // wins and losses restart with each summon: add only what is new to the all-time totals
-        int won = Math.max(0, next.wins() - status.wins());
-        int lost = Math.max(0, next.losses() - status.losses());
+        // exercise rounds are not fights: they stay out of the all-time record
+        boolean drill = Coach.running();
+        int won = drill ? 0 : Math.max(0, next.wins() - status.wins());
+        int lost = drill ? 0 : Math.max(0, next.losses() - status.losses());
+        if (!next.active()) {
+            Coach.endSession();
+        }
         status = next;
-        if (WingConfig.botPersonality == BotCommand.ADAPTIVE && next.tier() >= 0) {
+        if (!drill && WingConfig.botPersonality == BotCommand.ADAPTIVE && next.tier() >= 0) {
             WingConfig.adaptiveTier = next.tier();
         }
         if (won + lost > 0) {
@@ -73,7 +78,8 @@ public final class PvpBot {
     }
 
     private static BotCommand.Settings settings() {
-        return new BotCommand.Settings(
+        BotCommand.Settings drill = Coach.preset();
+        return drill != null ? drill : new BotCommand.Settings(
                 BotCommand.personalityTier(WingConfig.botPersonality, WingConfig.botTier, WingConfig.adaptiveTier),
                 WingConfig.botMode, WingConfig.botGear, WingConfig.botHealth,
                 WingConfig.botPersonality == BotCommand.ADAPTIVE, WingConfig.botReach, WingConfig.botReaction,

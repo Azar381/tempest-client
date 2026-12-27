@@ -237,6 +237,63 @@ public class SelfCheck {
         must(opened && followed, "sword follow-up");
     }
 
+    /** Exercise scoring and the history file. */
+    private static void training() throws java.io.IOException {
+        for (int d = 0; d < Drills.NAMES.length; d++) {
+            BotCommand.Settings bot = Drills.bot(d, 2, 100);
+            must((bot == null) == (d == Drills.REACTION), "exercise bot " + d);
+            must(bot == null || (bot.clamped().equals(bot) && bot.has(BotCommand.NOBODY_DIES)), "exercise preset " + d);
+        }
+        Drills.Run aim = new Drills.Run(Drills.AIM, 0, new java.util.Random(1));
+        aim.sample(true, 0, 0);
+        aim.sample(false, 0, 0);
+        must(aim.score() == 50, "aim share");
+        Drills.Run combo = new Drills.Run(Drills.COMBO, 0, new java.util.Random(1));
+        combo.score(1, 0, 0, 0);
+        combo.score(1, 0, 0, 0);
+        combo.score(0, 0, 2, 0);
+        combo.score(1, 0, 0, 0);
+        must(combo.bestStreak == 2 && combo.streak == 1 && combo.enemyCombos == 1 && combo.escapes == 1, "combo");
+        Drills.Run block = new Drills.Run(Drills.SHIELD, 0, new java.util.Random(1));
+        block.score(0, 0, 1, 3);
+        must(block.score() == 75, "blocked share");
+        Drills.Run quick = new Drills.Run(Drills.REACTION, 0, new java.util.Random(1));
+        quick.cueTick(1000);
+        quick.cuePress(1500);
+        must(quick.falseStarts == 1 && quick.reactions == 0, "early press does not count as a reaction");
+        long now = 1500;
+        while (quick.cue == Drills.Run.CUE_NONE) {
+            quick.cueTick(now += 10);
+        }
+        quick.cuePress(now + 250);
+        must(quick.reactions == 1 && quick.score() == 250, "reaction time " + quick.score());
+        while (quick.cue == Drills.Run.CUE_NONE) {
+            quick.cueTick(now += 10);
+        }
+        quick.cueTick(now + 2000);
+        must(quick.misses == 1, "an ignored cue is a miss");
+
+        java.nio.file.Path file = java.nio.file.Files.createTempFile("train", ".csv");
+        TrainStats stats = new TrainStats();
+        stats.put(new TrainStats.Rec(1, "Sword", false, 3, 60, 1, 0, 10, 4, 2, 20f, 8f, 30, 0));
+        stats.put(new TrainStats.Rec(1, "Sword", false, 3, 90, 1, 1, 20, 8, 4, 40f, 16f, 50, 0));
+        stats.put(new TrainStats.Rec(2, "Aim Tracking", true, 2, 30, 0, 0, 5, 1, 0, 0f, 0f, 0, 80));
+        stats.save(file);
+        java.nio.file.Files.writeString(file, "broken;line\n", java.nio.file.StandardOpenOption.APPEND);
+        TrainStats back = TrainStats.load(file);
+        must(back.records.equals(stats.records), "history round trip, the same sitting replaced, bad line skipped");
+        TrainStats.Total fights = back.total(r -> !r.drill());
+        must(fights.accuracy() == 40 && fights.misses() == 12 && fights.winRate() == 50 && fights.roundSeconds() == 25,
+                "totals");
+        must(back.records.get(0).levelName().equals(BotCommand.TIERS.get(3))
+                && back.records.get(1).levelName().equals("Hard"), "level names");
+        for (int i = 3; i < 3 + TrainStats.KEEP; i++) {
+            back.put(new TrainStats.Rec(i, "Sword", false, 0, 1, 0, 0, 1, 0, 0, 0f, 0f, 0, 0));
+        }
+        must(back.records.size() == TrainStats.KEEP, "history is capped");
+        java.nio.file.Files.delete(file);
+    }
+
     public static void main(String[] args) throws Exception {
         // sky tint: off returns the input, night stays dark, alpha kept; picture layout keeps its bounds
         must(FxMath.tint(0xFF336699, 120, 100, 0f) == 0xFF336699, "tint off");
@@ -403,6 +460,7 @@ public class SelfCheck {
                 "kit behaviour " + potted + "/" + laid + "/" + blown + "/" + resets);
 
         smarterBot();
+        training();
 
         // a reset round starts clean
         BotBrain brain = new BotBrain(new java.util.Random(2), BotCommand.tier(6));

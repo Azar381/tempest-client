@@ -48,7 +48,13 @@ public final class HudOverlay {
         }
     }
 
+    /** Every attack key press since start; training counts swings with it. */
+    static int attackPresses;
+
     private static void record(int ring) {
+        if (ring == ATTACK && MinecraftClient.getInstance().currentScreen == null) {
+            attackPresses++;
+        }
         PRESSES[ring][HEADS[ring]++ & 31] = System.currentTimeMillis();
     }
 
@@ -157,9 +163,7 @@ public final class HudOverlay {
         if (mc.player == null || mc.currentScreen instanceof HudEditScreen) {
             return;
         }
-        if (WingConfig.hudOn[4] || WingConfig.hudOn[7] || WingConfig.hudOn[8]) {
-            sampleClicks(mc);
-        }
+        sampleClicks(mc); // every frame, shown or not: training counts swings from it
         for (int i = 0; i < NAMES.length; i++) {
             if (WingConfig.hudOn[i]) {
                 draw(ctx, mc, i, false);

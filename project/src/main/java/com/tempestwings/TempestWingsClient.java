@@ -64,6 +64,7 @@ public class TempestWingsClient implements ClientModInitializer {
         WingConfig.load();
         TexturePacks.registerAll();
         PvpBot.init();
+        Coach.init();
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
         wingsKey = KeyBindingHelper.registerKeyBinding(
@@ -171,6 +172,7 @@ public class TempestWingsClient implements ClientModInitializer {
 
         HudElementRegistry.addLast(Identifier.of(MOD_ID, "info_boxes"), (context, tickCounter) -> {
             HudOverlay.render(context);
+            Coach.render(context);
             Recorder.badge(context);
         });
         HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (context, tickCounter) -> {

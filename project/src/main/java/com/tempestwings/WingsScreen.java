@@ -45,7 +45,7 @@ public class WingsScreen extends Screen {
 
     // ---------------------------------------------------------------- pages
     private enum Page {
-        COMBAT("Combat"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
+        COMBAT("Combat"), TRAINING("Training"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
         SETTINGS("Settings");
 
         final String title;
@@ -57,6 +57,7 @@ public class WingsScreen extends Screen {
         String blurb() {
             return switch (this) {
                 case COMBAT -> "Bot training, your kit and practice rounds";
+                case TRAINING -> "Exercises and your statistics";
                 case VISUALS -> "Hit, kill and trail effects, wing effects, light and world";
                 case TEXTURES -> "Totems, style packs and the Elytra texture";
                 case PLAYER -> "Zoom, crosshair, camera, HUD and recording";
@@ -67,6 +68,7 @@ public class WingsScreen extends Screen {
         String[] icon() {
             return switch (this) {
                 case COMBAT -> new String[]{"#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"};
+                case TRAINING -> new String[]{"..###..", ".#...#.", "#..#..#", "#.###.#", "#..#..#", ".#...#.", "..###.."};
                 case VISUALS -> new String[]{".......", "..###..", ".#...#.", "#..#..#", ".#...#.", "..###..", "......."};
                 case TEXTURES -> new String[]{"###.###", "###.###", "###.###", ".......", "###.###", "###.###", "###.###"};
                 case PLAYER -> new String[]{"..###..", "..###..", "...#...", ".#####.", "#.###.#", "..#.#..", ".##.##."};
@@ -202,6 +204,43 @@ public class WingsScreen extends Screen {
         @Override
         int height() {
             return 2 * CARD_H + 4;
+        }
+    }
+
+    /** Bars for the newest sittings, oldest on the left. */
+    private static final class Chart extends Row {
+        Chart() {
+            super("Progress chart");
+        }
+
+        @Override
+        int height() {
+            return 84;
+        }
+
+        @Override
+        boolean setting() {
+            return false;
+        }
+    }
+
+    /** A few lines of figures whose number changes with the history. */
+    private static final class Table extends Row {
+        final Supplier<List<String>> lines;
+
+        Table(Supplier<List<String>> lines) {
+            super("Breakdown");
+            this.lines = lines;
+        }
+
+        @Override
+        int height() {
+            return 6 + 10 * Math.max(1, lines.get().size());
+        }
+
+        @Override
+        boolean setting() {
+            return false;
         }
     }
 
@@ -569,10 +608,16 @@ public class WingsScreen extends Screen {
         train.add(new Info("Rounds won / lost", () -> PvpBot.status().wins() + " / " + PvpBot.status().losses()));
         train.add(new Info("All time won / lost", () -> WingConfig.trainWins + " / " + WingConfig.trainLosses));
         train.add(new Live(PvpBot::kitNotice));
-        train.add(new Action("Bot", "Summon bot", () -> PvpBot.summon(MinecraftClient.getInstance())));
+        train.add(new Action("Bot", "Summon bot", () -> {
+            Coach.stop(MinecraftClient.getInstance());
+            PvpBot.summon(MinecraftClient.getInstance());
+        }));
         train.add(new Action("Round", "Reset round", () -> PvpBot.resetRound(MinecraftClient.getInstance()), true));
         train.add(new Action("Stats", "Show stats", () -> PvpBot.stats(MinecraftClient.getInstance()), true));
-        train.add(new Action("Clean up", "Remove bots", () -> PvpBot.remove(MinecraftClient.getInstance()), true));
+        train.add(new Action("Clean up", "Remove bots", () -> {
+            Coach.stop(MinecraftClient.getInstance());
+            PvpBot.remove(MinecraftClient.getInstance());
+        }, true));
 
         train.add(new Section("Opponent"));
         train.add(new Choice("Personality", () -> BotCommand.PERSONALITIES, () -> WingConfig.botPersonality,
@@ -978,10 +1023,122 @@ public class WingsScreen extends Screen {
 
         // the lists above become the five pages of the rail
         pages.put(Page.COMBAT, train);
+        pages.put(Page.TRAINING, trainingRows());
         pages.put(Page.VISUALS, join(vis, combat, fx, move, world));
         pages.put(Page.TEXTURES, join(res, wings));
         pages.put(Page.PLAYER, join(player, hud, cam, rec));
         pages.put(Page.SETTINGS, join(keys, ui));
+    }
+
+    // ---------------------------------------------------------------- training page
+    private static final List<String> CHARTS = List.of("Hit accuracy %", "Win rate %", "Damage dealt",
+            "Damage received", "Round length s", "Exercise score");
+    private static final List<String> GROUPS = List.of("By mode or exercise", "By difficulty");
+    private static int chartChoice;
+    private static int groupChoice;
+    private boolean confirmClear;
+
+    private List<Row> trainingRows() {
+        List<Row> rows = new ArrayList<>();
+        rows.add(new Section("Exercises"));
+        rows.add(new Choice("Exercise", () -> List.of(Drills.NAMES), () -> WingConfig.drill, i -> WingConfig.drill = i));
+        rows.add(new Choice("Difficulty", () -> List.of(Drills.LEVELS), () -> WingConfig.drillLevel[WingConfig.drill],
+                i -> WingConfig.drillLevel[WingConfig.drill] = i));
+        rows.add(new Slider("Aim target speed", 60f, 140f, 10f, () -> (float) WingConfig.drillSpeed,
+                v -> WingConfig.drillSpeed = Math.round(v), v -> Math.round(v) + "%"));
+        rows.add(new Live(() -> Drills.HELP[WingConfig.drill]));
+        rows.add(new Info("Running", () -> Coach.running() ? Drills.NAMES[Coach.run().drill] : "No"));
+        rows.add(new Live(() -> Coach.run() == null ? "No session yet" : Coach.run().stats()));
+        rows.add(new Action("Exercise", "Start", () -> {
+            Coach.start(MinecraftClient.getInstance());
+            close();
+        }));
+        rows.add(new Action("Finish", "Stop and save", () -> Coach.stop(MinecraftClient.getInstance()), true));
+        rows.add(new Action("Start over", "Reset session", () -> Coach.restart(MinecraftClient.getInstance()), true));
+        rows.add(new Note("A change of exercise or difficulty takes effect at the next Start. Exercises with a bot need "
+                + "what the practice bot needs, and their rounds do not count as wins or losses."));
+
+        rows.add(new Section("Statistics"));
+        rows.add(new Table(() -> {
+            TrainStats.Total t = Coach.stats().total(r -> true);
+            return List.of("Sessions " + t.sessions() + "   time " + t.seconds() / 60 + " min",
+                    "Wins " + t.wins() + "   losses " + t.losses() + "   win rate " + t.winRate() + "%",
+                    "Swings " + t.swings() + "   hits " + t.hits() + "   misses " + t.misses() + "   accuracy "
+                            + t.accuracy() + "%",
+                    "Damage dealt " + Math.round(t.dealt()) + "   received " + Math.round(t.received()),
+                    "Average round " + t.roundSeconds() + " s");
+        }));
+        rows.add(new Choice("Chart", () -> CHARTS, () -> chartChoice, i -> chartChoice = i));
+        rows.add(new Chart());
+        rows.add(new Choice("Breakdown", () -> GROUPS, () -> groupChoice, i -> groupChoice = i));
+        rows.add(new Table(WingsScreen::breakdown));
+        rows.add(new Action("History", "Clear statistics", () -> {
+            if (confirmClear) {
+                Coach.clearStats();
+            }
+            confirmClear = !confirmClear;
+        }, true));
+        rows.add(new Live(() -> confirmClear ? "Press Clear statistics again to delete the whole history"
+                : "Kept: the newest " + TrainStats.KEEP + " sessions. Hits are confirmed by the server; swings are "
+                        + "your attack presses."));
+        return rows;
+    }
+
+    private static List<String> breakdown() {
+        java.util.Map<String, java.util.function.Predicate<TrainStats.Rec>> groups = new java.util.TreeMap<>();
+        for (TrainStats.Rec r : Coach.stats().records) {
+            if (groupChoice == 0) {
+                groups.put(r.kind(), x -> x.kind().equals(r.kind()));
+            } else {
+                groups.put((r.drill() ? "Exercise " : "Bot ") + r.levelName(),
+                        x -> x.drill() == r.drill() && x.level() == r.level());
+            }
+        }
+        List<String> out = new ArrayList<>();
+        groups.forEach((name, which) -> {
+            TrainStats.Total t = Coach.stats().total(which);
+            out.add(name + ": " + t.sessions() + " sessions, " + t.wins() + "-" + t.losses() + ", accuracy "
+                    + t.accuracy() + "%");
+        });
+        return out.isEmpty() ? List.of("Nothing recorded yet") : out;
+    }
+
+    private void drawChart(DrawContext ctx, int x, int y, int w, int h, int[] th, int acc) {
+        List<TrainStats.Rec> records = Coach.stats().records;
+        List<Float> values = new ArrayList<>();
+        for (int i = records.size() - 1; i >= 0 && values.size() < 30; i--) {
+            TrainStats.Rec r = records.get(i);
+            float v = switch (chartChoice) {
+                case 0 -> r.swings() == 0 ? -1 : 100f * Math.min(r.hits(), r.swings()) / r.swings();
+                case 1 -> r.wins() + r.losses() == 0 ? -1 : 100f * r.wins() / (r.wins() + r.losses());
+                case 2 -> r.drill() ? -1 : r.dealt();
+                case 3 -> r.drill() ? -1 : r.received();
+                case 4 -> r.wins() + r.losses() == 0 ? -1 : (float) r.fightSeconds() / (r.wins() + r.losses());
+                // each exercise scores in its own unit, so only the chosen one is drawn
+                default -> r.drill() && r.kind().equals(Drills.NAMES[WingConfig.drill]) ? r.score() : -1;
+            };
+            if (v >= 0) {
+                values.add(0, v);
+            }
+        }
+        rrect(ctx, x, y + 2, w, h - 6, CARD_RADIUS, c(Ui.alpha(0xFFFFFF, 0.05f)));
+        if (values.isEmpty()) {
+            textCenter(ctx, "No data for this chart yet", x + w / 2, y + h / 2 - 5, th[5]);
+            return;
+        }
+        float top = chartChoice < 2 ? 100f : 1f;
+        for (float v : values) {
+            top = Math.max(top, v);
+        }
+        int plot = h - 26;
+        int step = Math.max(2, (w - 12) / 30);
+        for (int i = 0; i < values.size(); i++) {
+            int bar = Math.max(1, Math.round(plot * values.get(i) / top));
+            int bx = x + 6 + i * step;
+            ctx.fill(bx, y + h - 8 - bar, bx + step - 1, y + h - 8, c(acc));
+        }
+        text(ctx, "max " + Math.round(top) + "   last " + Math.round(values.get(values.size() - 1)), x + 6, y + 6,
+                th[5]);
     }
 
     private void sortStyles() {
@@ -1659,6 +1816,18 @@ public class WingsScreen extends Screen {
             var lines = textRenderer.wrapLines(Text.literal(Lang.tr(live.value.get())), w - 12);
             for (int i = 0; i < Math.min(3, lines.size()); i++) {
                 ctx.drawText(textRenderer, lines.get(i), x + 9, y + 3 + 10 * i, c(th[5]), false);
+            }
+            return;
+        }
+        if (r instanceof Chart) {
+            drawChart(ctx, x, y, w, h, th, acc);
+            return;
+        }
+        if (r instanceof Table table) {
+            List<String> lines = table.lines.get();
+            for (int i = 0; i < lines.size(); i++) {
+                ctx.drawText(textRenderer, Ui.fit(textRenderer, lines.get(i), w - 12), x + 9, y + 3 + 10 * i,
+                        c(th[5]), false);
             }
             return;
         }

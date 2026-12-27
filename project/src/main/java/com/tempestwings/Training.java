@@ -117,6 +117,37 @@ public final class Training {
         }
     }
 
+    /**
+     * Server to client: confirmed totals of the bot session since it was summoned ({@code session} tells sessions
+     * apart). {@code hits}/{@code crits}/{@code dealt} are yours, {@code botHits}/{@code received} the bot's on you.
+     */
+    public record Score(int session, int tier, int mode, int hits, int crits, int botHits, int blocked, float dealt,
+                        float received, int fightTicks, int wins, int losses) implements CustomPayload {
+        public static final CustomPayload.Id<Score> ID = new CustomPayload.Id<>(Identifier.of("tempestwings", "score"));
+        public static final PacketCodec<RegistryByteBuf, Score> CODEC = PacketCodec.of(Score::write, Score::read);
+
+        private void write(RegistryByteBuf buf) {
+            for (int v : new int[] {session, tier, mode, hits, crits, botHits, blocked, fightTicks, wins, losses}) {
+                buf.writeVarInt(v);
+            }
+            buf.writeFloat(dealt);
+            buf.writeFloat(received);
+        }
+
+        private static Score read(RegistryByteBuf buf) {
+            int[] v = new int[10];
+            for (int i = 0; i < v.length; i++) {
+                v[i] = buf.readVarInt();
+            }
+            return new Score(v[0], v[1], v[2], v[3], v[4], v[5], v[6], buf.readFloat(), buf.readFloat(), v[7], v[8], v[9]);
+        }
+
+        @Override
+        public CustomPayload.Id<? extends CustomPayload> getId() {
+            return ID;
+        }
+    }
+
     /** Server to client: the session, sent when it starts, after each round and when it ends. */
     public record Status(boolean active, int tier, int round, int wins, int losses, float dealt, float taken)
             implements CustomPayload {

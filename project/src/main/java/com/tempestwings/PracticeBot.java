@@ -107,6 +107,16 @@ final class PracticeBot {
     /** Damage the bot took. */
     static float taken;
     static String result = "";
+    // confirmed totals since the summon, for the client's statistics and exercises
+    private static int session;
+    private static int yourHits;
+    private static int yourCrits;
+    private static int botHits;
+    private static int blocks;
+    private static float yourDamage;
+    private static float botDamage;
+    private static int fightTicks;
+    private static boolean scoreDirty;
 
     private final MannequinEntity bot;
     private final UUID owner;
@@ -159,6 +169,9 @@ final class PracticeBot {
     private Vec3d seen;
     /** Health plus absorption going into the hit being handled. */
     private float before;
+    /** Your attack charge at the end of the last tick, and whether the hit being handled is a critical one. */
+    private float charge;
+    private boolean critical;
 
     private PracticeBot(MannequinEntity bot, Setup setup, int kit, int mode, String material, ItemStack weapon,
                          Loadout load) {
@@ -219,6 +232,15 @@ final class PracticeBot {
         dealt = 0f;
         taken = 0f;
         result = "";
+        session++;
+        yourHits = 0;
+        yourCrits = 0;
+        botHits = 0;
+        blocks = 0;
+        yourDamage = 0f;
+        botDamage = 0f;
+        fightTicks = 0;
+        scoreDirty = true;
         spawn(server, player);
         player.sendMessage(Text.literal("Practice bot ready"), true);
         sendStatus(player);
@@ -365,6 +387,15 @@ final class PracticeBot {
         }
     }
 
+    private static void sendScore(MinecraftServer server) {
+        ServerPlayerEntity player = server.getPlayerManager().getPlayer(setup.owner());
+        scoreDirty = false;
+        if (player != null && ServerPlayNetworking.canSend(player, Training.Score.ID)) {
+            ServerPlayNetworking.send(player, new Training.Score(session, setup.tier(), setup.mode(), yourHits,
+                    yourCrits, botHits, blocks, yourDamage, botDamage, fightTicks, wins, losses));
+        }
+    }
+
     /** Counts a finished round; the adaptive personality changes tier for the next bot. */
     private static void roundOver(ServerPlayerEntity player, boolean youWon, float winnerHealth) {
         if (setup == null || player == null) {
@@ -382,6 +413,7 @@ final class PracticeBot {
                 player.sendMessage(Text.literal("Adaptive: next bot is " + BotCommand.TIERS.get(next)), false);
             }
         }
+        sendScore(player.getEntityWorld().getServer()); // before the status, so a finished session is complete
         sendStatus(player);
     }
 
@@ -418,6 +450,9 @@ final class PracticeBot {
             clear(server); // the trainee left
         }
         PracticeBot p = current;
+        if (scoreDirty && setup != null) {
+            sendScore(server);
+        }
         if (p == null) {
             return;
         }
@@ -443,6 +478,7 @@ final class PracticeBot {
             }
             return;
         }
+        p.charge = target.getAttackCooldownProgress(0.5f);
         ServerWorld world = (ServerWorld) p.bot.getEntityWorld();
         if (p.respawn > 0) {
             if (--p.respawn == 0) {
@@ -555,6 +591,9 @@ final class PracticeBot {
             return;
         }
         announceStats(target);
+        if (++fightTicks % 20 == 0) {
+            scoreDirty = true;
+        }
 
         double dx = target.getX() - bot.getX();
         double dz = target.getZ() - bot.getZ();
@@ -898,7 +937,10 @@ final class PracticeBot {
         }
         float had = pool(target);
         target.damage(world, hitSource(world, bot.getEntityPos()), damage);
-        countHit(had, target);
+        if (!countHit(had, target) && target.isBlocking()) {
+            blocks++;
+            scoreDirty = true;
+        }
         int fire = enchants.getOrDefault("fire_aspect", 0);
         if (fire > 0) {
             target.setOnFireFor(4f * fire);
@@ -1190,12 +1232,16 @@ final class PracticeBot {
         return now > had ? had : had - now;
     }
 
-    private static void countHit(float had, LivingEntity target) {
+    private static boolean countHit(float had, LivingEntity target) {
         float lost = lost(had, target);
         if (lost > 0f) {
             hits++;
             dealt += lost;
+            botHits++;
+            botDamage += lost;
+            scoreDirty = true;
         }
+        return lost > 0f;
     }
 
     /** Your hit, once it has been applied: a blocked one took nothing and is not counted. */
@@ -1208,6 +1254,12 @@ final class PracticeBot {
         if (lost > 0f) {
             taken += lost;
             hitsTaken++;
+            yourHits++;
+            yourDamage += lost;
+            if (p.critical) {
+                yourCrits++;
+            }
+            scoreDirty = true;
         }
     }
 
@@ -1228,6 +1280,10 @@ final class PracticeBot {
             return false;
         }
         p.before = pool(p.bot);
+        // the vanilla rule for a critical hit; the charge is read a tick early because attacking resets it
+        p.critical = source.getAttacker() instanceof ServerPlayerEntity you && source.getSource() == you
+                && p.charge > 0.8f && you.fallDistance > 0 && !you.isOnGround() && !you.isClimbing()
+                && !you.isTouchingWater() && !you.hasVehicle() && !you.isSprinting();
         if (source.getAttacker() instanceof ServerPlayerEntity attacker
                 && p.bot.isBlocking() && attacker.getMainHandStack().getItem() instanceof AxeItem) {
             p.brain.disableShield();

@@ -21,6 +21,7 @@ public final class TrainingServer implements ModInitializer {
     public void onInitialize() {
         PayloadTypeRegistry.playC2S().register(Training.Request.ID, Training.Request.CODEC);
         PayloadTypeRegistry.playS2C().register(Training.Status.ID, Training.Status.CODEC);
+        PayloadTypeRegistry.playS2C().register(Training.Score.ID, Training.Score.CODEC);
         PayloadTypeRegistry.playC2S().register(Training.KitRequest.ID, Training.KitRequest.CODEC);
         PayloadTypeRegistry.playS2C().register(Training.KitReply.ID, Training.KitReply.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(Training.KitRequest.ID, (request, context) -> {
