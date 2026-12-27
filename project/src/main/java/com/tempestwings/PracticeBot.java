@@ -5,14 +5,16 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+import com.tempestwings.mixin.EntityFlagAccessor;
 import com.tempestwings.mixin.MannequinAccessor;
 
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.block.Block;
 import net.minecraft.block.Blocks;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.PotionContentsComponent;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityPose;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
@@ -23,6 +25,7 @@ import net.minecraft.entity.damage.DamageTypes;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.entity.decoration.MannequinEntity;
 import net.minecraft.entity.projectile.ArrowEntity;
+import net.minecraft.entity.projectile.FireworkRocketEntity;
 import net.minecraft.entity.projectile.PersistentProjectileEntity;
 import net.minecraft.entity.projectile.thrown.EnderPearlEntity;
 import net.minecraft.item.AxeItem;
@@ -34,6 +37,8 @@ import net.minecraft.potion.Potions;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -44,8 +49,8 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Hand;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.Difficulty;
@@ -64,6 +69,8 @@ import net.minecraft.world.explosion.ExplosionBehavior;
  * apply as usual, and the world difficulty (including Peaceful) does not scale or cancel them.
  */
 final class PracticeBot {
+    /** Entity's shared "gliding" flag. */
+    private static final int GLIDING_FLAG = 7;
     /** Ticks of "3, 2, 1" before the bot starts to fight. */
     static final int COUNTDOWN_TICKS = 60;
     private static final int RESPAWN_TICKS = 40;
@@ -115,6 +122,11 @@ final class PracticeBot {
     /** The kit's axe for breaking shields, or null. */
     private final ItemStack axe;
     private final ItemStack bow;
+    /** The kit's sword, for the follow-up after an axe has opened a shield, or null. */
+    private final ItemStack sword;
+    private boolean gliding;
+    /** Your movement per tick, smoothed, for aiming ahead. */
+    private Vec3d velocity = Vec3d.ZERO;
     private final boolean hasPearls;
     private final boolean hasApples;
     private final boolean hasPots;
@@ -161,6 +173,8 @@ final class PracticeBot {
         this.axe = chop.isEmpty() ? null : chop;
         ItemStack ranged = load.find(i -> i.isOf(Items.BOW) || i.isOf(Items.CROSSBOW));
         this.bow = ranged.isEmpty() ? null : ranged;
+        ItemStack blade = load.find(i -> Loadout.id(i).endsWith("_sword"));
+        this.sword = blade.isEmpty() ? null : blade;
         this.hasPearls = load.has("ender_pearl");
         this.hasApples = load.has("golden_apple") || load.has("enchanted_golden_apple");
         this.hasPots = load.hasHealingSplash();
@@ -516,6 +530,7 @@ final class PracticeBot {
             }
             countdown = COUNTDOWN_TICKS;
             brain.reset();
+            stopGliding();
             clearCrystal();
             bot.setHealth(bot.getMaxHealth());
             restoreTotems();
@@ -550,7 +565,8 @@ final class PracticeBot {
         if (moved.lengthSquared() > 4) {
             moved = Vec3d.ZERO; // a teleport, not movement
         }
-        face(target, moved.multiply(tier.lead() * 8.0 * (reactionTicks() / 10.0)));
+        velocity = velocity.multiply(0.5).add(moved.multiply(0.5)); // one jittery tick does not swing the aim
+        face(target, velocity.multiply(tier.lead() * 8.0 * (reactionTicks() / 10.0)));
         // an axe on a raised shield disables it, exactly as it does for a player
         if (bot.hurtTime == 9 && bot.isBlocking() && target.getMainHandStack().getItem() instanceof AxeItem) {
             brain.disableShield();
@@ -584,6 +600,15 @@ final class PracticeBot {
         s.targetCharged = target.isSprinting() || target.handSwingProgress > 0f;
         s.targetBlocking = target.isBlocking();
         s.hasShield = hasShield();
+        s.hasSword = sword != null;
+        s.canGlide = hasRockets && bot.getEquippedStack(EquipmentSlot.CHEST).isOf(Items.ELYTRA);
+        s.height = bot.getY() - target.getY();
+        float toBot = (float) Math.toDegrees(Math.atan2(-(bot.getX() - target.getX()), bot.getZ() - target.getZ()));
+        s.aimOff = MathHelper.wrapDegrees(toBot - target.getYaw());
+        s.targetImmune = target.timeUntilRegen > 10;
+        Item using = target.isUsingItem() ? target.getActiveItem().getItem() : Items.AIR;
+        s.targetDrawing = using == Items.BOW || using == Items.CROSSBOW || using == Items.TRIDENT;
+        s.targetGrounded = target.isOnGround();
         return s;
     }
 
@@ -642,7 +667,10 @@ final class PracticeBot {
 
     private static float stepAngle(float from, float to, float maxStep) {
         float delta = MathHelper.wrapDegrees(to - from);
-        return from + Math.max(-maxStep, Math.min(maxStep, delta));
+        float size = Math.abs(delta);
+        // slows into the last few degrees instead of stopping dead on the target
+        float step = size <= 2f ? size : Math.min(maxStep, Math.max(2f, size * 0.7f));
+        return from + Math.copySign(step, delta);
     }
 
     private void tickCountdown(ServerPlayerEntity target) {
@@ -676,6 +704,7 @@ final class PracticeBot {
 
     /** Stops the crystal and the bot when the practice switch is off, so it is a standing target. */
     private void idle() {
+        stopGliding();
         clearCrystal();
         blocking = false;
         eating = false;
@@ -689,13 +718,22 @@ final class PracticeBot {
             detonate(world, target); // the brain fires this once: eating or a leap this tick must not drop it
         }
         if (a.leap) {
-            startLeap(world, fx, fz, dist);
+            startLeap(world, fx, fz, dist, a.glide);
             return;
+        }
+        if (a.glide) {
+            glide(world, a);
+        } else if (gliding) {
+            stopGliding();
+            apexY = bot.getY(); // the smash counts the fall from where the wings folded, as for a player
         }
         if (a.potting) {
             holdPotion();
         } else if (!a.eating && !a.drawing) {
             holdWeapon(a.mace); // never while eating: swapping the hand would cancel the apple
+            if (a.sword && sword != null && !bot.getMainHandStack().isOf(sword.getItem())) {
+                bot.equipStack(EquipmentSlot.MAINHAND, sword.copy());
+            }
         }
         if (a.axe && a.swing == BotBrain.Swing.MELEE) {
             bot.equipStack(EquipmentSlot.MAINHAND, axe.copy()); // the next tick swaps the weapon back
@@ -714,7 +752,7 @@ final class PracticeBot {
             Vec3d v = bot.getVelocity();
             bot.setVelocity(v.x * 0.6, v.y, v.z * 0.6);
         }
-        if (brain.leaping() && !bot.isOnGround() && bot.getVelocity().y < 0) {
+        if (brain.leaping() && !a.glide && !bot.isOnGround() && bot.getVelocity().y < 0) {
             steerDown(fx, fz, dist);
         }
         move(a);
@@ -734,7 +772,9 @@ final class PracticeBot {
     }
 
     private void move(BotBrain.Action a) {
-        if (!bot.isOnGround() || bot.hurtTime > 5) {
+        // quicker reactions get control back sooner after being hit
+        int recover = MathHelper.clamp(8 - reactionTicks() / 2, 3, 8);
+        if (!bot.isOnGround() || bot.hurtTime > recover) {
             return; // keep momentum in the air, and the knockback of a fresh hit
         }
         double yaw = Math.toRadians(bot.getYaw());
@@ -764,7 +804,69 @@ final class PracticeBot {
             z /= over;
         }
         double vy = bot.horizontalCollision && len > 0.1 ? 0.42 : now.y; // hop up one block
+        if (len > 0.1 && blocked(x, z)) {
+            brain.turnAround();
+            x = 0;
+            z = 0;
+        }
         bot.setVelocity(x, vy, z);
+    }
+
+    /** Lava, fire, a drop of more than three blocks or a wall too tall to hop, one step ahead. */
+    private boolean blocked(double x, double z) {
+        double len = Math.max(1e-4, Math.hypot(x, z));
+        World world = bot.getEntityWorld();
+        BlockPos at = BlockPos.ofFloored(bot.getX() + x / len * 0.8, bot.getY() + 0.1, bot.getZ() + z / len * 0.8);
+        if (bot.horizontalCollision && solid(world, at) && solid(world, at.up())) {
+            return true;
+        }
+        for (int down = 0; down <= 4; down++) {
+            BlockPos p = at.down(down);
+            if (world.getBlockState(p).getFluidState().isIn(FluidTags.LAVA)
+                    || world.getBlockState(p).isIn(BlockTags.FIRE)) {
+                return true;
+            }
+            if (solid(world, p)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean solid(World world, BlockPos p) {
+        return !world.getBlockState(p).getCollisionShape(world, p).isEmpty();
+    }
+
+    /** Real Elytra flight: vanilla physics does the gliding, this only points the bot and fires the rockets. */
+    private void glide(ServerWorld world, BotBrain.Action a) {
+        bot.setPitch(a.pitch);
+        bot.fallDistance = 0;
+        if (!gliding && !bot.isOnGround()) {
+            setGliding(true);
+        }
+        if (a.rocket && bot.isGliding()) {
+            rocket(world);
+        }
+    }
+
+    private void rocket(ServerWorld world) {
+        ItemStack stack = new ItemStack(Items.FIREWORK_ROCKET);
+        FireworkRocketEntity firework = new FireworkRocketEntity(world, stack, bot);
+        firework.addCommandTag(BotCommand.TAG);
+        world.spawnEntity(firework);
+        use(Items.FIREWORK_ROCKET);
+    }
+
+    private void setGliding(boolean on) {
+        gliding = on;
+        ((EntityFlagAccessor) bot).tempest$setFlag(GLIDING_FLAG, on);
+        bot.setPose(on ? EntityPose.GLIDING : EntityPose.STANDING);
+    }
+
+    private void stopGliding() {
+        if (gliding) {
+            setGliding(false);
+        }
     }
 
     private void swing(ServerWorld world, ServerPlayerEntity target, BotBrain.Action a, double fx, double fz) {
@@ -775,7 +877,8 @@ final class PracticeBot {
         float damage = switch (a.swing) {
             case SMASH -> BotCommand.smashDamage(Math.max(0, apexY - bot.getY()));
             case CHARGE -> BotCommand.meleeDamage(mode, material) * 1.5f;
-            default -> a.axe ? BotCommand.meleeDamage(BotCommand.AXE, material)
+            default -> a.sword ? BotCommand.meleeDamage(BotCommand.SWORD, material)
+                    : a.axe ? BotCommand.meleeDamage(BotCommand.AXE, material)
                     : a.mace ? BotCommand.smashDamage(0) : BotCommand.meleeDamage(mode, material);
         };
         if (weapon.isEmpty() && !a.axe && !a.mace) {
@@ -789,7 +892,7 @@ final class PracticeBot {
         java.util.Map<String, Integer> enchants = Loadout.enchants(bot.getMainHandStack());
         boolean smash = a.swing == BotBrain.Swing.SMASH || a.mace;
         damage += BotCommand.enchantDamage(enchants, smash, smash ? Math.max(0, apexY - bot.getY()) : 0);
-        if ((mode == BotCommand.AXE || a.axe) && target.isBlocking()) {
+        if ((mode == BotCommand.AXE && !a.sword || a.axe) && target.isBlocking()) {
             target.getItemCooldownManager().set(target.getActiveItem(), 100); // axes disable shields
             target.stopUsingItem();
         }
@@ -880,7 +983,13 @@ final class PracticeBot {
     }
 
     /** A mace jump, as high as the kit allows: rocket with elytra, wind charge, or legs alone. */
-    private void startLeap(ServerWorld world, double fx, double fz, double dist) {
+    private void startLeap(ServerWorld world, double fx, double fz, double dist, boolean fly) {
+        if (fly) {
+            // jump off; the wings open next tick and the rockets carry it from there
+            bot.setVelocity(fx * 0.2, 0.62, fz * 0.2);
+            apexY = bot.getY();
+            return;
+        }
         // carry is how many times its starting speed the jump covers; aim to come down just short of you
         double up = 0.62;
         double carry = 5.6;
@@ -1162,6 +1271,7 @@ final class PracticeBot {
     }
 
     private void restart() {
+        stopGliding();
         countdown = COUNTDOWN_TICKS;
         brain.reset();
         clearCrystal();

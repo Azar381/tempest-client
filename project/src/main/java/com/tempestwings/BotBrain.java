@@ -36,6 +36,19 @@ public final class BotBrain {
         public boolean hasPearls;
         /** The kit carries a bow or crossbow. */
         public boolean hasBow;
+        /** The axe kit also carries a sword to follow up with. */
+        public boolean hasSword;
+        /** Elytra worn and rockets carried: the bot can really fly. */
+        public boolean canGlide;
+        /** The bot's feet minus yours; positive while it is above you. */
+        public double height;
+        /** Degrees your crosshair is off the bot; positive when the bot is to the right of where you look. */
+        public double aimOff;
+        /** You were just hit and cannot be hurt again yet. */
+        public boolean targetImmune;
+        /** You are drawing a bow or crossbow, or winding up a trident. */
+        public boolean targetDrawing;
+        public boolean targetGrounded = true;
     }
 
     public enum Swing { NONE, MELEE, SMASH, CHARGE }
@@ -66,6 +79,14 @@ public final class BotBrain {
         public boolean detonate;
         /** Take the sting out of the knockback just received. */
         public boolean jumpReset;
+        /** Follow up with the sword (Axe + Shield). */
+        public boolean sword;
+        /** Keep the wings open this tick. */
+        public boolean glide;
+        /** Fire a rocket to boost the flight. */
+        public boolean rocket;
+        /** Where to look while gliding, in degrees; positive is down. Only meaningful with {@link #glide}. */
+        public float pitch;
         /** The healing potion is in hand. */
         public boolean potting;
         /** It breaks on this tick. */
@@ -75,6 +96,9 @@ public final class BotBrain {
     /** The settings from the menu, read fresh every tick so changes apply at once. */
     public record Options(int mode, BotCommand.Tier tier, double reach, int reaction, boolean attack, boolean shield,
                           boolean strafe, boolean crits, boolean wtap, boolean jumpReset, boolean apples) {}
+
+    private static final int CLIMB = 1;
+    private static final int DIVE = 2;
 
     private final Random random;
     private final BotCommand.Tier tier;
@@ -116,12 +140,19 @@ public final class BotBrain {
     private int pots;
     private int potTicks;
     private int potRest;
+    private int potWait;
+    private int flight;
+    private int swordTicks;
+    private double strafeNow;
+    private int carts;
+    private int held;
 
     public BotBrain(Random random, BotCommand.Tier tier) {
         this.random = random;
         this.tier = tier;
         this.apples = tier.apples();
         this.pots = 4 + tier.apples() * 4;
+        this.carts = 6 + tier.apples() * 2;
         this.leapCooldown = tier.leapTicks() / 3;
     }
 
@@ -164,6 +195,12 @@ public final class BotBrain {
         pots = 4 + tier.apples() * 4;
         potTicks = 0;
         potRest = 0;
+        potWait = 0;
+        flight = 0;
+        swordTicks = 0;
+        strafeNow = 0;
+        carts = 6 + tier.apples() * 2;
+        held = 0;
     }
 
     /** An axe hit the raised shield. */
@@ -175,7 +212,18 @@ public final class BotBrain {
     /** The crystal could not be placed, or you broke it first. */
     public void crystalGone() {
         fuse = 0;
-        crystalCooldown = 10;
+        // a good player changes the angle and goes again at once; a weak one stands there for a moment
+        crystalCooldown = tier.adapts() ? 4 : 6 + tier.reaction() * 2;
+        if (tier.adapts()) {
+            retreat = 5;
+            turnAround();
+        }
+    }
+
+    /** Something is in the way of this strafe: go the other way. */
+    public void turnAround() {
+        strafeDir = strafeDir == 0 ? 1 : -strafeDir;
+        strafeTicks = Math.max(strafeTicks, 10);
     }
 
     public boolean leaping() {
@@ -188,7 +236,10 @@ public final class BotBrain {
         if (s.justHurt) {
             hurt(s, o, a);
         }
-        if (fuse > 0 && --fuse == 0) {
+        if (fuse == 1 && s.targetImmune && o.tier().adapts() && held < 8) {
+            held++; // wait until you can be hurt again, or the blast is wasted
+        } else if (fuse > 0 && --fuse == 0) {
+            held = 0;
             a.detonate = true;
             crystalCooldown = o.tier().crystalCycle() * (s.hasCarts ? 4 : 1); // carts are slower to lay
         }
@@ -240,6 +291,7 @@ public final class BotBrain {
         crystalCooldown = Math.max(0, crystalCooldown - 1);
         potRest = Math.max(0, potRest - 1);
         pearlCooldown = Math.max(0, pearlCooldown - 1);
+        swordTicks = Math.max(0, swordTicks - 1);
         shootCooldown = Math.max(0, shootCooldown - 1);
         if (sprintPause > 0 && --sprintPause == 0) {
             sprintCharged = true;
@@ -251,7 +303,7 @@ public final class BotBrain {
         if (o.jumpReset() && random.nextFloat() < o.tier().jumpReset()) {
             a.jumpReset = true;
         }
-        strafeDir = -strafeDir;
+        turnAround();
         hurtStreak = hurtWindow > 0 ? hurtStreak + 1 : 1;
         hurtWindow = 30;
         if (o.tier().adapts() && hurtStreak >= 3) {
@@ -264,8 +316,15 @@ public final class BotBrain {
     private boolean pot(Senses s, Options o, Action a) {
         if (potTicks == 0) {
             if (!s.hasPots || pots == 0 || potRest > 0 || eatTicks > 0 || s.health >= o.tier().healAt() + 0.15f) {
+                potWait = 0;
                 return false;
             }
+            // make room first, unless it is an emergency
+            if (o.tier().adapts() && s.distance < 3 && s.health > o.tier().healAt() * 0.6f && potWait++ < 12) {
+                retreat = 2;
+                return false;
+            }
+            potWait = 0;
             pots--;
             potTicks = 4 + o.reaction();
             chargeTicks = 0;
@@ -274,7 +333,8 @@ public final class BotBrain {
         a.forward = -0.2f;
         if (--potTicks == 0) {
             a.pot = true;
-            potRest = 20;
+            // still badly hurt: a good player throws the second one straight away
+            potRest = o.tier().adapts() && s.health < o.tier().healAt() * 0.6f ? 6 : 20;
         }
         return true;
     }
@@ -319,7 +379,7 @@ public final class BotBrain {
         }
         if (blockTicks > 0) {
             blockTicks--;
-            if (cooldown == 0 && !s.targetCharged) {
+            if (cooldown == 0 && !s.targetCharged && !s.targetDrawing) {
                 blockTicks = 0; // lower it to punish
             }
             if (blockTicks == 0) {
@@ -327,7 +387,8 @@ public final class BotBrain {
             }
             return;
         }
-        if (s.distance > 4 || !s.targetCharged) {
+        // a drawn bow is a threat at any range, a charged swing only up close
+        if (!s.targetDrawing && (s.distance > 4 || !s.targetCharged)) {
             threat = 0;
             threatRolled = false;
             return;
@@ -342,12 +403,15 @@ public final class BotBrain {
     }
 
     private double preferred(Options o) {
+        boolean recharging = o.tier().adapts() && cooldown > 5;
         return switch (o.mode()) {
             case BotCommand.AXE -> o.tier().adapts() && cooldown > 8 ? o.reach() + 0.5 : o.reach() - 0.3;
             case BotCommand.MACE -> o.reach() - 0.6;
-            case BotCommand.SPEAR -> o.reach() + 0.6;
+            // a good spear fighter backs off after a hit to charge again
+            case BotCommand.SPEAR -> o.tier().adapts() && cooldown > 10 ? 7.0 : o.reach() + 0.6;
             case BotCommand.CRYSTAL -> o.reach() - 0.2;
-            default -> o.reach() - 0.5;
+            // hit, step out while the sword recharges, step back in
+            default -> recharging ? o.reach() + 0.4 : o.reach() - 0.5;
         };
     }
 
@@ -376,17 +440,40 @@ public final class BotBrain {
         if (s.distance > 6) {
             sprintCharged = true;
         }
+        // you standing over its head: step out to get an angle
+        if (o.tier().adapts() && s.rise > 0.4 && s.distance < 3 && o.mode() != BotCommand.MACE) {
+            a.forward = -0.6f;
+        }
+        double wantStrafe = 0;
         if (o.strafe() && s.distance < 6) {
             if (--strafeTicks <= 0) {
-                strafeDir = random.nextBoolean() ? 1 : -1;
-                strafeTicks = 8 + random.nextInt(22);
+                newStrafe(s, o);
             }
-            a.strafe = o.tier().strafe() * strafeDir;
+            wantStrafe = o.tier().strafe() * strafeDir;
         }
+        // the side step builds up and dies down over a few ticks, never flipping at once
+        double rate = 0.15 + 0.2 * o.tier().lead();
+        strafeNow += Math.max(-rate, Math.min(rate, wantStrafe - strafeNow));
+        a.strafe = (float) strafeNow;
         if (a.block) {
             a.forward *= 0.3f;
             a.strafe *= 0.3f;
             a.sprint = false;
+        }
+    }
+
+    /** Mixes long circles, quick jiggles and short stops; the best tiers circle away from your crosshair. */
+    private void newStrafe(Senses s, Options o) {
+        float roll = random.nextFloat();
+        if (roll < 0.12f) {
+            strafeDir = 0;
+            strafeTicks = 4 + random.nextInt(5);
+            return;
+        }
+        strafeDir = random.nextBoolean() ? 1 : -1;
+        strafeTicks = roll < 0.35f ? 5 + random.nextInt(5) : 10 + random.nextInt(22);
+        if (o.tier().adapts() && Math.abs(s.aimOff) > 6) {
+            strafeDir = s.aimOff > 0 ? -1 : 1;
         }
     }
 
@@ -402,11 +489,22 @@ public final class BotBrain {
             a.pearl = true;
             return;
         }
-        if (maceMode && leapCooldown == 0 && s.onGround && s.canSee && s.distance > 1.2 && s.distance < leapFrom) {
+        boolean flies = mode == BotCommand.MACE && s.canGlide;
+        // flying reaches further, and follows you into the air
+        boolean leapRange = flies ? s.distance < 30 && (s.distance > 3 || s.height < -3)
+                : s.distance > 1.2 && s.distance < leapFrom;
+        // a smash into a raised shield is wasted without an axe to open it first
+        boolean wasted = t.adapts() && s.targetBlocking && !s.hasAxe;
+        if (maceMode && leapCooldown == 0 && s.onGround && s.canSee && leapRange && !wasted) {
             leapAge = 0;
             chargeTicks = 0;
             a.leap = true;
             a.mace = true;
+            if (flies) {
+                flight = CLIMB;
+                a.glide = true;
+                a.pitch = -50;
+            }
             return;
         }
         if (mode == BotCommand.SPEAR && chargeTicks == 0 && chargeCooldown == 0 && s.canSee
@@ -423,8 +521,15 @@ public final class BotBrain {
         }
         if ((mode == BotCommand.CRYSTAL || s.hasCarts) && fuse == 0 && crystalCooldown == 0 && s.canSee && s.aimed
                 && s.distance > 1.8 && s.distance < 5.5) {
-            a.placeCrystal = true;
-            fuse = Math.max(2, t.crystalDelay()) + (s.hasCarts ? 10 : 0);
+            // carts need you on the ground and are limited: good players do not waste them
+            if (!s.hasCarts || (carts > 0 && (s.targetGrounded || !t.adapts()))) {
+                a.placeCrystal = true;
+                fuse = Math.max(2, t.crystalDelay()) + (s.hasCarts ? 10 : 0);
+                if (s.hasCarts) {
+                    carts--;
+                    retreat = t.adapts() ? 6 : 0;
+                }
+            }
         }
 
         // a spear cannot hit point blank: swap to the mace when rushed
@@ -456,7 +561,11 @@ public final class BotBrain {
         if (s.targetBlocking && !breakShield && t.adapts() && ready < 20) {
             return;
         }
+        if (s.targetImmune && t.adapts() && ready < 12) {
+            return; // a hit now would do nothing
+        }
         a.swing = Swing.MELEE;
+        a.sword = mode == BotCommand.AXE && swordTicks > 0 && !s.targetBlocking;
         a.axe = breakShield && mode != BotCommand.AXE;
         a.hit = random.nextFloat() < t.accuracy();
         a.sprintHit = a.hit && sprintCharged && !s.falling;
@@ -467,9 +576,12 @@ public final class BotBrain {
             sprintPause = 3;
             stepBack = t.adapts() && random.nextBoolean();
         }
-        cooldown = (close ? 33 : BotCommand.weaponTicks(mode)) + (t.slop() > 0 ? random.nextInt(t.slop() + 1) : 0);
+        cooldown = (close ? 33 : BotCommand.weaponTicks(a.sword ? BotCommand.SWORD : mode)) + (t.slop() > 0 ? random.nextInt(t.slop() + 1) : 0);
         if (a.axe && a.hit) {
             cooldown = 3; // the shield is down: follow up with the weapon at once
+        } else if (mode == BotCommand.AXE && breakShield && a.hit && s.hasSword && t.adapts()) {
+            swordTicks = 60; // the shield is down for a while: the faster sword does more in that time
+            cooldown = 3;
         } else if (o.shield() && s.hasShield && shieldDisabled == 0 && s.distance < 4 && random.nextFloat() < t.block()) {
             blockTicks = cooldown - 2; // shield up while the weapon recharges, down again in time to swing
         }
@@ -502,6 +614,10 @@ public final class BotBrain {
         leapAge++;
         a.mace = true;
         a.forward = 1;
+        if (flight != 0) {
+            glide(s, o, a);
+            return;
+        }
         if (o.attack() && s.falling && s.canSee && Math.hypot(s.distance, s.rise) <= 3.4) {
             a.swing = Swing.SMASH;
             a.axe = s.targetBlocking && s.hasAxe && remembersAxe(o.tier());
@@ -512,6 +628,40 @@ public final class BotBrain {
             }
         } else if (leapAge > 5 && s.onGround) {
             land(o);
+            if (o.tier().adapts()) {
+                retreat = 10; // missed: cover up and get out before you punish the landing
+                comboed = true;
+            }
+        }
+    }
+
+    /** Elytra: climb on rockets, dive at you, fold the wings above you and fall into the smash. */
+    private void glide(Senses s, Options o, Action a) {
+        if (leapAge > 140 || (leapAge > 8 && s.onGround)) {
+            flight = 0;
+            land(o);
+            return;
+        }
+        a.glide = true;
+        if (flight == CLIMB) {
+            a.pitch = -50;
+            a.rocket = leapAge % 20 == 2;
+            if (s.height >= 6 + 4 * o.tier().lead() || leapAge > 40) {
+                flight = DIVE;
+            }
+            return;
+        }
+        a.pitch = (float) Math.toDegrees(Math.atan2(s.height - 4, Math.max(1, s.distance)));
+        // weak tiers fold early and drift past; the best wait until they are over your head
+        if (s.height > 2 && s.distance <= (o.tier().adapts() ? 2.5 : 4.5)) {
+            flight = 0;
+            a.glide = false;
+            return;
+        }
+        if (s.height < 2 && s.distance > 6 && leapAge < 90) {
+            flight = CLIMB; // came in too low: boost and go round again
+            a.rocket = true;
+            leapAge = 21; // climbs for up to another second
         }
     }
 
@@ -521,6 +671,7 @@ public final class BotBrain {
     }
 
     private void land(Options o) {
+        flight = 0;
         leapAge = -1;
         leapCooldown = o.tier().leapTicks();
     }

@@ -1630,6 +1630,47 @@ public class SmokeTest implements FabricClientGameTest {
         check(sawArrow, "the bot shoots an arrow");
     }
 
+    /** Elytra + Mace really glides: it takes off, climbs, folds its wings over you and comes back down. */
+    private void flies(ClientGameTestContext ctx, TestServerContext server) {
+        summon(ctx, server, 9, BotCommand.ELYTRA_MACE, true);
+        ctx.waitTicks(62);
+        server.runOnServer(s -> {
+            MannequinEntity b = bot(s);
+            player(s).requestTeleport(b.getX() + 14, b.getY(), b.getZ());
+        });
+        double ground = server.computeOnServer(srv -> player(srv).getY());
+        double highest = 0;
+        boolean glided = false;
+        boolean seen = false;
+        boolean landed = false;
+        double hurt = 0;
+        for (int t = 0; t < 200 && !(glided && seen && landed && hurt > 0); t++) {
+            ctx.waitTicks(1);
+            double[] now = server.computeOnServer(s -> {
+                MannequinEntity b = bot(s);
+                double lost = POOL - player(s).getHealth();
+                player(s).setHealth(POOL);
+                return new double[] {b.getY(), b.isGliding() ? 1 : 0, b.isOnGround() ? 1 : 0, lost};
+            });
+            highest = Math.max(highest, now[0] - ground);
+            glided |= now[1] > 0;
+            landed |= glided && now[2] > 0 && now[1] == 0;
+            hurt = Math.max(hurt, now[3]);
+            seen |= ctx.computeOnClient(mc -> {
+                for (var e : mc.world.getEntities()) {
+                    if (e instanceof MannequinEntity m && m.isGliding()) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+        String facts = String.format(" [highest=%.1f hurt=%.1f]", highest, hurt);
+        check(glided && seen, "the Elytra bot glides, on the server and on your screen" + facts);
+        check(highest > 4, "rockets carry it up" + facts);
+        check(landed && hurt > 0, "it lands again and its smash reaches you" + facts);
+    }
+
     private static final float POOL = 100f;
 
     private void keepAlive(TestServerContext server, ClientGameTestContext ctx, int ticks) {
@@ -1818,6 +1859,7 @@ public class SmokeTest implements FabricClientGameTest {
         pearls(ctx, server);
         looksAtYou(ctx, server);
         bowShot(ctx, server);
+        flies(ctx, server);
         ctx.runOnClient(mc -> WingConfig.botNobodyDies = false);
 
         // gear options

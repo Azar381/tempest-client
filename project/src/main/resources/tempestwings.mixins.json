@@ -4,6 +4,7 @@
   "package": "com.tempestwings.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "EntityFlagAccessor",
     "MannequinAccessor",
     "MannequinSwingMixin"
   ],

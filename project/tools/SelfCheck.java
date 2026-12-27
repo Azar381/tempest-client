@@ -152,6 +152,91 @@ public class SelfCheck {
         must(Totems.at(99) == null && Totems.at(7) == null, "an out of range index is vanilla");
     }
 
+    /** Elytra flight, hit timing, smooth strafing and the sword follow-up. */
+    private static void smarterBot() {
+        // elytra: takes off, climbs on rockets, dives, folds the wings above you and smashes on the way down
+        BotBrain flyer = new BotBrain(new java.util.Random(3), BotCommand.tier(9));
+        BotBrain.Options mace = plain(BotCommand.MACE, 9);
+        boolean took = false;
+        boolean rocket = false;
+        boolean climbed = false;
+        boolean dived = false;
+        boolean folded = false;
+        boolean smashed = false;
+        double height = 0;
+        double distance = 14;
+        for (int i = 0; i < 160 && !smashed; i++) {
+            BotBrain.Senses s = senses(distance);
+            s.canGlide = true;
+            s.height = height;
+            s.rise = Math.max(0, height - 1);
+            s.onGround = height <= 0;
+            s.falling = folded && height > 0;
+            BotBrain.Action a = flyer.tick(s, mace);
+            took |= a.leap && a.glide;
+            rocket |= a.rocket;
+            climbed |= a.glide && a.pitch < 0;
+            dived |= a.glide && a.pitch > 0;
+            if (took && !a.glide) {
+                folded = true;
+            }
+            smashed |= a.swing == BotBrain.Swing.SMASH;
+            if (a.glide) {
+                height = Math.max(0, height + (a.pitch < 0 ? 0.6 : -0.3));
+                distance = Math.max(1, distance - 0.4);
+            } else if (folded) {
+                height = Math.max(0, height - 0.5);
+            }
+        }
+        must(took && rocket && climbed && dived && folded && smashed, "elytra flight " + took + rocket + climbed
+                + dived + folded + smashed);
+
+        // you cannot be hurt again yet: a good bot holds the swing, a weak one wastes it
+        for (int tier : new int[] {0, 9}) {
+            BotBrain b = new BotBrain(new java.util.Random(3), BotCommand.tier(tier));
+            int swings = 0;
+            for (int i = 0; i < 10; i++) {
+                BotBrain.Senses s = senses(2.0);
+                s.targetImmune = true;
+                swings += b.tick(s, plain(BotCommand.SWORD, tier)).swing == BotBrain.Swing.MELEE ? 1 : 0;
+            }
+            must(tier == 9 ? swings == 0 : swings > 0, "swing into immunity, tier " + tier + ": " + swings);
+        }
+
+        // the side step never flips at once
+        BotBrain walker = new BotBrain(new java.util.Random(8), BotCommand.tier(9));
+        float last = 0;
+        float low = 0;
+        float high = 0;
+        for (int i = 0; i < 600; i++) {
+            BotBrain.Senses s = senses(2.6);
+            s.justHurt = i % 37 == 0;
+            float now = walker.tick(s, opts(BotCommand.SWORD, 9, true, false)).strafe;
+            must(Math.abs(now - last) <= 0.36f, "strafe jumped from " + last + " to " + now);
+            low = Math.min(low, now);
+            high = Math.max(high, now);
+            last = now;
+        }
+        must(low < -0.5f && high > 0.5f, "strafes both ways");
+
+        // axe kit with a sword: opens the shield with the axe, then follows up with the sword
+        BotBrain axe = new BotBrain(new java.util.Random(3), BotCommand.tier(9));
+        boolean opened = false;
+        boolean followed = false;
+        for (int i = 0; i < 120 && !followed; i++) {
+            BotBrain.Senses s = senses(2.0);
+            s.hasSword = true;
+            s.targetBlocking = !opened;
+            BotBrain.Action a = axe.tick(s, plain(BotCommand.AXE, 9));
+            if (a.hit && !opened) {
+                opened = true;
+            } else if (a.hit) {
+                followed = a.sword;
+            }
+        }
+        must(opened && followed, "sword follow-up");
+    }
+
     public static void main(String[] args) throws Exception {
         // sky tint: off returns the input, night stays dark, alpha kept; picture layout keeps its bounds
         must(FxMath.tint(0xFF336699, 120, 100, 0f) == 0xFF336699, "tint off");
@@ -316,6 +401,8 @@ public class SelfCheck {
         }
         must(potted > 1 && laid > 1 && blown > 1 && resets > 1,
                 "kit behaviour " + potted + "/" + laid + "/" + blown + "/" + resets);
+
+        smarterBot();
 
         // a reset round starts clean
         BotBrain brain = new BotBrain(new java.util.Random(2), BotCommand.tier(6));
