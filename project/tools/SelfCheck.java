@@ -237,6 +237,21 @@ public class SelfCheck {
         must(opened && followed, "sword follow-up");
     }
 
+    /** A recording that fails says why, leaves no empty file, and a new one never overwrites an old one. */
+    private static void brokenRecording() throws java.io.IOException {
+        java.io.File dir = java.nio.file.Files.createTempDirectory("rec").toFile();
+        java.io.File first = VideoEncoder.fresh(dir, "clip");
+        VideoEncoder enc = new VideoEncoder(first, 4, 4, 30, 0, (px, w, h) -> {
+            throw new java.io.IOException("no space");
+        });
+        enc.offer(new int[16], 1);
+        must("no space".equals(enc.finish()) && !first.exists(), "a failed recording reports it and leaves nothing");
+        java.nio.file.Files.writeString(first.toPath(), "x");
+        must(VideoEncoder.fresh(dir, "clip").getName().equals("clip_2.avi"), "an old recording is kept");
+        first.delete();
+        dir.delete();
+    }
+
     /** Exercise scoring and the history file. */
     private static void training() throws java.io.IOException {
         for (int d = 0; d < Drills.NAMES.length; d++) {
@@ -461,6 +476,7 @@ public class SelfCheck {
 
         smarterBot();
         training();
+        brokenRecording();
 
         // a reset round starts clean
         BotBrain brain = new BotBrain(new java.util.Random(2), BotCommand.tier(6));

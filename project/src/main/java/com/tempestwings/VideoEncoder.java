@@ -181,6 +181,15 @@ public final class VideoEncoder {
         }
     }
 
+    /** {@code folder/stem.avi}, or with _2, _3... when that exists: a recording is never written over. */
+    public static File fresh(File folder, String stem) {
+        File f = new File(folder, stem + ".avi");
+        for (int n = 2; f.exists(); n++) {
+            f = new File(folder, stem + "_" + n + ".avi");
+        }
+        return f;
+    }
+
     /** Ends the file: waits for the queue, writes the index and the sizes. Null if the file is good, else why not. */
     public String finish() {
         try {
@@ -204,12 +213,22 @@ public final class VideoEncoder {
             patch(AT_MOVI, (int) (idx - MOVI_TAG));
             patch(60, biggest); // suggested buffer size: the largest picture
             file.close();
-            return frames == 0 ? "no frames were recorded" : error;
+            if (frames == 0) {
+                out.delete(); // an empty file would only look like a recording
+                return error == null ? "no frames were recorded" : error;
+            }
+            return error;
         } catch (IOException e) {
             return e.getMessage();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return "interrupted";
+        } finally {
+            try {
+                file.close(); // also after a failure, so the file is not left open
+            } catch (IOException ignored) {
+                // the error above is the one worth reporting
+            }
         }
     }
 

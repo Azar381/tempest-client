@@ -79,7 +79,7 @@ public final class Recorder {
         fps = WingConfig.recFps;
         try {
             Files.createDirectories(folder());
-            file = folder().resolve(LocalDateTime.now().format(NAME) + ".avi").toFile();
+            file = VideoEncoder.fresh(folder().toFile(), LocalDateTime.now().format(NAME));
             encoder = new VideoEncoder(file, width, height, fps, VideoEncoder.HEIGHTS[WingConfig.recHeight], new StbJpeg());
         } catch (IOException e) {
             say(mc, status = "Recording failed: " + e.getMessage());
@@ -98,9 +98,13 @@ public final class Recorder {
             return;
         }
         // a raw stream has one frame size: end the file instead of corrupting it
-        if (target.broken() || mc.getFramebuffer().textureWidth != width
-                || mc.getFramebuffer().textureHeight != height) {
+        if (target.broken()) {
             stop(mc);
+            return;
+        }
+        if (mc.getFramebuffer().textureWidth != width || mc.getFramebuffer().textureHeight != height) {
+            stop(mc);
+            say(mc, "Recording ended: the window size changed");
             return;
         }
         int due = VideoEncoder.due(System.nanoTime() - started, fps, written);
@@ -131,7 +135,9 @@ public final class Recorder {
         status = "Saving";
         work = CompletableFuture.runAsync(() -> {
             String error = done.finish();
-            status = error == null ? "Saved " + saved.getName() : "Failed: " + error;
+            status = error == null ? "Saved " + saved.getName()
+                    : saved.exists() ? "Stopped early (" + error + "); " + saved.getName() + " may be incomplete"
+                    : "Recording failed: " + error;
             mc.execute(() -> say(mc, status));
         });
     }
