@@ -288,14 +288,17 @@ public final class Coach {
         for (String line : lines) {
             width = Math.max(width, tr.getWidth(line));
         }
-        ctx.fill(cx - width / 2 - 6, 4, cx + width / 2 + 6, 38, 0x90000000);
+        Ui.hud(ctx, cx - width / 2 - 6, 4, width + 12, 34, 0x90000000);
         for (int i = 0; i < lines.length; i++) {
             ctx.drawCenteredTextWithShadow(tr, lines[i], cx, 7 + 10 * i, i == 0 ? Ui.accent() : 0xFFFFFFFF);
         }
         if (run.drill == Drills.REACTION && run.cue != Drills.Run.CUE_NONE) {
             boolean go = run.cue == Drills.Run.CUE_GO;
             int cy = ctx.getScaledWindowHeight() / 2 - 40;
-            ctx.fill(cx - 30, cy - 12, cx + 30, cy + 12, go ? 0xE022A04A : 0xE0B02A2A);
+            Ui.rrect(ctx, cx - 30, cy - 12, 60, 24, 8, go ? 0xE022A04A : 0xE0B02A2A);
+            if (Ui.glass()) {
+                Ui.shine(ctx, cx - 30, cy - 12, 60, 24, 8, 1f, 1f);
+            }
             ctx.drawCenteredTextWithShadow(tr, go ? "NOW!" : "WAIT", cx, cy - 4, 0xFFFFFFFF);
         }
     }

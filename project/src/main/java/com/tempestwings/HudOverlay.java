@@ -222,10 +222,18 @@ public final class HudOverlay {
         matrices.pushMatrix();
         matrices.translate(x, y);
         matrices.scale(scale(), scale());
-        ctx.fill(0, 0, unscaledW, BASE_HEIGHT, 0x99101014);
+        Ui.hud(ctx, 0, 0, unscaledW, BASE_HEIGHT, 0x99101014);
         ctx.fill(0, 0, 2, BASE_HEIGHT, Ui.accent());
         ctx.drawText(mc.textRenderer, value, 6, 3, 0xFFF2F2F6, true);
         matrices.popMatrix();
+    }
+
+    private static void frame(DrawContext ctx, int w, int h) {
+        Ui.hud(ctx, 0, 0, w, h, 0xD20B0B10);
+        if (!Ui.glass()) {
+            ctx.fill(0, 0, w, 1, 0x664A4A56);
+            ctx.fill(0, h - 1, w, h, Ui.accent());
+        }
     }
 
     private static void drawWasd(DrawContext ctx, MinecraftClient mc, int x, int y) {
@@ -234,9 +242,7 @@ public final class HudOverlay {
         matrices.translate(x, y);
         matrices.scale(scale(), scale());
 
-        ctx.fill(0, 0, WASD_WIDTH, WASD_HEIGHT, 0xD20B0B10);
-        ctx.fill(0, 0, WASD_WIDTH, 1, 0x664A4A56);
-        ctx.fill(0, WASD_HEIGHT - 1, WASD_WIDTH, WASD_HEIGHT, Ui.accent());
+        frame(ctx, WASD_WIDTH, WASD_HEIGHT);
 
         var options = mc.options;
         drawKey(ctx, mc, 20, 3, "W", options.forwardKey.isPressed());
@@ -271,9 +277,7 @@ public final class HudOverlay {
         matrices.translate(x, y);
         matrices.scale(scale(), scale());
 
-        ctx.fill(0, 0, MOUSE_WIDTH, MOUSE_HEIGHT, 0xD20B0B10);
-        ctx.fill(0, 0, MOUSE_WIDTH, 1, 0x664A4A56);
-        ctx.fill(0, MOUSE_HEIGHT - 1, MOUSE_WIDTH, MOUSE_HEIGHT, Ui.accent());
+        frame(ctx, MOUSE_WIDTH, MOUSE_HEIGHT);
         drawMouseButton(ctx, mc, 3, 2, "LMB", mouseHeld(mc, LEFT));
         drawMouseButton(ctx, mc, 39, 2, "RMB", mouseHeld(mc, RIGHT));
         matrices.popMatrix();

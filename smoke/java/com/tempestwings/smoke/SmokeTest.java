@@ -121,6 +121,7 @@ public class SmokeTest implements FabricClientGameTest {
                     "every always-on game hook runs (silent: "
                             + ctx.computeOnClient(mc -> com.tempestwings.MixinProof.silent(true)) + ")");
             glass(ctx);
+            touch(ctx);
         }
         KitTest.dedicated(ctx);
         say("DONE");
@@ -267,9 +268,9 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(10);
     }
 
-    /** Liquid Glass: all eight variants and every page draw, and the choice survives a reload until it is reset. */
+    /** Liquid Glass: all sixteen colours, every finish and every page draw, and the choice survives a reload until it is reset. */
     private void glass(ClientGameTestContext ctx) {
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < 16; i++) {
             int variant = i;
             ctx.runOnClient(mc -> {
                 WingConfig.theme = 3;
@@ -287,6 +288,16 @@ public class SmokeTest implements FabricClientGameTest {
             openPage(ctx, name);
             ctx.takeScreenshot("k_glass_" + name);
         }
+        for (int i = 1; i < 4; i++) {
+            int finish = i;
+            ctx.runOnClient(mc -> {
+                WingConfig.glassVariant = 1;
+                WingConfig.glassFinish = finish;
+            });
+            openPage(ctx, "COMBAT");
+            ctx.takeScreenshot("k_finish_" + i);
+        }
+        ctx.runOnClient(mc -> WingConfig.glassFinish = 0);
         ctx.setScreen(() -> new com.tempestwings.QuickPanelScreen());
         ctx.waitTicks(10);
         ctx.takeScreenshot("k_glass_quick");
@@ -329,8 +340,97 @@ public class SmokeTest implements FabricClientGameTest {
             WingConfig.reset();
             WingConfig.save();
         });
-        check(ctx.computeOnClient(mc -> WingConfig.theme == 0 && WingConfig.glassVariant == 0 && WingConfig.glassBlur
+        check(ctx.computeOnClient(mc -> WingConfig.theme == 3 && WingConfig.glassVariant == 0 && WingConfig.glassBlur
                 && !WingConfig.reducedMotion), "Reset all restores the default theme and glass settings");
+    }
+
+    /** A finger arrives as the left button: a swipe must scroll without flipping anything, a tap must act. */
+    private void touch(ClientGameTestContext ctx) {
+        openPage(ctx, "SETTINGS");
+        scrollTo(ctx, "Typography");
+        boolean shadow = ctx.computeOnClient(mc -> WingConfig.textShadow);
+        double[] at = ctx.computeOnClient(mc -> rowAt(mc, "Text shadow"));
+        float before = ctx.computeOnClient(mc -> (float) field(mc.currentScreen, "scroll"));
+        ctx.getInput().setCursorPos(at[0], at[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().holdMouse(0);
+        ctx.waitTicks(2);
+        for (int i = 1; i <= 6; i++) {
+            ctx.getInput().setCursorPos(at[0], at[1] + i * 20);
+            ctx.waitTicks(2);
+        }
+        ctx.getInput().releaseMouse(0);
+        ctx.waitTicks(30);
+        float after = ctx.computeOnClient(mc -> (float) field(mc.currentScreen, "scroll"));
+        check(after < before - 10 && WingConfig.textShadow == shadow,
+                "a swipe scrolls the list and changes no setting (" + before + " to " + after + ")");
+
+        scrollTo(ctx, "Typography");
+        double[] again = ctx.computeOnClient(mc -> rowAt(mc, "Text shadow"));
+        ctx.getInput().setCursorPos(again[0], again[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(3);
+        check(WingConfig.textShadow != shadow, "a tap flips the switch under it");
+        ctx.takeScreenshot("m0_after_touch");
+        ctx.runOnClient(mc -> WingConfig.textShadow = shadow);
+
+        // the HUD editor without a wheel: the + button resizes
+        int size = ctx.computeOnClient(mc -> WingConfig.hudScalePct);
+        ctx.setScreen(() -> new com.tempestwings.HudEditScreen(null));
+        ctx.waitTicks(5);
+        double[] plus = ctx.computeOnClient(mc -> {
+            try {
+                var m = com.tempestwings.HudEditScreen.class.getDeclaredMethod("buttonX", int.class);
+                m.setAccessible(true);
+                double scale = mc.getWindow().getScaleFactor();
+                return new double[] {((int) m.invoke(mc.currentScreen, 2) + 14) * scale,
+                        (mc.currentScreen.height / 2 + 14) * scale};
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.getInput().setCursorPos(plus[0], plus[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(3);
+        check(WingConfig.hudScalePct == Math.min(200, size + 10), "the + button resizes the HUD");
+        ctx.runOnClient(mc -> WingConfig.hudScalePct = size);
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(mc -> WingConfig.save());
+    }
+
+    /** Centre of the settings row with this title on the open page, in window pixels. */
+    private static double[] rowAt(net.minecraft.client.MinecraftClient mc, String title) {
+        try {
+            var cls = com.tempestwings.WingsScreen.class;
+            var place = cls.getDeclaredMethod("place", java.util.List.class);
+            var visible = cls.getDeclaredMethod("visibleRows");
+            place.setAccessible(true);
+            visible.setAccessible(true);
+            for (Object placed : (java.util.List<?>) place.invoke(mc.currentScreen, visible.invoke(mc.currentScreen))) {
+                var rowOf = placed.getClass().getDeclaredMethod("row");
+                rowOf.setAccessible(true);
+                Object row = rowOf.invoke(placed);
+                var name = row.getClass().getSuperclass().getDeclaredField("title");
+                name.setAccessible(true);
+                if (!title.equals(name.get(row))) {
+                    continue;
+                }
+                double[] box = new double[4];
+                String[] parts = {"x", "y", "w", "h"};
+                for (int i = 0; i < 4; i++) {
+                    var part = placed.getClass().getDeclaredMethod(parts[i]);
+                    part.setAccessible(true);
+                    box[i] = (int) part.invoke(placed);
+                }
+                double scale = mc.getWindow().getScaleFactor();
+                return new double[] {(box[0] + box[2] / 2) * scale, (box[1] + box[3] / 2) * scale};
+            }
+            throw new AssertionError("no row called " + title);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private static int glassPreview() {

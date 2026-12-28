@@ -49,12 +49,17 @@ Six pages: Combat - Training - Visuals - Textures - Player - Settings. Type in t
 
 ### Interface
 Theme (Obsidian, Graphite, Ash, Liquid Glass), accent, opacity, corner radius, window style (Modern, Glass, Flat,
-Liquid glass, Neon, Material), menu size, background (Game, five drawn scenes, Custom image) with a darkening slider,
+Sheen, Neon, Material), menu size, background (Game, five drawn scenes, Custom image) with a darkening slider,
 and three profiles. "Reset all settings" restores the defaults and leaves statistics alone.
 
-The **Liquid Glass theme** has eight colour variants: Crimson, Arctic, Aurora, Amethyst, Emerald, Rose, Sunset and
-Pearl. Point at a card to preview it, click to keep it. It also restyles the quick panel and HUD editor and has a blur
-strength setting. It is separate from the older "Liquid glass" window style, which only changes card shading.
+The **Liquid Glass theme** (the default) has sixteen colours: Crimson, Arctic, Aurora, Amethyst, Emerald, Rose,
+Sunset, Pearl, Smoke, Sakura, Ocean, Lava, Forest, Midnight, Candy and Gold, each in four finishes: Frosted, Clear,
+Neon and Flow (which drifts to the next colour and back). Tap a colour to wear it. It covers the menu, quick panel,
+HUD editor, HUD boxes and exercise overlay. Blur can be switched off; its strength follows the game's Menu Background
+Blur setting. Reduced animation stops the motion.
+
+**Touch** (for launchers that turn a finger into the left button): swipe to scroll, tap to change, drag a slider
+sideways. No action needs a right-click or a wheel.
 
 - **Custom image**: put PNG or JPG files in `config/tempestclient-backgrounds`, pick the file ("Rescan" after adding
   files) and a fit: Fill, Fit or Stretch. It is decoded off the render thread, limited in size, and freed when you stop
@@ -342,15 +347,16 @@ smoke test in `smoke/` and boots a dedicated server with the mod.
 ## Manual test checklist
 1. The game starts with no mixin or registration errors in `latest.log`.
 2. F10 opens the menu; F10 + 1 opens the quick panel and keeps your hotbar slot; Right Ctrl opens the menu.
-3. Liquid Glass: preview and pick all eight variants, restart, confirm it stays. Try Obsidian, Graphite and Ash again.
+3. Liquid Glass: preview and pick several of the sixteen colours and each finish, restart, confirm it stays. Try Obsidian, Graphite and Ash again.
 4. Save my inventory, clear it, Give kit: everything is back, enchantments included. Summon with Copy my gear.
 5. Bot: each mode at a low, middle and high tier. Watch Elytra + Mace take off and land, indoors and outside.
-6. Each exercise: Start, play a minute, Reset, Stop. Check the numbers against what you did.
-7. Statistics: fight a few rounds, restart the game, confirm they stayed; Clear statistics needs two presses.
-8. Wings with and without an elytra, under and above water.
-9. Camera shots in a small room and outdoors; F5, pause menu, death.
-10. HUD editor: move, hide, resize; click counters with mouse and with a rebound attack key.
-11. Performance profiles: compare frame rates on your device.
-12. Record, stop, play the file. Resize the window while recording. Quit while recording: the file must still play.
-13. Dedicated server: operator and non-operator, a second player nearby, leaving mid-fight.
-14. With Sodium, Sodium Extra and Iris (with and without a shader pack).
+6. Touch: swipe long pages, tap switches, drag sliders, use the HUD editor buttons.
+7. Each exercise: Start, play a minute, Reset, Stop. Check the numbers against what you did.
+8. Statistics: fight a few rounds, restart the game, confirm they stayed; Clear statistics needs two presses.
+9. Wings with and without an elytra, under and above water.
+10. Camera shots in a small room and outdoors; F5, pause menu, death.
+11. HUD editor: move, hide, resize; click counters with mouse and with a rebound attack key.
+12. Performance profiles: compare frame rates on your device.
+13. Record, stop, play the file. Resize the window while recording. Quit while recording: the file must still play.
+14. Dedicated server: operator and non-operator, a second player nearby, leaving mid-fight.
+15. With Sodium, Sodium Extra and Iris (with and without a shader pack).

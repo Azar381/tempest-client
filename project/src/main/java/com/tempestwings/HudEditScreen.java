@@ -7,14 +7,17 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
 /**
- * HUD editor: drag a box to move it, right-click to show or hide it, scroll to resize all of them. Hidden boxes are
- * drawn faded so they can be placed and switched on here. Esc or Done goes back to the menu. Same black, charcoal
- * and crimson style as the rest of the interface.
+ * HUD editor: drag a box to move it, tap it and use Show / Hide (or right-click), resize all of them with - and +
+ * (or the wheel), so nothing here needs more than a finger. Hidden boxes are drawn faded so they can be placed and
+ * switched on here. Esc or Done goes back to the menu.
  */
 public class HudEditScreen extends Screen {
-    private static final String HINT = "Drag: move   Right-click: show / hide   Scroll: size";
+    private static final String HINT = "Drag: move   Tap a box, then show / hide   - / +: size";
+    /** The buttons under the hint: smaller, show or hide the chosen box, larger, done. */
+    private static final int[] WIDTHS = {28, 64, 28, 56};
     private final Screen parent;
     private int dragging = -1;
+    private int selected = -1;
     private int dx;
     private int dy;
 
@@ -53,6 +56,11 @@ public class HudEditScreen extends Screen {
             }
         }
 
+        if (selected >= 0) {
+            Ui.outline(ctx, HudOverlay.x(mc, selected) - 2, HudOverlay.y(mc, selected) - 2,
+                    HudOverlay.width(mc, selected) + 4, HudOverlay.height(mc, selected) + 4, 4, acc);
+        }
+
         // name the element under the mouse (or being dragged)
         int focus = dragging >= 0 ? dragging : at(mouseX, mouseY);
         if (focus >= 0) {
@@ -70,30 +78,48 @@ public class HudEditScreen extends Screen {
         int hw = textRenderer.getWidth(hint) + 20;
         int hx = (width - hw) / 2;
         int hy = height / 2 - 34;
-        Ui.rrect(ctx, hx, hy, hw, 22, 3, Ui.surface());
-        if (Ui.glass()) {
-            Ui.shine(ctx, hx, hy, hw, 22, 3, 0f, 1f);
+        Ui.hud(ctx, hx, hy, hw, 22, Ui.surface());
+        ctx.fill(hx + 4, hy + 21, hx + hw - 4, hy + 22, acc);
+        Ui.text(ctx, textRenderer, hint, hx + 10, hy + 7, Ui.glass() ? 0xFFF7F8FC : th[5]);
+
+        String[] labels = {"-", selected >= 0 && !WingConfig.hudOn[selected] ? "Show" : "Hide", "+", "Done"};
+        for (int i = 0; i < labels.length; i++) {
+            boolean hover = button(mouseX, mouseY) == i;
+            // Show / Hide is faint until a box is chosen
+            Ui.button(ctx, textRenderer, labels[i], buttonX(i), height / 2 + 4, WIDTHS[i], hover,
+                    i == 1 && selected < 0);
         }
-        ctx.fill(hx, hy + 21, hx + hw, hy + 22, acc);
-        Ui.text(ctx, textRenderer, hint, hx + 10, hy + 7, th[5]);
-
-        int bx = doneX();
-        int by = height / 2 + 4;
-        boolean hover = onDone(mouseX, mouseY);
-        Ui.button(ctx, textRenderer, "Done", bx, by, doneWidth(), hover, false);
     }
 
-    private int doneWidth() {
-        return textRenderer.getWidth("Done") + 32;
+    private int buttonX(int i) {
+        int total = (WIDTHS.length - 1) * 4;
+        for (int w : WIDTHS) {
+            total += w;
+        }
+        int x = (width - total) / 2;
+        for (int k = 0; k < i; k++) {
+            x += WIDTHS[k] + 4;
+        }
+        return x;
     }
 
-    private int doneX() {
-        return (width - doneWidth()) / 2;
+    /** The button under the point, or -1. */
+    private int button(double mx, double my) {
+        for (int i = 0; i < WIDTHS.length; i++) {
+            if (Ui.inside(mx, my, buttonX(i), height / 2 + 4, WIDTHS[i], 20)) {
+                return i;
+            }
+        }
+        return -1;
     }
 
-    private boolean onDone(double mx, double my) {
-        int by = height / 2 + 4;
-        return mx >= doneX() && mx < doneX() + doneWidth() && my >= by && my < by + 20;
+    private void resize(int step) {
+        WingConfig.hudScalePct = Math.max(50, Math.min(200, WingConfig.hudScalePct + step));
+    }
+
+    private void toggle(int box) {
+        WingConfig.hudOn[box] = !WingConfig.hudOn[box];
+        WingConfig.save();
     }
 
     /** The topmost box under the point, or -1. */
@@ -112,17 +138,31 @@ public class HudEditScreen extends Screen {
     @Override
     public boolean mouseClicked(Click click, boolean doubled) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (onDone(click.x(), click.y())) {
-            close();
-            return true;
+        Ui.tap(click.x(), click.y());
+        switch (button(click.x(), click.y())) {
+            case 0 -> resize(-10);
+            case 1 -> {
+                if (selected >= 0) {
+                    toggle(selected);
+                }
+            }
+            case 2 -> resize(10);
+            case 3 -> close();
+            default -> {
+                return press(mc, click, doubled);
+            }
         }
+        return true;
+    }
+
+    private boolean press(MinecraftClient mc, Click click, boolean doubled) {
         int i = at(click.x(), click.y());
+        selected = i;
         if (i < 0) {
             return super.mouseClicked(click, doubled);
         }
         if (click.button() == 1) {
-            WingConfig.hudOn[i] = !WingConfig.hudOn[i];
-            WingConfig.save();
+            toggle(i);
         } else {
             dragging = i;
             dx = (int) click.x() - HudOverlay.x(mc, i);
@@ -157,8 +197,7 @@ public class HudEditScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (verticalAmount != 0) {
-            int step = verticalAmount > 0 ? 10 : -10;
-            WingConfig.hudScalePct = Math.max(50, Math.min(200, WingConfig.hudScalePct + step));
+            resize(verticalAmount > 0 ? 10 : -10);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);

@@ -4,6 +4,26 @@ Notable project changes are documented here.
 
 The project has not yet published a verified stable release.
 
+## 1.7.0-beta (unreleased)
+
+Built and tested by CI. Not yet tried by a person on a touch screen or a phone.
+
+### Fixed
+- Touch: swiping the menu could flip the setting the finger started on. Settings now act on release, and a swipe
+  scrolls, with momentum.
+
+### Added
+- Eight more Liquid Glass colours (sixteen) and four glass finishes: Frosted, Clear, Neon and Flow.
+- Touch ways to do what needed a right-click or a wheel: reset a key with the round arrow, favourite a wing style
+  with its star, show or hide and resize HUD boxes with buttons.
+- Animations: the menu pops open, rows slide in, the page marker glides, taps ripple, switches stretch, lists unfold.
+
+### Changed
+- Settings on a page are grouped on glass sheets; the Settings page starts with the themes.
+- Liquid Glass is the default theme for new and reset configs. A theme already saved is kept.
+- HUD boxes and the exercise overlay are glass under Liquid Glass.
+- The "Liquid glass" window style is now called "Sheen".
+
 ## 1.6.0-beta (unreleased)
 
 Built and tested by CI. Not yet tested in game by a person. No frame rates were measured.

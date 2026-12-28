@@ -110,7 +110,7 @@ public class QuickPanelScreen extends Screen {
         String count = Modules.enabled() + " / " + Modules.ALL.size() + " ON";
         Ui.textRight(ctx, textRenderer, count, right - 12, py + (compact ? 9 : 12), th[5]);
 
-        String about = "Hover a module to inspect it";
+        String about = "Tap a module to switch it";
         for (int i = 0; i < Modules.ALL.size(); i++) {
             Modules.Mod m = Modules.ALL.get(i);
             int x = moduleX(i);
@@ -119,10 +119,11 @@ public class QuickPanelScreen extends Screen {
             boolean hover = inside(mouseX, mouseY, x, y, tileWidth, tileHeight);
             boolean on = m.on().getAsBoolean();
             float light = Ui.hover(m, hover);
-            Ui.rrect(ctx, x, y, tileWidth, tileHeight, 3, Ui.lerp(th[2], th[3], light));
-            if (Ui.glass()) {
-                Ui.shine(ctx, x, y, tileWidth, tileHeight, 3, light, 1f);
-            }
+            // the tiles rise in column by column, row after row
+            float in = Ui.entrance(openedAt, i % rows + i / rows);
+            ctx.getMatrices().pushMatrix();
+            ctx.getMatrices().translate(0f, (1f - in) * 8f);
+            Ui.card(ctx, x, y, tileWidth, tileHeight, 6, light, in);
             if (on) {
                 Ui.rrect(ctx, x, y + 4, 2, tileHeight - 8, 1, acc);
             }
@@ -130,6 +131,7 @@ public class QuickPanelScreen extends Screen {
                     on ? acc : th[5]);
             String name = Ui.fit(textRenderer, m.name(), tileWidth - 19);
             Ui.text(ctx, textRenderer, name, x + 15, y + (compact ? 4 : 6), on ? th[4] : th[5]);
+            ctx.getMatrices().popMatrix();
             if (hover) {
                 about = m.about();
             }
@@ -160,6 +162,7 @@ public class QuickPanelScreen extends Screen {
         layout();
         double mx = click.x();
         double my = click.y();
+        Ui.tap(mx, my);
         // render shifted the panel while it animates in; hit boxes use the resting position
         for (int i = 0; i < Modules.ALL.size(); i++) {
             if (inside(mx, my, moduleX(i), moduleY(i), tileWidth, compact ? 16 : TILE_H)) {

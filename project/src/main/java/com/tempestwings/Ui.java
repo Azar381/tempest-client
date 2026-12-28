@@ -50,7 +50,25 @@ final class Ui {
             new Glass("Rose Glass", 0x260A19, 0x6B1D43, 0xFFDAEA, 0xFF92C0, 0xF2609B),
             new Glass("Sunset Glass", 0x241004, 0x6E300A, 0xFFE4BF, 0xFFAD55, 0xFF8F2B),
             new Glass("Pearl Glass", 0x23252D, 0x585D6D, 0xFFFFFF, 0xE2E8F4, 0xE8ECF4),
+            new Glass("Smoke Glass", 0x0B0B0E, 0x2C2C36, 0xE6E6F0, 0x9A9AAC, 0xB9BCCB),
+            new Glass("Sakura Glass", 0x2A0F1D, 0x8A3F66, 0xFFF0F6, 0xFFB7D5, 0xFF8FC0),
+            new Glass("Ocean Glass", 0x040E2B, 0x12307E, 0xD3E2FF, 0x6F9BFF, 0x4C7DFF),
+            new Glass("Lava Glass", 0x1C0602, 0x7A2204, 0xFFD6B8, 0xFF7038, 0xFF5418),
+            new Glass("Forest Glass", 0x0C1706, 0x2F4E16, 0xEAFFD2, 0xA6DA62, 0x8FCB3C),
+            new Glass("Midnight Glass", 0x05061A, 0x1B1F52, 0xD9DCFF, 0x7C84E8, 0x6A74F0),
+            new Glass("Candy Glass", 0x1F0A2C, 0x0F4F63, 0xFFE3FB, 0xFF9DEB, 0xFF6FD8),
+            new Glass("Gold Glass", 0x1D1503, 0x66490B, 0xFFF0C2, 0xFFD666, 0xFFC229),
     };
+
+    /** How the glass is made; every colour works with every finish. */
+    static final String[] FINISHES = {"Frosted", "Clear", "Neon", "Flow"};
+    static final int CLEAR = 1;
+    static final int NEON = 2;
+    /** Drifts between the chosen colour and the next one. */
+    static final int FLOW = 3;
+    private static Glass flow;
+    private static long flowStep = -1;
+    private static int flowFrom = -1;
 
     /** A variant being tried on from the picker; -1 when the saved choice applies. */
     static int preview = -1;
@@ -61,7 +79,21 @@ final class Ui {
 
     static Glass variant() {
         int i = preview >= 0 ? preview : WingConfig.glassVariant;
-        return GLASSES[Math.max(0, Math.min(GLASSES.length - 1, i))];
+        i = Math.max(0, Math.min(GLASSES.length - 1, i));
+        if (WingConfig.glassFinish != FLOW || WingConfig.reducedMotion) {
+            return GLASSES[i];
+        }
+        long step = System.currentTimeMillis() / 50L; // asked many times a frame: mix at most 20 times a second
+        if (step != flowStep || i != flowFrom) {
+            flowStep = step;
+            flowFrom = i;
+            Glass a = GLASSES[i];
+            Glass b = GLASSES[(i + 1) % GLASSES.length];
+            float t = (float) (0.5 - 0.5 * Math.cos(step % 240L / 240.0 * 2 * Math.PI)); // there and back in 12 s
+            flow = new Glass(a.name(), lerp(a.tint, b.tint, t), lerp(a.depth, b.depth, t), lerp(a.light, b.light, t),
+                    lerp(a.rim, b.rim, t), lerp(a.accent, b.accent, t));
+        }
+        return flow;
     }
 
     /** Crimson first: the default accent, and the one the design is built around. */
@@ -125,34 +157,145 @@ final class Ui {
     }
 
     /**
-     * A large pane of glass: tinted body, depth gathering at the bottom, light falling from the top, a bright rim and
-     * a slow moving glint. {@code solid} is the body's opacity, {@code fade} the screen's own fade-in.
+     * A large pane of glass: tinted body, depth gathering at the bottom, light falling from the top, a double rim that
+     * reads as thickness and a slow slanting glint. {@code solid} is the body's opacity, {@code fade} the fade-in.
      */
     static void pane(DrawContext ctx, int x, int y, int w, int h, int r, float solid, float fade) {
         Glass g = variant();
+        if (WingConfig.glassFinish == CLEAR) {
+            solid *= 0.8f;
+        } else if (WingConfig.glassFinish == NEON) {
+            for (int i = 4; i >= 1; i--) {
+                outline(ctx, x - i, y - i, w + 2 * i, h + 2 * i, r + i, alpha(g.accent, (0.34f - 0.07f * i) * fade));
+            }
+        }
         rrect(ctx, x, y, w, h, r, alpha(g.tint, solid * fade));
-        ctx.fillGradient(x + 1, y + h / 3, x + w - 1, y + h - r, alpha(g.depth, 0f), alpha(g.depth, 0.55f * fade));
-        ctx.fillGradient(x + r, y + 1, x + w - r, y + Math.max(2, h / 4), alpha(g.light, 0.16f * fade),
+        ctx.fillGradient(x + 1, y + h / 3, x + w - 1, y + h - r, alpha(g.depth, 0f), alpha(g.depth, 0.60f * fade));
+        ctx.fillGradient(x + r, y + 1, x + w - r, y + Math.max(2, h / 4), alpha(g.light, 0.20f * fade),
                 alpha(g.light, 0f));
         if (!WingConfig.reducedMotion && w > 120) {
-            int at = x + (int) (System.currentTimeMillis() % 9000L / 9000f * (w + 160)) - 80;
-            for (int i = 0; i < 40; i += 2) {
-                int sx = at + i;
-                if (sx >= x + r && sx < x + w - r - 1) {
-                    float strength = 0.035f * (1f - Math.abs(i - 20) / 20f);
-                    ctx.fill(sx, y + 1, sx + 2, y + h - 1, alpha(g.light, strength * fade));
+            int at = x + (int) (System.currentTimeMillis() % 9000L / 9000f * (w + h + 160)) - 80;
+            for (int row = 1; row < h - 1; row += 6) {
+                for (int i = 0; i < 40; i += 8) {
+                    int sx = at + i - row / 2;
+                    if (sx >= x + r && sx < x + w - r - 8) {
+                        float strength = 0.040f * (1f - Math.abs(i - 16) / 24f);
+                        ctx.fill(sx, y + row, sx + 8, y + Math.min(row + 6, h - 1), alpha(g.light, strength * fade));
+                    }
                 }
             }
         }
-        outline(ctx, x, y, w, h, r, alpha(g.rim, 0.55f * fade));
-        ctx.fill(x + r, y + 1, x + w - r, y + 2, alpha(g.light, 0.40f * fade));
+        outline(ctx, x, y, w, h, r, alpha(g.rim, 0.60f * fade));
+        outline(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, alpha(g.light, 0.10f * fade));
+        ctx.fill(x + r, y + 1, x + w - r, y + 2, alpha(g.light, 0.45f * fade));
     }
 
-    /** What makes a small card read as glass: a lit top edge and a rim that brightens under the mouse. */
+    /** What makes a small card read as glass: a lit top edge and a rim that brightens under the finger. */
     static void shine(DrawContext ctx, int x, int y, int w, int h, int r, float light, float fade) {
         Glass g = variant();
         outline(ctx, x, y, w, h, r, alpha(g.rim, (0.22f + 0.45f * light) * fade));
         ctx.fill(x + r, y + 1, x + w - r, y + 2, alpha(g.light, (0.18f + 0.22f * light) * fade));
+    }
+
+    /**
+     * The one card everything sits on: a glass pebble with a reflection, a shaded lower edge and the tap ripple under
+     * Liquid Glass, a plain rounded fill otherwise. {@code light} is 0 at rest and 1 when pointed at.
+     */
+    static void card(DrawContext ctx, int x, int y, int w, int h, int r, float light, float fade) {
+        if (!glass()) {
+            int[] th = theme();
+            rrect(ctx, x, y, w, h, r, faded(lerp(th[2], th[3], light), fade));
+            ripple(ctx, x, y, w, h, 0xFFFFFF, fade);
+            return;
+        }
+        Glass g = variant();
+        int body = switch (WingConfig.glassFinish) {
+            case CLEAR -> alpha(g.light, (0.06f + 0.09f * light) * fade);
+            case NEON -> alpha(g.tint, (0.62f + 0.14f * light) * fade);
+            default -> alpha(lerp(g.light, g.depth, 0.72f), (0.30f + 0.24f * light) * fade);
+        };
+        rrect(ctx, x, y, w, h, r, body);
+        if (w > 2 * r) {
+            ctx.fillGradient(x + r, y + 1, x + w - r, y + Math.max(2, h * 45 / 100),
+                    alpha(g.light, (0.10f + 0.08f * light) * fade), alpha(g.light, 0f));
+            ctx.fill(x + r, y + h - 2, x + w - r, y + h - 1, alpha(0, 0.22f * fade));
+        }
+        shine(ctx, x, y, w, h, r, light, fade);
+        if (WingConfig.glassFinish == NEON) {
+            outline(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, alpha(g.accent, (0.22f + 0.50f * light) * fade));
+        }
+        ripple(ctx, x, y, w, h, g.light, fade);
+    }
+
+    /** The sheet a section's settings rest on: quieter than a card, so the cards and controls stay in front. */
+    static void group(DrawContext ctx, int x, int y, int w, int h, int r, float fade) {
+        if (!glass()) {
+            rrect(ctx, x, y, w, h, r, alpha(theme()[1], 0.55f * fade));
+            return;
+        }
+        Glass g = variant();
+        rrect(ctx, x, y, w, h, r, alpha(g.light, (WingConfig.glassFinish == CLEAR ? 0.045f : 0.075f) * fade));
+        ctx.fillGradient(x + r, y + 1, x + w - r, y + Math.min(h, 22), alpha(g.light, 0.09f * fade), alpha(g.light, 0f));
+        outline(ctx, x, y, w, h, r, alpha(g.rim, (WingConfig.glassFinish == NEON ? 0.55f : 0.26f) * fade));
+        ctx.fill(x + r, y + 1, x + w - r, y + 2, alpha(g.light, 0.22f * fade));
+    }
+
+    /** A box floating over the world (HUD, exercise overlay): glass, or the classic flat fill. */
+    static void hud(DrawContext ctx, int x, int y, int w, int h, int classic) {
+        if (!glass()) {
+            ctx.fill(x, y, x + w, y + h, classic);
+            return;
+        }
+        Glass g = variant();
+        rrect(ctx, x, y, w, h, 4, alpha(g.tint, WingConfig.glassFinish == CLEAR ? 0.45f : 0.62f));
+        ctx.fillGradient(x + 4, y + 1, x + w - 4, y + h / 2, alpha(g.light, 0.18f), alpha(g.light, 0f));
+        shine(ctx, x, y, w, h, 4, WingConfig.glassFinish == NEON ? 1f : 0.2f, 1f);
+    }
+
+    // ---- motion ----
+    /** How far to move towards a target after {@code ms}, so animations run alike at any frame rate. */
+    static float follow(float ms, float tau) {
+        return 1f - (float) Math.exp(-Math.max(0f, Math.min(100f, ms)) / tau);
+    }
+
+    static float easeOut(float t) {
+        float left = 1f - Math.max(0f, Math.min(1f, t));
+        return 1f - left * left * left;
+    }
+
+    /** 0 to 1 for item {@code index} of what appeared at {@code since}: each starts just after the one above. */
+    static float entrance(long since, int index) {
+        if (WingConfig.reducedMotion) {
+            return 1f;
+        }
+        return easeOut((System.currentTimeMillis() - since - Math.min(index, 8) * 22L) / 220f);
+    }
+
+    private static double tapX;
+    private static double tapY;
+    private static long tapAt;
+
+    /** A finger or the mouse went down here: the card under it ripples. */
+    static void tap(double x, double y) {
+        tapX = x;
+        tapY = y;
+        tapAt = System.currentTimeMillis();
+    }
+
+    static void ripple(DrawContext ctx, int x, int y, int w, int h, int rgb, float fade) {
+        long age = System.currentTimeMillis() - tapAt;
+        if (age >= 380L || WingConfig.reducedMotion || !inside(tapX, tapY, x, y, w, h)) {
+            return;
+        }
+        float t = age / 380f;
+        ctx.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+        disc(ctx, (int) tapX, (int) tapY, 6 + Math.round(easeOut(t) * Math.max(24, w / 2)),
+                alpha(rgb, 0.28f * (1f - t) * fade));
+        ctx.disableScissor();
+    }
+
+    static int faded(int argb, float fade) {
+        return alpha(argb, (argb >>> 24) / 255f * fade);
     }
 
     /** Border of a selected card: filled behind opaque cards, a line on glass, where a fill would show through. */
@@ -243,20 +386,26 @@ final class Ui {
     }
 
     /** Smooth hover light: each row eases towards 1 while the mouse is on it. */
-    private static final Map<Object, Float> HOVER = new IdentityHashMap<>();
+    private static final Map<Object, Eased> HOVER = new IdentityHashMap<>();
+
+    private static final class Eased {
+        float value;
+        long at = System.nanoTime() - 16_000_000L;
+    }
 
     static float hover(Object key, boolean over) {
         float target = over ? 1f : 0f;
         if (WingConfig.reducedMotion) {
             return target;
         }
-        float cur = HOVER.getOrDefault(key, 0f);
-        cur += (target - cur) * 0.28f;
-        if (Math.abs(target - cur) < 0.02f) {
-            cur = target;
+        Eased e = HOVER.computeIfAbsent(key, k -> new Eased());
+        long now = System.nanoTime();
+        e.value += (target - e.value) * follow((now - e.at) / 1_000_000f, 55f);
+        e.at = now;
+        if (Math.abs(target - e.value) < 0.02f) {
+            e.value = target;
         }
-        HOVER.put(key, cur);
-        return cur;
+        return e.value;
     }
 
     static void forget() {
@@ -280,27 +429,38 @@ final class Ui {
         ctx.disableScissor();
     }
 
-    /** Switch: 30x16 track with a knob that eases across. */
+    /** Switch: 30x16 track with a knob that stretches like a drop of water while it crosses. */
     static void toggle(DrawContext ctx, int x, int y, boolean on, float anim) {
-        int acc = accent();
-        rrect(ctx, x, y, 30, 16, 8, lerp(glass() ? 0x40FFFFFF : OFF, acc, anim));
+        anim = Math.max(0f, Math.min(1f, anim));
+        rrect(ctx, x, y, 30, 16, 8, lerp(glass() ? 0x40FFFFFF : OFF, accent(), anim));
         if (glass()) {
             shine(ctx, x, y, 30, 16, 8, anim, 1f);
         }
-        int knob = x + 2 + Math.round(16f * anim);
-        rrect(ctx, knob, y + 2, 12, 12, 6, on ? onAccent() : 0xFFC9C9D2);
+        int knobW = 12 + Math.round(6f * (float) Math.sin(Math.PI * anim));
+        int knob = x + 2 + Math.round((26 - knobW) * anim);
+        rrect(ctx, knob, y + 2, knobW, 12, 6, on ? onAccent() : 0xFFC9C9D2);
+        if (glass()) {
+            ctx.fill(knob + 4, y + 3, knob + knobW - 4, y + 4, 0x90FFFFFF);
+        }
     }
 
-    /** Slider track with the filled part in the accent and a round knob. */
+    /** Slider track with the filled part in the accent and a round knob that swells while held. */
     static void slider(DrawContext ctx, int x, int y, int w, float frac, boolean active) {
         int acc = accent();
         frac = Math.max(0f, Math.min(1f, frac));
         rrect(ctx, x, y, w, 4, 2, glass() ? 0x40FFFFFF : OFF);
         int filled = Math.max(4, Math.round(w * frac));
         rrect(ctx, x, y, filled, 4, 2, acc);
-        int knob = x + Math.round(w * frac) - 5;
-        rrect(ctx, knob - 1, y - 3, 12, 12, 6, active ? alpha(acc, 0.35f) : 0);
-        rrect(ctx, knob, y - 2, 10, 10, 5, 0xFFF4F4F8);
+        int size = active ? 14 : 10;
+        int knob = x + Math.round(w * frac) - size / 2;
+        int top = y + 2 - size / 2;
+        if (active) {
+            rrect(ctx, knob - 3, top - 3, size + 6, size + 6, size / 2 + 3, alpha(acc, 0.35f));
+        }
+        rrect(ctx, knob, top, size, size, size / 2, 0xFFF4F4F8);
+        if (glass()) {
+            outline(ctx, knob, top, size, size, size / 2, alpha(acc, 0.8f));
+        }
     }
 
     /** Button pill, accent filled, with dark text on light accents. */
@@ -320,6 +480,7 @@ final class Ui {
             ctx.fillGradient(x + 2, y + 1, x + w - 2, y + h / 2, 0x40FFFFFF, 0x08FFFFFF);
             shine(ctx, x, y, w, h, r, hot ? 1f : 0f, 1f);
         }
+        ripple(ctx, x, y, w, h, 0xFFFFFF, 1f);
         textCenter(ctx, tr, fit(tr, label, w - 10), x + w / 2, y + (h - 8) / 2, text);
     }
 }

@@ -195,7 +195,7 @@ public class WingsScreen extends Screen {
 
     /** The eight glass colour schemes as miniature panes: point at one to try it on, click to keep it. */
     private static final class GlassRow extends Row {
-        static final int CARD_H = 40;
+        static final int CARD_H = 34;
 
         GlassRow() {
             super("Liquid Glass colours");
@@ -203,7 +203,8 @@ public class WingsScreen extends Screen {
 
         @Override
         int height() {
-            return 2 * CARD_H + 4;
+            int lines = (Ui.GLASSES.length + 3) / 4;
+            return lines * CARD_H + (lines - 1) * 4;
         }
     }
 
@@ -422,7 +423,6 @@ public class WingsScreen extends Screen {
     private Page page = Page.COMBAT;
     private int slot;
     private float anim = 0f;
-    private float pageFade = 1f;
     private float scroll = 0f;
     private float scrollTarget = 0f;
     private long lastFrame = System.currentTimeMillis();
@@ -449,6 +449,24 @@ public class WingsScreen extends Screen {
     private boolean searchFocused;
     private boolean packsDirty;
     private String hint;
+    /** What a finger (or the held button) is doing: undecided until it moves, so a swipe never flips a setting. */
+    private enum Gesture { NONE, TAP, SCROLL, SLIDE, LIST }
+
+    /** How far the finger may wander and still count as a tap. */
+    private static final int SLOP = 4;
+    private Gesture gesture = Gesture.NONE;
+    private Placed pressed;
+    private double pressX;
+    private double pressY;
+    private double lastY;
+    private long lastDragAt;
+    /** Speed the list keeps after a swipe, in pixels per millisecond. */
+    private float fling;
+    /** A swipe leaves the pointer resting on some card; that must not preview it. */
+    private boolean swiped;
+    private float frameEase = 1f;
+    private float navPos = -1f;
+    private long listOpenedAt;
     private final Map<Object, Float> toggleAnim = new IdentityHashMap<>();
     private long pageChangedAt = System.currentTimeMillis();
     private int contentTop;
@@ -940,16 +958,20 @@ public class WingsScreen extends Screen {
             }
             saveKeys();
         }, true));
-        keys.add(new Note("Click a key, then press the new key or mouse button. Esc cancels, Delete unbinds, right-click resets."));
+        keys.add(new Note("Tap a key, then press the new key or mouse button. Esc cancels, Delete unbinds, the round "
+                + "arrow resets."));
 
         List<Row> ui = new ArrayList<>();
-        ui.add(new Section("Colors"));
+        ui.add(new Section("Theme"));
         ui.add(new Choice("Theme", () -> List.of(Ui.THEME_NAMES), () -> WingConfig.theme, i -> WingConfig.theme = i));
         ui.add(new Choice("Accent color", () -> List.of(Ui.ACCENT_NAMES), () -> WingConfig.accent, i -> WingConfig.accent = i));
         ui.add(new Section("Liquid Glass"));
         ui.add(new GlassRow());
+        ui.add(new Choice("Glass finish", () -> List.of(Ui.FINISHES), () -> WingConfig.glassFinish,
+                i -> WingConfig.glassFinish = i));
         ui.add(new Toggle("Glass background blur", () -> WingConfig.glassBlur, v -> WingConfig.glassBlur = v));
-        ui.add(new Note("Point at a colour to try it on, click to keep it. Liquid Glass uses the colour's own accent. "
+        ui.add(new Note("Tap a colour to wear it; a mouse resting on one tries it on. Every colour works with every "
+                + "finish. Obsidian, Graphite and Ash are the solid themes, and Accent color applies to them. "
                 + "Blur strength follows Accessibility, Menu Background Blur. Reduced animation is under Visuals, Performance."));
         ui.add(new Section("Shape"));
         ui.add(new Slider("Window opacity", 0.5f, 1f, 0.01f, () -> WingConfig.guiOpacity,
@@ -957,7 +979,7 @@ public class WingsScreen extends Screen {
         ui.add(new Slider("Corner radius", 2f, 12f, 1f, () -> WingConfig.guiRadius,
                 v -> WingConfig.guiRadius = Math.round(v), v -> Math.round(v) + " px"));
         ui.add(new Section("Menu"));
-        ui.add(new Choice("Window style", () -> List.of("Modern", "Glass", "Flat", "Liquid glass", "Neon", "Material"), () -> WingConfig.winStyle,
+        ui.add(new Choice("Window style", () -> List.of("Modern", "Glass", "Flat", "Sheen", "Neon", "Material"), () -> WingConfig.winStyle,
                 i -> WingConfig.winStyle = i));
         ui.add(new Choice("Menu size", () -> List.of("Compact", "Normal", "Large"), () -> WingConfig.menuSize,
                 i -> WingConfig.menuSize = i));
@@ -981,6 +1003,7 @@ public class WingsScreen extends Screen {
                 + "The Background above switches to Custom image by itself."));
         ui.add(new Slider("Background darkening", 0f, 0.8f, 0.05f, () -> WingConfig.bgDark,
                 v -> WingConfig.bgDark = v, WingsScreen::pct));
+        ui.addAll(keys);
         ui.add(new Section("Language"));
         ui.add(new Choice("Language", () -> {
             List<String> names = new ArrayList<>();
@@ -1027,7 +1050,7 @@ public class WingsScreen extends Screen {
         pages.put(Page.VISUALS, join(vis, combat, fx, move, world));
         pages.put(Page.TEXTURES, join(res, wings));
         pages.put(Page.PLAYER, join(player, hud, cam, rec));
-        pages.put(Page.SETTINGS, join(keys, ui));
+        pages.put(Page.SETTINGS, ui);
     }
 
     // ---------------------------------------------------------------- training page
@@ -1433,8 +1456,10 @@ public class WingsScreen extends Screen {
         boolean calm = WingConfig.reducedMotion;
         float t = calm ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / 200f);
         anim = 1f - (1f - t) * (1f - t) * (1f - t);
-        float fade = calm ? 1f : Math.min(1f, (System.currentTimeMillis() - pageChangedAt) / 140f);
-        pageFade = 0.35f + 0.65f * fade;
+        long now = System.currentTimeMillis();
+        float ms = Math.min(100L, now - lastFrame);
+        lastFrame = now;
+        frameEase = calm ? 1f : Ui.follow(ms, 55f);
         layout();
         int[] th = theme();
         int acc = accent();
@@ -1451,6 +1476,12 @@ public class WingsScreen extends Screen {
         }
 
         drawBackground(ctx);
+        // the panel pops up from slightly smaller as it opens
+        float pop = 0.94f + 0.06f * anim;
+        ctx.getMatrices().pushMatrix();
+        ctx.getMatrices().translate(px + pw / 2f, py + ph / 2f);
+        ctx.getMatrices().scale(pop, pop);
+        ctx.getMatrices().translate(-(px + pw / 2f), -(py + ph / 2f));
         boolean glass = Ui.glass();
         for (int i = style == 2 && !glass ? 0 : 6; i >= 1; i--) {
             rrect(ctx, px - i, py - i + 3, pw + 2 * i, ph + 2 * i, rad + i, 0x0C000000);
@@ -1504,23 +1535,34 @@ public class WingsScreen extends Screen {
             }
         }
         float max = maxScroll(rows);
-        long now = System.currentTimeMillis();
-        float ease = calm ? 1f : 1f - (float) Math.exp(-Math.min(100L, now - lastFrame) / 55f);
-        lastFrame = now;
+        if (fling != 0f && gesture != Gesture.SCROLL) {
+            scrollTarget = scroll = Math.max(0f, Math.min(max, scroll + fling * ms));
+            fling *= 1f - Ui.follow(ms, 260f);
+            if (Math.abs(fling) < 0.02f || scroll <= 0f || scroll >= max) {
+                fling = 0f;
+            }
+        }
         scrollTarget = Math.max(0f, Math.min(max, scrollTarget));
-        scroll = Math.abs(scrollTarget - scroll) < 0.5f ? scrollTarget : scroll + (scrollTarget - scroll) * ease;
+        scroll = Math.abs(scrollTarget - scroll) < 0.5f ? scrollTarget : scroll + (scrollTarget - scroll) * frameEase;
         scroll = Math.max(0f, Math.min(max, scroll));
         WingConfig.previewStyle = null;
         Ui.preview = -1; // set again by the picker while the mouse is on a colour
         List<Placed> placed = place(rows);
         hint = null;
-        ctx.enableScissor(contentLeft - 2, contentTop - 2, contentLeft + contentWidth + 2, contentBottom);
-        alphaScale = pageFade;
+        ctx.enableScissor(contentLeft - 5, contentTop - 2, contentLeft + contentWidth + 5, contentBottom);
+        drawGroups(ctx, placed);
+        int shown = 0;
         for (Placed p : placed) {
             if (p.y() + p.h() < contentTop - 2 || p.y() > contentBottom) {
                 continue;
             }
+            // each row slides in a moment after the one above it
+            float in = Ui.entrance(pageChangedAt, shown++);
+            alphaScale = in;
+            ctx.getMatrices().pushMatrix();
+            ctx.getMatrices().translate((1f - in) * 16f, 0f);
             drawRow(ctx, p, mouseX, mouseY, th, acc);
+            ctx.getMatrices().popMatrix();
         }
         alphaScale = 1f;
         ctx.disableScissor();
@@ -1528,16 +1570,50 @@ public class WingsScreen extends Screen {
             int trackH = contentBottom - contentTop;
             int barH = Math.max(18, Math.round(trackH * trackH / (trackH + max)));
             int barY = contentTop + Math.round((trackH - barH) * (scroll / max));
-            rrect(ctx, px + pw - 8, barY, 3, barH, 1, c(draggingBar ? acc : Ui.alpha(0xFFFFFF, 0.22f)));
+            rrect(ctx, px + pw - 6, barY, 3, barH, 1, c(draggingBar ? acc : Ui.alpha(0xFFFFFF, 0.22f)));
         }
         if (open != null) {
             drawDropdown(ctx, mouseX, mouseY, th, acc);
         } else if (hint != null) {
             drawTooltip(ctx, mouseX, mouseY, th);
         }
+        ctx.getMatrices().popMatrix();
         py = savedPy;
         for (int i = 0; i < navY.length; i++) {
             navY[i] -= slide;
+        }
+    }
+
+    /** One sheet of glass behind everything under a section heading, with hairlines between the settings. */
+    private void drawGroups(DrawContext ctx, List<Placed> placed) {
+        for (int i = 0; i < placed.size(); i++) {
+            if (!(placed.get(i).row() instanceof Section)) {
+                continue;
+            }
+            int end = i + 1;
+            while (end < placed.size() && !(placed.get(end).row() instanceof Section)) {
+                end++;
+            }
+            if (end == i + 1) {
+                continue;
+            }
+            Placed first = placed.get(i + 1);
+            Placed last = placed.get(end - 1);
+            int top = first.y() - 4;
+            int bottom = last.y() + last.h() + 4;
+            if (bottom < contentTop || top > contentBottom) {
+                continue;
+            }
+            float in = Ui.entrance(pageChangedAt, 0);
+            Ui.group(ctx, contentLeft - 4, top, contentWidth + 8, bottom - top, WingConfig.guiRadius + 1, anim * in);
+            for (int k = i + 1; k < end - 1; k++) {
+                Placed p = placed.get(k);
+                if (p.row() instanceof Toggle || p.row() instanceof Slider || p.row() instanceof Choice
+                        || p.row() instanceof Bind || p.row() instanceof Action) {
+                    ctx.fill(p.x() + 8, p.y() + p.h() + 1, p.x() + p.w() - 8, p.y() + p.h() + 2,
+                            c(Ui.alpha(0xFFFFFF, 0.07f * in)));
+                }
+            }
         }
     }
 
@@ -1549,7 +1625,11 @@ public class WingsScreen extends Screen {
         int x = Math.min(mx + 10, width - w - 2);
         int y = my + 14 + h > height ? my - h - 4 : my + 14;
         ctx.createNewRootLayer();
-        rrect(ctx, x, y, w, h, 3, 0xF608080A);
+        if (Ui.glass()) {
+            Ui.pane(ctx, x, y, w, h, 6, 0.95f, anim);
+        } else {
+            rrect(ctx, x, y, w, h, 3, 0xF608080A);
+        }
         for (int i = 0; i < lines.size(); i++) {
             text(ctx, lines.get(i), x + 5, y + 4 + i * 10, th[4]);
         }
@@ -1563,6 +1643,7 @@ public class WingsScreen extends Screen {
         int h = shown * OPTION_H + 4;
         int y = pillY + 22 + h > height ? Math.max(0, pillY - h - 2) : pillY + 22;
         open = ch;
+        listOpenedAt = System.currentTimeMillis();
         openBox = new int[] {x, y, w, h};
         openFirst = Math.max(0, Math.min(n - shown, ch.get.getAsInt() - shown / 2));
     }
@@ -1575,8 +1656,15 @@ public class WingsScreen extends Screen {
         // the list can shrink while it is open (a recording deleted from the folder)
         openFirst = Math.max(0, Math.min(openFirst, names.size() - 8));
         ctx.createNewRootLayer();
-        rrect(ctx, x - 1, y - 1, w + 2, openBox[3] + 2, 5, Ui.alpha(acc, 0.7f));
-        rrect(ctx, x, y, w, openBox[3], 4, th[1]);
+        float t = WingConfig.reducedMotion ? 1f : Ui.easeOut((System.currentTimeMillis() - listOpenedAt) / 160f);
+        int tall = Math.max(8, Math.round(openBox[3] * t));
+        if (Ui.glass()) {
+            Ui.pane(ctx, x, y, w, tall, 6, 0.96f, anim);
+        } else {
+            rrect(ctx, x - 1, y - 1, w + 2, tall + 2, 5, Ui.alpha(acc, 0.7f));
+            rrect(ctx, x, y, w, tall, 4, th[1]);
+        }
+        ctx.enableScissor(x, y, x + w, y + tall);
         for (int i = 0; i < Math.min(names.size(), 8); i++) {
             int n = openFirst + i;
             int iy = y + 2 + i * OPTION_H;
@@ -1586,6 +1674,7 @@ public class WingsScreen extends Screen {
             text(ctx, Ui.fit(textRenderer, names.get(n), w - 12), x + 6, iy + 3,
                     n == open.get.getAsInt() ? acc : th[4]);
         }
+        ctx.disableScissor();
     }
 
     private int[] glassCard(Placed p, int i) {
@@ -1606,13 +1695,14 @@ public class WingsScreen extends Screen {
             ctx.fillGradient(b[0] + 7, b[1] + 1, b[0] + b[2] - 7, b[1] + 14, Ui.alpha(g.light(), 0.30f * a),
                     Ui.alpha(g.light(), 0f));
             Ui.outline(ctx, b[0], b[1], b[2], b[3], 7, Ui.alpha(kept ? g.light() : g.rim(), (kept || hover ? 1f : 0.5f) * a));
-            rrect(ctx, b[0] + 7, b[1] + 8, 18, 6, 3, c(0xFF000000 | g.accent()));
+            Ui.ripple(ctx, b[0], b[1], b[2], b[3], g.light(), a);
+            rrect(ctx, b[0] + 7, b[1] + 6, 18, 6, 3, c(0xFF000000 | g.accent()));
             if (kept) {
-                Ui.disc(ctx, b[0] + b[2] - 10, b[1] + 11, 3, c(0xFF000000 | g.light()));
+                Ui.disc(ctx, b[0] + b[2] - 10, b[1] + 9, 3, c(0xFF000000 | g.light()));
             }
             String name = g.name().replace(" Glass", "");
-            text(ctx, Ui.fit(textRenderer, name, b[2] - 10), b[0] + 6, b[1] + b[3] - 14, 0xFFF7F8FC);
-            if (hover) {
+            text(ctx, Ui.fit(textRenderer, name, b[2] - 10), b[0] + 6, b[1] + b[3] - 13, 0xFFF7F8FC);
+            if (hover && !swiped) {
                 Ui.preview = i;
             }
         }
@@ -1725,20 +1815,20 @@ public class WingsScreen extends Screen {
         text(ctx, "CLIENT", sx + 19, py + 25, Ui.alpha(acc, 0.85f));
 
         Page[] all = Page.values();
+        if (search.trim().isEmpty()) {
+            navPos = navPos < 0f ? page.ordinal() : navPos + (page.ordinal() - navPos) * frameEase;
+            int gy = navY[0] + Math.round(navPos * navStep);
+            Ui.card(ctx, sx + 6, gy, railW - 12, navStep - 2, 7, 1f, anim);
+            rrect(ctx, sx + 6, gy + 3, 2, navStep - 8, 1, acc);
+        }
         for (int i = 0; i < all.length; i++) {
             int y = navY[i];
             boolean sel = all[i] == page && search.trim().isEmpty();
             int nh = navStep - 2;
             boolean hover = inside(mx, my, sx + 6, y, railW - 12, nh);
             float light = Ui.hover(all[i], hover || sel);
-            if (light > 0.02f) {
-                rrect(ctx, sx + 6, y, railW - 12, nh, 3, Ui.alpha(sel ? acc : 0xFFFFFF, 0.15f * light));
-                if (WingConfig.winStyle == 3 && hover) {
-                    Ui.glow(ctx, sx + 6, y, railW - 12, nh, mx, my, 0xFFFFFF, light);
-                }
-            }
-            if (sel) {
-                rrect(ctx, sx + 6, y + 3, 2, nh - 6, 1, c(acc));
+            if (light > 0.02f && !sel) {
+                rrect(ctx, sx + 6, y, railW - 12, nh, 7, Ui.alpha(0xFFFFFF, 0.13f * light));
             }
             icon(ctx, all[i].icon(), sx + 13, y + (nh - 7) / 2, sel ? acc : th[5]);
             String label = all[i].title;
@@ -1754,7 +1844,7 @@ public class WingsScreen extends Screen {
             return;
         }
         int cy = py + ph - 12 - 34;
-        rrect(ctx, sx + 6, cy, railW - 12, 32, 4, th[2]);
+        Ui.card(ctx, sx + 6, cy, railW - 12, 32, 7, 0f, anim);
         rrect(ctx, sx + 11, cy + 7, 18, 18, 9, Ui.alpha(acc, 0.9f));
         MinecraftClient mc = MinecraftClient.getInstance();
         String name = mc.player != null ? mc.player.getName().getString() : "Player";
@@ -1773,8 +1863,10 @@ public class WingsScreen extends Screen {
         ctx.fill(contentLeft, py + 44, contentLeft + contentWidth, py + 45, c(Ui.alpha(0xFFFFFF, 0.06f)));
 
         int sx = searchX();
-        rrect(ctx, sx, py + 10, 128, 22, 4, c(searchFocused ? Ui.alpha(acc, 0.22f) : Ui.alpha(0xFFFFFF, 0.05f)));
-        ctx.fill(sx, py + 11, sx + 128, py + 12, c(Ui.alpha(searchFocused ? acc : 0xFFFFFF, 0.18f)));
+        Ui.card(ctx, sx, py + 10, 128, 22, 11, searchFocused ? 1f : 0f, anim);
+        if (searchFocused) {
+            ctx.fill(sx + 11, py + 30, sx + 117, py + 31, c(acc));
+        }
         String shown = search.isEmpty() && !searchFocused ? "Search settings" : search + (searchFocused
                 && (System.currentTimeMillis() / 500L) % 2L == 0L ? "_" : "");
         text(ctx, Ui.fit(textRenderer, shown, 116), sx + 8, py + 17, search.isEmpty() ? th[5] : th[4]);
@@ -1782,8 +1874,8 @@ public class WingsScreen extends Screen {
         int cx = px + pw - 26;
         boolean hoverX = inside(mx, my, cx, py + 10, 20, 22);
         float light = Ui.hover("close", hoverX);
-        rrect(ctx, cx, py + 10, 20, 22, 4,
-                c(Ui.lerp(Ui.alpha(0xFFFFFF, 0.05f), Ui.alpha(acc, 0.55f), light)));
+        Ui.card(ctx, cx, py + 10, 20, 22, 10, light, anim);
+        rrect(ctx, cx, py + 10, 20, 22, 10, Ui.alpha(acc, 0.55f * light));
         textCenter(ctx, "x", cx + 10, py + 17, hoverX ? 0xFFFFFFFF : th[5]);
     }
 
@@ -1855,30 +1947,21 @@ public class WingsScreen extends Screen {
 
         boolean hover = inContent && inside(mx, my, x, y, w, h);
         float light = Ui.hover(r, hover);
-        int fill = Ui.lerp(th[2], th[3], light);
         // the Liquid Glass theme draws its own cards, whatever the window style
         int look = Ui.glass() ? -1 : WingConfig.winStyle;
-        if (look == 3) {
-            fill = Ui.alpha(0xFFFFFF, 0.06f + 0.06f * light); // liquid glass: a pane of light, not a grey card
-        } else if (look == 5) {
-            fill = Ui.lerp(th[3], 0xFF34343E, light);
-        }
-        if (look == 5) {
-            rrect(ctx, x, y + 2, w, h, CARD_RADIUS, c(0x40000000));
-        }
-        rrect(ctx, x, y, w, h, CARD_RADIUS, c(fill));
-        if (look == -1) {
-            Ui.shine(ctx, x, y, w, h, CARD_RADIUS, light, anim * alphaScale);
-            if (hover) {
-                Ui.glow(ctx, x, y, w, h, mx, my, Ui.variant().light(), light * 0.8f);
+        if (light > 0.02f) {
+            if (look == 5) {
+                rrect(ctx, x, y + 2, w, h, CARD_RADIUS + 2, Ui.alpha(0, 0.25f * light));
             }
-        } else if (look == 3) {
-            ctx.fill(x + CARD_RADIUS, y, x + w - CARD_RADIUS, y + 1, c(Ui.alpha(0xFFFFFF, 0.16f + 0.2f * light)));
-            if (hover) {
-                Ui.glow(ctx, x, y, w, h, mx, my, 0xFFFFFF, light);
+            Ui.card(ctx, x, y, w, h, CARD_RADIUS + 2, light, anim * alphaScale * light);
+            if (look == 4) {
+                rrect(ctx, x, y, w, h, CARD_RADIUS + 2, Ui.alpha(acc, 0.16f * light));
+            } else if (look == 3) {
+                ctx.fill(x + 7, y, x + w - 7, y + 1, c(Ui.alpha(0xFFFFFF, 0.36f * light)));
             }
-        } else if (look == 4 && light > 0.02f) {
-            rrect(ctx, x, y, w, h, CARD_RADIUS, c(Ui.alpha(acc, 0.16f * light)));
+            if (hover && (look == -1 || look == 3)) {
+                Ui.glow(ctx, x, y, w, h, mx, my, look == 3 ? 0xFFFFFF : Ui.variant().light(), light * 0.8f);
+            }
         }
         if (r instanceof Toggle t && t.get.getAsBoolean()) {
             rrect(ctx, x, y + 6, 2, h - 12, 1, c(acc));
@@ -1887,13 +1970,14 @@ public class WingsScreen extends Screen {
             hint = Modules.about(r.title);
         }
         int ty = y + (h - 8) / 2;
-        text(ctx, Ui.fit(textRenderer, r.title, w - 120), x + 10, ty, th[4]);
+        int taken = r instanceof Bind ? pillWidth(p) + 48 : 120;
+        text(ctx, Ui.fit(textRenderer, r.title, w - taken), x + 10, ty, th[4]);
 
         if (r instanceof Toggle t) {
             boolean on = t.get.getAsBoolean();
             float target = on ? 1f : 0f;
             float cur = toggleAnim.getOrDefault(t, target);
-            cur += (target - cur) * (WingConfig.reducedMotion ? 1f : 0.3f);
+            cur += (target - cur) * frameEase;
             if (Math.abs(target - cur) < 0.01f) {
                 cur = target;
             }
@@ -1910,7 +1994,10 @@ public class WingsScreen extends Screen {
             int bx = x + w - 10 - pwid;
             int by = y + (h - 20) / 2;
             boolean hov = inContent && inside(mx, my, bx, by, pwid, 20);
-            rrect(ctx, bx, by, pwid, 20, 4, c(Ui.alpha(0x000000, hov ? 0.34f : 0.22f)));
+            rrect(ctx, bx, by, pwid, 20, 10, c(Ui.alpha(0x000000, hov ? 0.34f : 0.22f)));
+            if (Ui.glass()) {
+                Ui.shine(ctx, bx, by, pwid, 20, 10, hov ? 1f : 0f, anim * alphaScale);
+            }
             List<String> names = ch.names.get();
             int idx = Math.max(0, Math.min(names.size() - 1, ch.get.getAsInt()));
             textCenter(ctx, Ui.fit(textRenderer, names.get(idx), pwid - 24), bx + pwid / 2, by + 6, th[4]);
@@ -1921,7 +2008,13 @@ public class WingsScreen extends Screen {
             int bx = x + w - 10 - pwid;
             int by = y + (h - 20) / 2;
             boolean listen = listening == b;
-            rrect(ctx, bx, by, pwid, 20, 4, c(listen ? Ui.alpha(acc, 0.28f) : Ui.alpha(0x000000, 0.22f)));
+            rrect(ctx, bx, by, pwid, 20, 10, c(listen ? Ui.alpha(acc, 0.28f) : Ui.alpha(0x000000, 0.22f)));
+            if (Ui.glass()) {
+                Ui.shine(ctx, bx, by, pwid, 20, 10, listen ? 1f : 0f, anim * alphaScale);
+            }
+            int[] back = resetBox(p);
+            Ui.card(ctx, back[0], back[1], back[2], back[3], 9, 0f, anim * alphaScale);
+            textCenter(ctx, "\u21BA", back[0] + back[2] / 2, by + 6, th[5]);
             if (listen) {
                 ctx.fill(bx, by + 1, bx + pwid, by + 2, c(acc));
             }
@@ -1948,17 +2041,14 @@ public class WingsScreen extends Screen {
             boolean hover = inContent && inside(mx, my, x, y, cardW, h);
             float light = Ui.hover(m, hover);
             boolean on = m.on().getAsBoolean();
-            rrect(ctx, x, y, cardW, h, CARD_RADIUS, c(Ui.lerp(th[2], th[3], light)));
-            if (Ui.glass()) {
-                Ui.shine(ctx, x, y, cardW, h, CARD_RADIUS, light, anim * alphaScale);
-            }
+            Ui.card(ctx, x, y, cardW, h, CARD_RADIUS + 2, light, anim * alphaScale);
             if (on) {
                 rrect(ctx, x, y + 6, 2, h - 12, 1, c(acc));
             }
             text(ctx, Ui.fit(textRenderer, m.name(), cardW - 54), x + 10, y + 8, on ? th[4] : Ui.alpha(th[4], 0.8f));
             text(ctx, Ui.fit(textRenderer, m.about(), cardW - 20), x + 10, y + 22, th[5]);
             float cur = toggleAnim.getOrDefault(m, on ? 1f : 0f);
-            cur += ((on ? 1f : 0f) - cur) * (WingConfig.reducedMotion ? 1f : 0.3f);
+            cur += ((on ? 1f : 0f) - cur) * frameEase;
             if (Math.abs((on ? 1f : 0f) - cur) < 0.01f) {
                 cur = on ? 1f : 0f;
             }
@@ -1995,7 +2085,7 @@ public class WingsScreen extends Screen {
         // preview: the hovered card, else the one in use
         int shown = hovered >= 0 ? hovered : chosen;
         boolean vanilla = shown == Totems.ALL.size();
-        rrect(ctx, p.x(), p.y(), panel, p.h(), CARD_RADIUS, th[2]);
+        Ui.card(ctx, p.x(), p.y(), panel, p.h(), CARD_RADIUS + 2, 0f, anim * alphaScale);
         int art = Math.min(panel - 16, p.h() - 40);
         net.minecraft.util.Identifier icon = vanilla ? VANILLA_TOTEM : TOTEM_ICONS.get(shown);
         int src = vanilla ? 16 : 256;
@@ -2013,10 +2103,7 @@ public class WingsScreen extends Screen {
             if (sel) {
                 Ui.ring(ctx, cd[0] - 1, cd[1] - 1, cd[2] + 2, cd[3] + 2, CARD_RADIUS + 1, acc);
             }
-            rrect(ctx, cd[0], cd[1], cd[2], cd[3], CARD_RADIUS, Ui.lerp(th[2], th[3], light));
-            if (Ui.glass()) {
-                Ui.shine(ctx, cd[0], cd[1], cd[2], cd[3], CARD_RADIUS, light, anim * alphaScale);
-            }
+            Ui.card(ctx, cd[0], cd[1], cd[2], cd[3], CARD_RADIUS, light, anim * alphaScale);
             boolean none = i == Totems.ALL.size();
             int size = Math.max(12, Math.min(cd[2] - 8, cd[3] - 24));
             int s = none ? 16 : 256;
@@ -2059,20 +2146,16 @@ public class WingsScreen extends Screen {
             if (sel) {
                 Ui.ring(ctx, x - 1, y - 1, cw + 2, p.h() + 2, CARD_RADIUS + 1, c(acc));
             }
-            rrect(ctx, x, y, cw, p.h(), CARD_RADIUS, c(Ui.lerp(th[2], th[3], light)));
-            if (Ui.glass()) {
-                Ui.shine(ctx, x, y, cw, p.h(), CARD_RADIUS, light, anim * alphaScale);
-            }
+            Ui.card(ctx, x, y, cw, p.h(), CARD_RADIUS + 2, light, anim * alphaScale);
             int iw = Math.min(cw - 12, 66);
             int ih = iw * 80 / 128;
             int ix = x + (cw - iw) / 2;
             ctx.drawTexture(RenderPipelines.GUI_TEXTURED, st.iconTexture, ix, y + 5, 0f, 0f, iw, ih, 128, 80, 128, 80,
                     c(0xFFFFFFFF));
             textCenter(ctx, st.displayName, x + cw / 2, y + p.h() - 13, sel ? acc : th[4]);
-            if (WingConfig.isFavourite(st)) {
-                text(ctx, "*", x + cw - 10, y + 5, acc);
-            }
-            if (hover) {
+            // always shown, so a favourite can be set by touch as well as by right-click
+            text(ctx, "*", x + cw - 10, y + 5, WingConfig.isFavourite(st) ? acc : Ui.alpha(th[5], 0.45f));
+            if (hover && !swiped) {
                 WingConfig.previewStyle = st;
             }
         }
@@ -2103,6 +2186,7 @@ public class WingsScreen extends Screen {
         }
         page = p;
         open = null;
+        fling = 0f;
         pageChangedAt = System.currentTimeMillis();
     }
 
@@ -2116,20 +2200,31 @@ public class WingsScreen extends Screen {
         contentTop = py + HEADER;
         contentBottom = py + ph - 12;
 
+        Ui.tap(mx, my);
+        swiped = false;
+        pressX = mx;
+        pressY = my;
+        lastY = my;
+        lastDragAt = System.currentTimeMillis();
+        gesture = Gesture.NONE;
         if (listening != null) {
+            // the round arrow beside the key puts the default back instead of binding this click
+            for (Placed p : place(visibleRows())) {
+                int[] back = p.row() == listening ? resetBox(p) : null;
+                if (back != null && inside(mx, my, back[0], back[1], back[2], back[3])) {
+                    bindKey(listening, listening.key.getDefaultKey());
+                    return true;
+                }
+            }
             bindKey(listening, InputUtil.Type.MOUSE.createFromCode(button));
             return true;
         }
         if (open != null) {
-            // the click that closes the list does nothing else
             if (inside(mx, my, openBox[0], openBox[1] + 2, openBox[2], openBox[3] - 4)) {
-                int n = openFirst + (int) ((my - openBox[1] - 2) / OPTION_H);
-                if (n < open.names.get().size()) {
-                    open.set.accept(n);
-                    WingConfig.save();
-                }
+                gesture = Gesture.LIST; // chosen on release, or dragged to see more
+            } else {
+                open = null; // the click that closes the list does nothing else
             }
-            open = null;
             return true;
         }
         if (!inside(mx, my, px, py, pw, ph)) {
@@ -2163,11 +2258,20 @@ public class WingsScreen extends Screen {
         }
 
         if (inside(mx, my, contentLeft, contentTop, contentWidth, contentBottom - contentTop)) {
+            boolean stopping = Math.abs(fling) > 0.08f; // a touch that catches a moving list does nothing else
+            fling = 0f;
+            pressed = null;
             for (Placed p : place(visibleRows())) {
-                if (inside(mx, my, p.x(), p.y(), p.w(), p.h())) {
-                    clickRow(p, mx, my, button);
-                    return true;
+                if (!stopping && inside(mx, my, p.x(), p.y(), p.w(), p.h())) {
+                    pressed = p;
                 }
+            }
+            if (button != 0) {
+                if (pressed != null) {
+                    clickRow(pressed, mx, my, button);
+                }
+            } else {
+                gesture = Gesture.TAP; // acts on release, unless it turns into a swipe
             }
             return true;
         }
@@ -2179,6 +2283,10 @@ public class WingsScreen extends Screen {
         }
         py = savedPy;
         return true;
+    }
+
+    private static int[] resetBox(Placed p) {
+        return new int[] {p.x() + p.w() - 10 - pillWidth(p) - 22, p.y() + (p.h() - 20) / 2, 18, 20};
     }
 
     private void clickRow(Placed p, double mx, double my, int button) {
@@ -2196,9 +2304,8 @@ public class WingsScreen extends Screen {
             t.set.accept(!t.get.getAsBoolean());
             WingConfig.save();
         } else if (r instanceof Slider s) {
-            dragSlider = s;
-            dragPlaced = p;
             setSliderFromMouse(p, s, mx);
+            WingConfig.save();
         } else if (r instanceof Choice ch) {
             int n = ch.names.get().size();
             int cur = ch.get.getAsInt();
@@ -2212,7 +2319,8 @@ public class WingsScreen extends Screen {
             ch.set.accept(previous ? (cur - 1 + n) % n : (cur + 1) % n);
             WingConfig.save();
         } else if (r instanceof Bind b) {
-            if (button == 1) {
+            int[] back = resetBox(p);
+            if (button == 1 || inside(mx, my, back[0], back[1], back[2], back[3])) {
                 b.key.setBoundKey(b.key.getDefaultKey());
                 saveKeys();
             } else {
@@ -2247,7 +2355,8 @@ public class WingsScreen extends Screen {
             int cw = (p.w() - 2 * gap) / 3;
             int i = (int) ((mx - p.x()) / (cw + gap));
             int idx = s.first + Math.max(0, Math.min(2, i));
-            if (idx < styles.size() && button == 1) {
+            boolean onStar = mx - p.x() - i * (cw + gap) >= cw - 18 && my - p.y() < 18;
+            if (idx < styles.size() && (button == 1 || onStar)) {
                 WingConfig.toggleFavourite(styles.get(idx));
                 sortStyles();
             } else if (idx < styles.size()) {
@@ -2277,8 +2386,42 @@ public class WingsScreen extends Screen {
             WingConfig.guiY = py;
             return true;
         }
-        if (dragSlider != null && dragPlaced != null) {
+        double dx = click.x() - pressX;
+        double dy = click.y() - pressY;
+        boolean moved = Math.abs(dx) >= SLOP || Math.abs(dy) >= SLOP;
+        if (gesture == Gesture.TAP && moved) {
+            if (pressed != null && pressed.row() instanceof Slider s && Math.abs(dx) > Math.abs(dy)) {
+                gesture = Gesture.SLIDE;
+                dragSlider = s;
+                dragPlaced = pressed;
+            } else {
+                gesture = Gesture.SCROLL;
+            }
+        }
+        if (gesture == Gesture.SLIDE) {
             setSliderFromMouse(dragPlaced, dragSlider, click.x());
+            return true;
+        }
+        if (gesture == Gesture.SCROLL) {
+            float d = (float) (lastY - click.y());
+            long now = System.currentTimeMillis();
+            fling = 0.4f * fling + 0.6f * d / Math.max(8L, now - lastDragAt);
+            lastDragAt = now;
+            lastY = click.y();
+            scroll = scrollTarget = Math.max(0f, Math.min(maxScroll(visibleRows()), scroll + d));
+            return true;
+        }
+        if (gesture == Gesture.LIST && open != null) {
+            int steps = (int) ((lastY - click.y()) / OPTION_H);
+            if (steps != 0) {
+                int last = Math.max(0, open.names.get().size() - 8);
+                openFirst = Math.max(0, Math.min(last, openFirst + steps));
+                lastY -= steps * OPTION_H;
+                pressY = -1000; // scrolled: the release chooses nothing
+            }
+            return true;
+        }
+        if (gesture != Gesture.NONE) {
             return true;
         }
         return super.mouseDragged(click, offsetX, offsetY);
@@ -2286,6 +2429,28 @@ public class WingsScreen extends Screen {
 
     @Override
     public boolean mouseReleased(Click click) {
+        Gesture done = gesture;
+        gesture = Gesture.NONE;
+        if (done == Gesture.TAP && pressed != null) {
+            clickRow(pressed, pressX, pressY, 0);
+            return true;
+        }
+        if (done == Gesture.SCROLL) {
+            swiped = true;
+            if (WingConfig.reducedMotion || System.currentTimeMillis() - lastDragAt > 90L) {
+                fling = 0f; // the finger rested before lifting, or motion is turned down
+            }
+            return true;
+        }
+        if (done == Gesture.LIST && open != null && pressY > -1000) {
+            int n = openFirst + (int) ((pressY - openBox[1] - 2) / OPTION_H);
+            if (n < open.names.get().size()) {
+                open.set.accept(n);
+                WingConfig.save();
+            }
+            open = null;
+            return true;
+        }
         boolean used = draggingPanel || dragSlider != null || draggingBar;
         draggingBar = false;
         draggingPanel = false;
@@ -2299,7 +2464,13 @@ public class WingsScreen extends Screen {
     }
 
     @Override
+    public void mouseMoved(double mouseX, double mouseY) {
+        swiped = false;
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        fling = 0f;
         if (open != null) {
             int last = Math.max(0, open.names.get().size() - 8);
             openFirst = Math.max(0, Math.min(last, openFirst - (int) Math.signum(verticalAmount)));
