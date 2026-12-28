@@ -958,8 +958,8 @@ public class WingsScreen extends Screen {
             }
             saveKeys();
         }, true));
-        keys.add(new Note("Tap a key, then press the new key or mouse button. Esc cancels, Delete unbinds, the round "
-                + "arrow resets."));
+        keys.add(new Note("Tap a key, then press the new key or mouse button. Esc or a left click cancels, "
+                + "Delete unbinds, the round arrow resets."));
 
         List<Row> ui = new ArrayList<>();
         ui.add(new Section("Theme"));
@@ -2216,7 +2216,11 @@ public class WingsScreen extends Screen {
                     return true;
                 }
             }
-            bindKey(listening, InputUtil.Type.MOUSE.createFromCode(button));
+            if (button == 0) {
+                listening = null; // a finger is the left button: tapping away must not bind attack to this key
+            } else {
+                bindKey(listening, InputUtil.Type.MOUSE.createFromCode(button));
+            }
             return true;
         }
         if (open != null) {

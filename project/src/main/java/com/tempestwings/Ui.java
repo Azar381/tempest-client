@@ -175,12 +175,12 @@ final class Ui {
                 alpha(g.light, 0f));
         if (!WingConfig.reducedMotion && w > 120) {
             int at = x + (int) (System.currentTimeMillis() % 9000L / 9000f * (w + h + 160)) - 80;
-            for (int row = 1; row < h - 1; row += 6) {
+            for (int row = 1; row < h - 1; row += 12) { // coarse steps: cheap on phones
                 for (int i = 0; i < 40; i += 8) {
                     int sx = at + i - row / 2;
                     if (sx >= x + r && sx < x + w - r - 8) {
                         float strength = 0.040f * (1f - Math.abs(i - 16) / 24f);
-                        ctx.fill(sx, y + row, sx + 8, y + Math.min(row + 6, h - 1), alpha(g.light, strength * fade));
+                        ctx.fill(sx, y + row, sx + 8, y + Math.min(row + 12, h - 1), alpha(g.light, strength * fade));
                     }
                 }
             }

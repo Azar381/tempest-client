@@ -11,6 +11,8 @@ Built and tested by CI. Not yet tried by a person on a touch screen or a phone.
 ### Fixed
 - Touch: swiping the menu could flip the setting the finger started on. Settings now act on release, and a swipe
   scrolls, with momentum.
+- While a key was waiting to be bound, any tap bound the left mouse button to it. A left click now cancels; other
+  mouse buttons still bind.
 
 ### Added
 - Eight more Liquid Glass colours (sixteen) and four glass finishes: Frosted, Clear, Neon and Flow.
