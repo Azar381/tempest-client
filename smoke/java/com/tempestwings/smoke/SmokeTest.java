@@ -2028,6 +2028,13 @@ public class SmokeTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> com.tempestwings.Coach.stats().records.size() == 2
                 && com.tempestwings.Coach.stats().records.get(1).kind().equals("Sword")
                 && com.tempestwings.Coach.stats().records.get(1).wins() == 1), "the bot fight is in the history");
+        // sample sittings, so the screenshot shows the chart with bars and not its empty state
+        ctx.runOnClient(mc -> {
+            for (int i = 1; i <= 8; i++) {
+                com.tempestwings.Coach.stats().put(new com.tempestwings.TrainStats.Rec(i, "Sword", false, 3, 60, 1, 0,
+                        10, i, 2, 20f, 10f, 30, 0));
+            }
+        });
         openPage(ctx, "TRAINING");
         ctx.takeScreenshot("t1_training_page");
         scrollTo(ctx, "Statistics");
