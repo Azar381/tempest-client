@@ -365,6 +365,7 @@ public class SmokeTest implements FabricClientGameTest {
         check(after < before - 10 && WingConfig.textShadow == shadow,
                 "a swipe scrolls the list and changes no setting (" + before + " to " + after + ")");
 
+        openPage(ctx, "SETTINGS"); // scrollTo measures from the top of a page
         scrollTo(ctx, "Typography");
         double[] again = ctx.computeOnClient(mc -> rowAt(mc, "Text shadow"));
         ctx.getInput().setCursorPos(again[0], again[1]);
