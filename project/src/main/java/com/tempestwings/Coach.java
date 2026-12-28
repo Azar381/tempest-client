@@ -155,7 +155,7 @@ public final class Coach {
         boolean bot = botDrill();
         running = false;
         int seconds = run.drill == Drills.REACTION ? (int) ((System.currentTimeMillis() - runAt) / 1000) : run.ticks / 20;
-        if (run.swings > 0 || seconds >= 10) {
+        if (run.swings > 0 || run.hits > 0 || seconds >= 10) { // a confirmed hit counts even if no press was sampled
             stats.put(new TrainStats.Rec(runAt, Drills.NAMES[run.drill], true, run.level, seconds, 0, 0, run.swings,
                     run.hits, run.taken, !bot || score == null ? 0 : score.dealt(),
                     !bot || score == null ? 0 : score.received(),
