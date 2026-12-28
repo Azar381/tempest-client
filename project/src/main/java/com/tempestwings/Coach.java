@@ -36,6 +36,9 @@ public final class Coach {
     private static Vec3d last;
     /** A bot session whose late packets must not be counted again. */
     private static int ignore = -1;
+    /** True from a bot exercise's start until the next summon from the menu: late rounds are not fights. */
+    private static boolean drillRounds;
+    private static long savedAt;
 
     public static void init() {
         try {
@@ -59,7 +62,10 @@ public final class Coach {
     }
 
     public static void clearStats() {
-        stats.records.clear();
+        // otherwise the fight already counted would be written straight back
+        ignore = score == null ? ignore : score.session();
+        score = null;
+        stats.clear();
         writable = true;
         save();
     }
@@ -80,11 +86,25 @@ public final class Coach {
         endSession();
         score = null;
         ignore = -1;
+        drillRounds = false;
     }
 
     // ---- exercises ----
     public static boolean running() {
         return running;
+    }
+
+    static boolean drillRounds() {
+        return drillRounds;
+    }
+
+    /** A summon asked for outside an exercise: rounds count again. */
+    static void summonedFromMenu() {
+        drillRounds &= running;
+    }
+
+    private static boolean botDrill() {
+        return running && Drills.bot(run.drill, 0, 100) != null;
     }
 
     /** The run being played, or the last one for its numbers; null before the first. */
@@ -112,15 +132,18 @@ public final class Coach {
             return;
         }
         stop(mc);
-        endSession();
+        if (needsBot) {
+            endSession(); // Reaction needs no bot, so a fight in progress keeps being recorded beside it
+        }
         run = new Drills.Run(drill, WingConfig.drillLevel[drill], new Random());
         running = true;
         runAt = System.currentTimeMillis();
         seenPresses = HudOverlay.attackPresses;
-        ignore = score == null ? ignore : score.session();
-        score = null;
         last = null;
         if (needsBot) {
+            ignore = score == null ? ignore : score.session();
+            score = null;
+            drillRounds = true;
             PvpBot.summon(mc);
         }
     }
@@ -129,26 +152,32 @@ public final class Coach {
         if (!running) {
             return;
         }
-        boolean bot = Drills.bot(run.drill, run.level, 100) != null;
+        boolean bot = botDrill();
         running = false;
         int seconds = run.drill == Drills.REACTION ? (int) ((System.currentTimeMillis() - runAt) / 1000) : run.ticks / 20;
         if (run.swings > 0 || seconds >= 10) {
             stats.put(new TrainStats.Rec(runAt, Drills.NAMES[run.drill], true, run.level, seconds, 0, 0, run.swings,
-                    run.hits, run.taken, score == null ? 0 : score.dealt(), score == null ? 0 : score.received(),
+                    run.hits, run.taken, !bot || score == null ? 0 : score.dealt(),
+                    !bot || score == null ? 0 : score.received(),
                     0, run.score()));
             save();
         }
-        ignore = score == null ? ignore : score.session();
-        score = null;
-        if (bot && mc != null) {
-            PvpBot.remove(mc);
+        if (bot) {
+            ignore = score == null ? ignore : score.session();
+            score = null;
+            if (mc != null) {
+                PvpBot.remove(mc);
+            }
         }
     }
 
     /** Zeroes the numbers of the running exercise and starts it over. */
     public static void restart(MinecraftClient mc) {
         if (running) {
-            run = null;
+            if (botDrill()) {
+                ignore = score == null ? ignore : score.session(); // thrown away, not a bot fight
+                score = null;
+            }
             running = false;
             start(mc);
         } else {
@@ -162,12 +191,10 @@ public final class Coach {
             return;
         }
         boolean fresh = score == null || score.session() != next.session();
-        if (running) {
-            if (Drills.bot(run.drill, run.level, 100) != null) {
-                run.score(next.hits() - (fresh ? 0 : score.hits()), next.crits() - (fresh ? 0 : score.crits()),
-                        next.botHits() - (fresh ? 0 : score.botHits()), next.blocked() - (fresh ? 0 : score.blocked()));
-                score = next;
-            }
+        if (botDrill()) {
+            run.score(next.hits() - (fresh ? 0 : score.hits()), next.crits() - (fresh ? 0 : score.crits()),
+                    next.botHits() - (fresh ? 0 : score.botHits()), next.blocked() - (fresh ? 0 : score.blocked()));
+            score = next;
             return;
         }
         if (fresh) {
@@ -176,12 +203,15 @@ public final class Coach {
             swingBase = HudOverlay.attackPresses;
         }
         score = next;
+        if (System.currentTimeMillis() - savedAt > 30_000) {
+            endSession(); // a crash mid-fight loses half a minute at most
+        }
     }
 
     /** Writes the bot fight so far; called again for the same fight it replaces its own record. */
     static void endSession() {
         Training.Score s = score;
-        if (s == null || running) {
+        if (s == null || botDrill()) {
             return;
         }
         int swings = HudOverlay.attackPresses - swingBase;
@@ -191,6 +221,7 @@ public final class Coach {
         stats.put(new TrainStats.Rec(scoreAt, BotCommand.MODES.get(BotCommand.clamp(s.mode(), BotCommand.MODES)), false,
                 s.tier(), (int) ((System.currentTimeMillis() - scoreAt) / 1000), s.wins(), s.losses(), swings,
                 s.hits(), s.botHits(), s.dealt(), s.received(), s.fightTicks() / 20, 0));
+        savedAt = System.currentTimeMillis();
         save();
     }
 
@@ -231,7 +262,11 @@ public final class Coach {
 
     public static void render(DrawContext ctx) {
         MinecraftClient mc = MinecraftClient.getInstance();
-        if (!running || mc.player == null || mc.options.hudHidden) {
+        if (!running || mc.player == null) {
+            return;
+        }
+        if (mc.options.hudHidden) {
+            seenPresses = HudOverlay.attackPresses; // no cue was on screen: these are not reactions
             return;
         }
         if (run.drill == Drills.REACTION) {

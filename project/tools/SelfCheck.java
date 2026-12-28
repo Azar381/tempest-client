@@ -297,6 +297,8 @@ public class SelfCheck {
         java.nio.file.Files.writeString(file, "broken;line\n", java.nio.file.StandardOpenOption.APPEND);
         TrainStats back = TrainStats.load(file);
         must(back.records.equals(stats.records), "history round trip, the same sitting replaced, bad line skipped");
+        back.save(file);
+        must(java.nio.file.Files.readString(file).startsWith("broken;line\n"), "an unreadable line is not thrown away");
         TrainStats.Total fights = back.total(r -> !r.drill());
         must(fights.accuracy() == 40 && fights.misses() == 12 && fights.winRate() == 50 && fights.roundSeconds() == 25,
                 "totals");

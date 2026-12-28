@@ -1990,12 +1990,13 @@ public class SmokeTest implements FabricClientGameTest {
     /** Exercises run and score from server-confirmed hits; every sitting lands in the history file. */
     private void training(ClientGameTestContext ctx, TestServerContext server) {
         ctx.runOnClient(mc -> {
-            com.tempestwings.Coach.clearStats();
             WingConfig.drill = com.tempestwings.Drills.COMBO;
             WingConfig.drillLevel[com.tempestwings.Drills.COMBO] = 0;
             mc.player.setYaw(0f);
             mc.player.setPitch(0f);
             com.tempestwings.Coach.start(mc);
+            // after the start: it first files any earlier fight
+            com.tempestwings.Coach.clearStats();
         });
         ctx.waitTicks(80);
         server.runOnServer(s -> {

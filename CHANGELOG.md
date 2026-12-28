@@ -4,6 +4,33 @@ Notable project changes are documented here.
 
 The project has not yet published a verified stable release.
 
+## 1.6.0-beta (unreleased)
+
+Built and tested by CI. Not yet tested in game by a person. No frame rates were measured.
+
+### Fixed
+- Save my inventory and Give kit: the result was only shown behind the open menu; now the menu and chat say it.
+  Saving works for the host in a shared world. A save replaces the file safely, and an unreadable item or file is
+  reported instead of silently dropped.
+- Copy my gear is captured once per summon (not again at every bot respawn), keeps an empty off hand empty, no longer
+  invents a weapon, and the bot fights in the style the copied items call for.
+- The cinematic camera no longer passes into blocks.
+- A recording never overwrites an older one, leaves no empty file, closes its file after a failure and says why it
+  stopped.
+
+### Added
+- Liquid Glass theme with eight colour variants and preview.
+- Training page: six exercises and persisted statistics with charts.
+- Performance profiles (Ultra Lite, Balanced, Visual Quality, Custom), particle density and limit, effect quality.
+- Practice bot: real Elytra flight, smoother strafing and aiming, hit timing, sword follow-up after a shield break,
+  better healing, crystal and minecart decisions, hazard avoidance.
+- Attack/use key counter separate from the mouse click counter; a Diagnostics list of game hooks.
+
+### Changed
+- CPS and Mouse buttons boxes count physical mouse clicks only.
+- Low-lag mode no longer halves particles by itself; the particle density setting does (old configs start at 50 %).
+- Reduced animation moved to Visuals > Performance.
+
 ## 1.5.0-beta (unreleased)
 
 Built and smoke-tested by CI. Not yet tested in game by a person.

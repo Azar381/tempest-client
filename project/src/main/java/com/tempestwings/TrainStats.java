@@ -72,6 +72,8 @@ public final class TrainStats {
     }
 
     public final List<Rec> records = new ArrayList<>();
+    /** Lines this version cannot read, written back as they were. */
+    private final List<String> unread = new ArrayList<>();
 
     /** Adds a sitting, or replaces the newest one when it is the same sitting seen again. */
     public void put(Rec rec) {
@@ -84,6 +86,11 @@ public final class TrainStats {
         while (records.size() > KEEP) {
             records.remove(0);
         }
+    }
+
+    public void clear() {
+        records.clear();
+        unread.clear();
     }
 
     public Total total(Predicate<Rec> which) {
@@ -114,6 +121,8 @@ public final class TrainStats {
                 Rec rec = Rec.parse(line.trim());
                 if (rec != null) {
                     stats.records.add(rec);
+                } else if (!line.isBlank() && stats.unread.size() < KEEP) {
+                    stats.unread.add(line.trim());
                 }
             }
         }
@@ -123,6 +132,9 @@ public final class TrainStats {
     /** Written to a side file first, so a crash cannot leave half a history. */
     public void save(Path file) throws IOException {
         StringBuilder out = new StringBuilder();
+        for (String line : unread) {
+            out.append(line).append('\n');
+        }
         for (Rec rec : records) {
             out.append(rec.line()).append('\n');
         }

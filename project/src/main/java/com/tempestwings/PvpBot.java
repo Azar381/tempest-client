@@ -60,7 +60,7 @@ public final class PvpBot {
     private static void onStatus(Training.Status next) {
         // wins and losses restart with each summon: add only what is new to the all-time totals
         // exercise rounds are not fights: they stay out of the all-time record
-        boolean drill = Coach.running();
+        boolean drill = Coach.drillRounds();
         int won = drill ? 0 : Math.max(0, next.wins() - status.wins());
         int lost = drill ? 0 : Math.max(0, next.losses() - status.losses());
         if (!next.active()) {
@@ -99,6 +99,7 @@ public final class PvpBot {
     }
 
     public static void summon(MinecraftClient mc) {
+        Coach.summonedFromMenu();
         send(mc, Training.Action.SUMMON);
     }
 

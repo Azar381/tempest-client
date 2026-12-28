@@ -1,11 +1,12 @@
 # TEMPEST CLIENT (Fabric, Minecraft 1.21.11)
 
 A client mod with an optional server half: the same JAR on a Fabric server provides the training opponent there.
-**Fabric API is the only mod dependency.** Java 21. Recording also needs [FFmpeg](https://ffmpeg.org) on your computer.
+**Fabric API is the only mod dependency.** Java 21.
 
 TEMPEST CLIENT bundles an animated **Wing System**, a cinematic **camera**, **HUD boxes**, particle effects (hit, kill,
 jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/time** overrides, a **Textures** page
-(26 built-in packs), **training** against a practice bot and **video recording**, all behind one menu.
+(26 built-in packs), **training** (practice bot, six exercises, statistics) and silent **video recording**, all behind
+one menu.
 
 > Status: **beta, built and smoke-tested by CI, not tested in game by a person.** Follow
 > [Manual test checklist](#manual-test-checklist) before relying on a feature, and see
@@ -27,7 +28,6 @@ jump circle, drift), **zoom**, a custom **crosshair**, client-side **weather/tim
 | F8 | Camera: toggle low-angle shot | same |
 | Z | Zoom (hold or toggle, set on the Player page) | same |
 | F9 | Recording: start / stop | same |
-| F4 | Recording: add a marker | same |
 
 Keys you already rebound keep their binding (Minecraft stores it in `options.txt`). F10 and Right Ctrl also close the
 menu and the quick panel.
@@ -37,28 +37,40 @@ A second, one-screen interface: every module as a switch (hover for its descript
 HUD editor, summon bot, remove bots and stop camera.
 
 ## Menu pages
-Six pages: Home - Combat - Visuals - Textures - Player - Settings. Type in the search box to find any setting.
-- **Combat**: hit, kill and blade effects, then the practice bot (Training).
-- **Visuals**: motion blur, light, fire, held and dropped items, glint, totem pop; the wing effects (glow, particles,
-  sounds, behaviour); jump circle and drift; and the world (weather, time, sky and clouds).
-- **Textures**: Custom totems, the bundled style packs, and the **Elytra texture** module (wings on or off, size, flap
+Six pages: Combat - Training - Visuals - Textures - Player - Settings. Type in the search box to find any setting.
+- **Combat**: the practice bot and your kit, then hit, kill and blade effects.
+- **Training**: the six exercises and your statistics.
+- **Visuals**: performance profiles, motion blur, light, fire, held and dropped items, glint, totem pop; wing effects;
+  jump circle and drift; and the world (weather, time, sky and clouds).
+- **Textures**: custom totems, the bundled style packs, and the **Elytra texture** module (wings on or off, size, flap
   speed, wing style, custom wing files).
 - **Player**: zoom, crosshair, HUD boxes, camera shots and recording.
-- **Settings**: keybinds, then the Interface settings below.
-- **Home**: your name, current world, players online (from the tab list), time the client has been open (this session,
-  today, total), launch count, saved profile slots, modules on, then every module as a switch grouped by category.
-  There is no friends list: the game has no friends API, so none is shown. Usage times live in
-  `config/tempestclient-stats.properties` and are not touched by "Reset all settings".
-- **Interface**: theme, accent, opacity, corner radius, window style (Modern, Glass, Flat), menu size (Compact, Normal,
-  Large), background (Game, Sunset, Starry Night, Aurora, Galaxy Nebula, Blue Sky, Custom image) with a darkening
-  slider, three profiles. The first six backgrounds are drawn by code; Game keeps the world visible.
-  - **Custom image**: put PNG or JPG files in `config/tempestclient-backgrounds` (button "Open folder"), pick the file
-    in the list ("Rescan" after adding files) and a fit: Fill (crop), Fit or Stretch. The darkening slider applies on top.
-    The file is read and decoded off the render thread, limited in size, and its texture is freed when you pick
-    another file or leave the preset. A missing or invalid file falls back to the Game background.
-  - **Language**: the menu is in English. Put `name.json` files in `config/tempestclient-lang` (`"name"` is shown in
-    the selector, `"translation"` maps an English text to yours). Anything a file lacks stays English; a broken file is
-    ignored. No translations are bundled, only the mechanism.
+- **Settings**: keybinds, interface, and a Diagnostics list of the game hooks that have run.
+
+### Interface
+Theme (Obsidian, Graphite, Ash, Liquid Glass), accent, opacity, corner radius, window style (Modern, Glass, Flat,
+Liquid glass, Neon, Material), menu size, background (Game, five drawn scenes, Custom image) with a darkening slider,
+and three profiles. "Reset all settings" restores the defaults and leaves statistics alone.
+
+The **Liquid Glass theme** has eight colour variants: Crimson, Arctic, Aurora, Amethyst, Emerald, Rose, Sunset and
+Pearl. Point at a card to preview it, click to keep it. It also restyles the quick panel and HUD editor and has a blur
+strength setting. It is separate from the older "Liquid glass" window style, which only changes card shading.
+
+- **Custom image**: put PNG or JPG files in `config/tempestclient-backgrounds`, pick the file ("Rescan" after adding
+  files) and a fit: Fill, Fit or Stretch. It is decoded off the render thread, limited in size, and freed when you stop
+  using it. A missing or invalid file falls back to the Game background.
+- **Language**: the menu is in English. `name.json` files in `config/tempestclient-lang` (`"name"` and
+  `"translation"`, English text to yours) add others. None are bundled.
+
+## Performance profiles (Visuals > Performance)
+| Profile | Low-lag | Particle density | Particle limit / tick | Effect quality | Reduced animation | Glass blur |
+|---|---|---|---|---|---|---|
+| Ultra Lite | on | 50 % | 40 | Low | on | off |
+| Balanced | off | 100 % | 200 | Medium | off | on |
+| Visual Quality | off | 150 % | 400 | High | off | on |
+
+Changing any of these shows **Custom**. Quality sets the sample count of motion blur, bloom and sun rays. An effect that
+is switched off does no work. **No frame rates were measured**; compare them on your own device.
 
 ## Wing System
 - **Wings only show while you wear an elytra** (or another item with the glider component). Summoning them without
@@ -113,7 +125,8 @@ Style **Custom** wears a picture of your own.
   a server. It is on top of the vanilla sky renderer, so a mod or shader that replaces the sky may ignore it.
 
 ## Camera
-Only the render camera is moved; your yaw, pitch and mouse input are never changed. The perspective you had is
+Only the render camera is moved; your yaw, pitch and mouse input are never changed. The camera stops short of solid
+blocks instead of passing into them. The perspective you had is
 restored when a shot ends.
 - **Orbit**: distance 2-12, height -4 to 8, speed -120 to 120 deg/s (negative reverses), easing, fade in/out.
 - **Low angle**: eases the camera under the player, looking up.
@@ -126,7 +139,9 @@ restored when a shot ends.
   All of them fade back to the normal camera (about 0.4 s for an interrupt).
 
 ## HUD
-Eight boxes: FPS, Coordinates, Speed, Ping, CPS (left | right), Game time, WASD keys, Mouse buttons. HUD page >
+Nine boxes: FPS, Coordinates, Speed, Ping, CPS (left | right), Game time, WASD keys, Mouse buttons, Attack/use keys.
+CPS and Mouse buttons count physical mouse clicks; Attack/use keys counts presses of those key bindings however they
+are bound. HUD page >
 Edit layout (or the quick panel): drag to move, right-click to show or hide, scroll to resize all (50-200 %), hover
 for the element name. Positions are saved and kept on screen if the window gets smaller. Ping is 0 in singleplayer
 because there is no network latency to report.
@@ -181,8 +196,7 @@ https://www.sportskeeda.com/minecraft/what-incompatible-enchantments-minecraft,
 https://minecraft.wiki/w/Minecart_with_tnt.
 
 The bot is a mannequin with equipment slots only, so it gets the armour, main hand and off hand of the kit, in the
-material of its Gear option. It does not use anchors, glowstone or fireworks, and it cannot glide. Its armour is
-now enchanted, so the bot takes less damage than in 1.4.
+material of its Gear option. It does not use anchors or glowstone. Its armour is enchanted.
 
 ## Custom totems
 Textures page > **Custom totems**: seven designs with their names and a Vanilla card. Click a card to use it; the
@@ -215,48 +229,53 @@ Each is off by default, has its own switch and does no work while off.
   saved brightness setting.
 - **Enhanced rain** splashes, **ground mist** and **blade trail** are particles.
 - TEMPEST's own particles are created directly, so Sodium Extra's per-particle switches (and the vanilla Particles
-  setting) do not hide them. This was built from Sodium Extra's source and **not** run together with it.
+  setting) do not hide them. This follows from Sodium Extra's source; the switches themselves were not tried.
 
-## Training (Training page)
+## Practice bot (Combat page)
 The opponent is a server entity. In singleplayer the built-in server runs it. On a dedicated server, put the same JAR
 and Fabric API in the server's `mods/` folder; the page shows **Server module: Ready** when it can be used, and
 **Not on this server** otherwise. A client alone cannot create an opponent on a server without it.
 
 - Permissions: in singleplayer or LAN only the host, and only while alone. On a dedicated server only operators, one
-  session at a time. Other players cannot damage the bot,
-  and its crystal explosions hurt only the person training.
+  session at a time. Other players cannot damage the bot, and its explosions hurt only the person training.
 - **Personality**: Custom tier, Beginner (HT5), Intermediate (LT3), Advanced (HT2) or Adaptive. Adaptive moves up or
-  down one tier after each round, two when the winner kept more than 60 % health, and remembers where you are.
-- The page shows this session's rounds and your all-time wins and losses.
+  down one tier after each round, two when the winner kept more than 60 % health.
+- Higher tiers differ in decisions, timing and movement, never in damage or health: they wait out your hit immunity,
+  circle away from your crosshair, make room before healing, wait with a crystal until it counts, and follow an axe
+  shield break with the sword. Strafing eases in and out, and the bot avoids lava, fire, long drops and walls.
+- **Elytra + Mace really flies**: it takes off, climbs on firework rockets, dives at you, folds its wings above you and
+  smashes on the way down.
+
+### Your kit: five different things
+| Control | What it does | Needs |
+|---|---|---|
+| Bot gear > Copy my gear | The bot wears your armour, off hand and held weapon as they are at the moment you summon it. Your inventory is not touched. It keeps that copy for the session. | the bot |
+| Save my inventory (Kit 1-3) | Stores everything you carry and wear, in the world computer's `config`. Changes nothing. | host, or operator on a server |
+| Give kit with "Player kit" set to a saved kit | **Replaces** your inventory with that saved kit. | cheats on / operator |
+| Give kit with a built-in kit | **Replaces** your inventory with one of the eight kits below. | cheats on / operator |
+| Bot gear > a saved kit or a material | Dresses only the bot. A saved kit also decides its fighting style from the items. | the bot |
+
+Every action reports success or the reason it failed, in the menu and in chat.
+
+## Training page
+**Exercises**: Aim Tracking, Movement, Combo, Shield, Critical-Hit and Reaction training, each with Easy, Medium and
+Hard, instructions, Start, Stop and save, Reset session and a live overlay. All but Reaction use the practice bot and so
+need what it needs; their rounds do not count as wins or losses. Change exercise or difficulty, then press Start again.
+Shield training needs a shield in your off hand. Reaction time is measured per frame, so it includes your display delay.
+
+**Statistics**: sessions, wins and losses, swings, hits, misses, accuracy, damage dealt and received, average round
+length, a chart of the last 30 sessions and a breakdown by mode or difficulty. A **swing** is an attack key press; a
+**hit** is damage the server confirmed. Stored in `config/tempestclient-training.csv` (newest 500 sessions).
 
 ## Recording (Player page)
-Records the screen to MP4 (H.264, optional AAC sound) through FFmpeg. Install it so `ffmpeg` is on your PATH, or copy the
-`ffmpeg` program into the Minecraft folder. Files go to `tempest-recordings/` in that folder.
+Records what is on screen to a **Motion JPEG AVI** in `tempestclient/recordings`, written by the mod itself. FFmpeg is
+not needed. **There is no sound**, no MP4 and no editing: capturing the game's audio would need the game's sound output
+to be rerouted, which this mod does not do. Record sound with your system's recorder if you need it.
 
-- F9 starts and stops, F4 adds a marker. Frame rate 20, 30 or 60; size: window, 720p or 480p. Resizing the window ends
-  the recording.
-- The timeline shows markers; left and right click set the clip start and end, and **Export clip** writes a trimmed copy.
-- **Play** opens the file in your system's video player; **Play here** uses the in-game player below.
-- The REC badge is part of the picture; switch it off for clean footage. Nothing runs while you are not recording.
-
-### Sound (Player page)
-Sound is **off by default**. Choices: Off, Default device, Named device. FFmpeg opens the capture device itself.
-- Linux: the PulseAudio/PipeWire default input (`-f pulse -i default`). macOS: the first avfoundation audio input
-  (`:0`). Windows: DirectShow needs a **device name**: press "List devices" (writes and opens
-  `tempest-recordings/audio-devices.txt`), copy the name and press "Use clipboard". Without a name on Windows the
-  recording is refused with a message instead of starting silent.
-- A default input is normally the **microphone**. To record the game's own sound, pick a loopback/"stereo mix" or
-  monitor device as the named device (OS dependent, not something the mod can set up for you).
-- "Sound offset" (-500 to 500 ms) shifts the audio against the video if your device lags. Mux settings: AAC 160 kb/s,
-  `aresample=async=1`, `-shortest`.
-- Clip export keeps the sound. If the chosen device cannot be opened, FFmpeg's error is shown and no file is kept
-  as a good recording.
-
-### Playing a recording in the game
-**Play here (no sound)** opens a small in-game player (640x360): FFmpeg decodes the file to raw frames on a background
-thread, the newest frame is copied into one texture per render, a click on the bar seeks (FFmpeg restarts at that time)
-and markers are shown. Esc returns. It plays **without sound**; "Play" still opens your system player for sound.
-Process, thread and texture are released when it closes.
+- F9 starts and stops. Frame rate 20, 30 or 60; size: window, 720p or 480p. Resizing the window ends the recording.
+- Files are large; a recording stops short of 2 GB. An existing file is never overwritten.
+- **Play** opens the newest file in your system's video player (VLC plays it). The REC badge is part of the picture;
+  switch it off for clean footage. Nothing runs while you are not recording.
 
 ### Armor (not bundled)
 No armor textures ship with the mod. Armor looks come from packs made by their creators, which you install yourself.
@@ -272,72 +291,66 @@ is ever bundled here, its licence must allow redistribution and its notice must 
 
 ## PvP practice
 Tiers LT5 to HT1 and eight modes. Modes, techniques and round rules are in the
-[root README](../README.md#pvp-practice-bot); how to run it is under Training above.
+[root README](../README.md#pvp-practice-bot); how to run it is under Practice bot above.
 
 ## Configuration
-- Main file: `config/tempestclient.properties`. It is written to a temporary file and swapped in, so a crash cannot
-  leave half a file; unreadable values fall back to their defaults one by one and never reset the rest. A pre-rename `tempestwings.properties` (and its three profile files) is
-  copied automatically on first start; the old file is left in place.
-- Profiles: `config/tempestclient-profile-1.properties` to `-3` (Interface page).
-- Missing entries fall back to defaults, so old configs keep working.
-- Keys added in 1.5.0-beta (all optional; every range is clamped on load): `skyOn skyHue skySat skyStrength cloudOn
-  cloudHue cloudSat`, `bgPreset` (0 to 6) `bgImage bgFit`, `language`, `soundVolume soundCharge soundBurst soundFlap`,
-  `recAudio` (0 to 2) `recAudioDevice recAudioOffset`, `customWing customFavs`, `heldX heldY heldZ heldTilt swingPct`,
-  `groundPct groundLift glint`. Folders next to the config file: `tempestclient-backgrounds`, `tempestclient-lang`,
-  `tempestclient-wings`. "Reset all settings" restores defaults for all of these and leaves usage statistics alone.
-- Statistics (`config/tempestclient-stats.properties`): session, today and all-time playtime, launch count, training
-  wins and losses. Today's total rolls over at local midnight; playtime is written from the client tick, not from a
-  worker thread.
+- Main file: `config/tempestclient.properties`, written to a temporary file and swapped in. Unreadable values fall back
+  to their defaults one by one. A pre-rename `tempestwings.properties` is copied on first start.
+- Profiles: `config/tempestclient-profile-1.properties` to `-3`.
+- Missing entries fall back to defaults, so old configs keep working. An old `lowLag=true` config starts at 50 %
+  particle density.
+- Statistics: `config/tempestclient-stats.properties` (playtime and launches) and `config/tempestclient-training.csv`
+  (training history). If the history cannot be read it is left as it is.
 - The internal mod id and Java package are still `tempestwings` on purpose: renaming them would break resource-pack
-  ids and saved keybindings. Only the public name changed.
+  ids and saved keybindings.
 
 ## Build
 Java 21 and internet (first build downloads Minecraft and Fabric).
 
-    ./gradlew build        # build/libs/tempest-client-1.5.0-beta.jar
+    ./gradlew build        # build/libs/tempest-client-1.6.0-beta.jar
     ./gradlew runClient
 
 Fabric Loom 1.14.10 with Gradle 9.2.0 (pinned in `gradle/wrapper`). GitHub Actions (`.github/workflows/build.yml`)
 builds `project/`, checks the packs and essential classes, uploads the jar as `tempest-client-jar`, runs the client
 smoke test in `smoke/` and boots a dedicated server with the mod.
 
-`tools/SelfCheck.java` checks the Minecraft-free logic (camera presets, bot commands, F10 chord, takeoff trigger, wing
-meshes) with plain `javac`; the commands are at the top of the file.
+## Testing
+- `tools/SelfCheck.java`: the Minecraft-free logic (camera presets, bot decisions, kits, exercise scoring, training
+  history, the video writer) with plain `javac`; the commands are at the top of the file.
+- `smoke/`: a real client under CI, repeated with Sodium, Sodium + Iris and Sodium + Sodium Extra: every bot tier and
+  mode, elytra flight, kits and saved kits, an exercise and the statistics file, the menu pages, camera collision,
+  performance profiles, recording, and a dedicated server with a client connected.
+- CI is a software-rendered test machine. It says nothing about frame rates or how anything feels to play.
 
 ## Known limitations
-- Version 1.5.0-beta is built and smoke-tested by CI only. It has not been tested in game by a person.
-- Not run together with Sodium, Sodium Extra, Iris or shader packs.
-- The dedicated server is only checked to start. Training with a remote client has not been run.
-- The camera can clip through terrain (no collision handling), especially in the low-angle shot.
-- The elytra mixin keeps `defaultRequire: 0`, so if its target ever fails to match, the wings still draw but the
-  vanilla elytra would not be hidden, silently.
-- CPS counts presses of the attack/use keys, not raw mouse clicks.
-- Zoom, weather hiding and the time override are mixins on `GameRenderer.getFov`, `World.getRainGradient` and
-  `World.getThunderGradient` with `defaultRequire: 0`; if a target ever fails to match they do nothing, silently.
-- The time override uses `ClientWorld.setTime`; whether it fully controls the sky on 1.21.11 (which reworked world
-  clocks) is untested.
-- The Home page's "players online" is the size of the tab list; some servers hide or fake it.
-
-## Not implemented yet
-Sky and cloud colour, a custom wing library with your own files and thumbnails, custom background images, a video
-player or multi-track editor inside the game, sound in recordings, ground-item and swing-animation settings, a language
-setting, and sound options beyond the wing sounds toggle.
+- Version 1.6.0-beta is built and tested by CI only. **It has not been tested in game by a person**, or on a phone or
+  any other physical device.
+- No sound in recordings, no MP4, no video editing.
+- No frame rates were measured.
+- The bot does not run out of rockets, and a custom background picture is decoded before its pixel size is checked
+  (files over 24 MB are refused first).
+- Exercises and statistics come from simple rules (for example "moving" means faster than a slow walk). They are
+  training aids, not ratings. Damage and hits are only counted against the practice bot.
+- The bot's pathing is local: it steps around hazards but does not plan routes through buildings. Its flight needs open
+  sky.
+- Iris shader packs were not tested; only Iris without a pack.
+- Armour packs and third-party mods other than those above are untested.
+- Zoom, weather hiding, the time override and other client hooks use `defaultRequire: 0`; if a future game version
+  breaks one it does nothing, and Settings > Diagnostics shows which hooks have run.
+- Glint recolouring is not implemented. There is no friends list.
 
 ## Manual test checklist
-1. Build starts the game with no mixin or registration errors in `latest.log`.
-2. F10 opens the menu; F10 + 1 opens the quick panel and keeps your hotbar slot; Right Ctrl opens the menu; each
-   closes again; pressing 1 afterwards selects slot 1.
-3. R with no elytra shows no wings; with an elytra they appear on the back, follow sneaking and gliding, and disappear
-   when the elytra is removed. Check all 14 styles in daylight and darkness (none unexpectedly dark).
-4. Water: float just above the surface and look from above, level and low angles; then go underwater and check that
-   water and blocks still cover the wings. Also check next to stained glass and particles.
-5. Camera: orbit, sequence presets, low angle, switching between them, F5, pause menu, death, changing dimension.
-6. HUD editor: move, hide, resize; restart the game; change dimension.
-7. Bot: each mode at a low, middle and high tier, on Peaceful. Countdown and "Fight!", technique switches, gear
-   options, give kit (cheats on), Reset round, Remove bots, Nobody dies with and without a totem, dying mid-fight,
-   respawning far from the fight, and a second player joining a LAN world.
-8. Zoom (hold and toggle), crosshair styles and cooldown bar, hit/kill/jump/drift effects, hide weather, time of day.
-9. Change settings and profiles, restart, confirm they persist. Check Options > Resource Packs lists all 26.
-10. Record with F9, add a marker, stop, play the file, export a clip. Quit while recording: the file must still play.
-11. Training on a dedicated server: operator and non-operator, a second player nearby, leaving mid-fight.
-12. With Sodium and Sodium Extra installed: effects and TEMPEST particles still show.
+1. The game starts with no mixin or registration errors in `latest.log`.
+2. F10 opens the menu; F10 + 1 opens the quick panel and keeps your hotbar slot; Right Ctrl opens the menu.
+3. Liquid Glass: preview and pick all eight variants, restart, confirm it stays. Try Obsidian, Graphite and Ash again.
+4. Save my inventory, clear it, Give kit: everything is back, enchantments included. Summon with Copy my gear.
+5. Bot: each mode at a low, middle and high tier. Watch Elytra + Mace take off and land, indoors and outside.
+6. Each exercise: Start, play a minute, Reset, Stop. Check the numbers against what you did.
+7. Statistics: fight a few rounds, restart the game, confirm they stayed; Clear statistics needs two presses.
+8. Wings with and without an elytra, under and above water.
+9. Camera shots in a small room and outdoors; F5, pause menu, death.
+10. HUD editor: move, hide, resize; click counters with mouse and with a rebound attack key.
+11. Performance profiles: compare frame rates on your device.
+12. Record, stop, play the file. Resize the window while recording. Quit while recording: the file must still play.
+13. Dedicated server: operator and non-operator, a second player nearby, leaving mid-fight.
+14. With Sodium, Sodium Extra and Iris (with and without a shader pack).

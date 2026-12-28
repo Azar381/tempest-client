@@ -204,6 +204,7 @@ final class PracticeBot {
     }
 
     static void summon(MinecraftServer server, ServerPlayerEntity player, BotCommand.Settings s) {
+        flushScore(server); // the old session's last hits, before its counters are reset
         removeAll(server);
         live = s;
         Loadout own = null;
@@ -387,6 +388,12 @@ final class PracticeBot {
         }
     }
 
+    private static void flushScore(MinecraftServer server) {
+        if (scoreDirty && setup != null) {
+            sendScore(server);
+        }
+    }
+
     private static void sendScore(MinecraftServer server) {
         ServerPlayerEntity player = server.getPlayerManager().getPlayer(setup.owner());
         scoreDirty = false;
@@ -419,6 +426,7 @@ final class PracticeBot {
 
     /** Removes the bots and forgets the setup, so Reset round has nothing to restart. */
     static void clear(MinecraftServer server) {
+        flushScore(server);
         removeAll(server);
         setup = null;
     }
@@ -450,9 +458,7 @@ final class PracticeBot {
             clear(server); // the trainee left
         }
         PracticeBot p = current;
-        if (scoreDirty && setup != null) {
-            sendScore(server);
-        }
+        flushScore(server);
         if (p == null) {
             return;
         }
@@ -478,7 +484,7 @@ final class PracticeBot {
             }
             return;
         }
-        p.charge = target.getAttackCooldownProgress(0.5f);
+        p.charge = target.getAttackCooldownProgress(1.5f);
         ServerWorld world = (ServerWorld) p.bot.getEntityWorld();
         if (p.respawn > 0) {
             if (--p.respawn == 0) {
@@ -1280,9 +1286,9 @@ final class PracticeBot {
             return false;
         }
         p.before = pool(p.bot);
-        // the vanilla rule for a critical hit; the charge is read a tick early because attacking resets it
+        // the vanilla rule for a critical hit; attacking resets the charge, so it was read one tick ahead at the last tick
         p.critical = source.getAttacker() instanceof ServerPlayerEntity you && source.getSource() == you
-                && p.charge > 0.8f && you.fallDistance > 0 && !you.isOnGround() && !you.isClimbing()
+                && p.charge > 0.9f && you.fallDistance > 0 && !you.isOnGround() && !you.isClimbing()
                 && !you.isTouchingWater() && !you.hasVehicle() && !you.isSprinting();
         if (source.getAttacker() instanceof ServerPlayerEntity attacker
                 && p.bot.isBlocking() && attacker.getMainHandStack().getItem() instanceof AxeItem) {
