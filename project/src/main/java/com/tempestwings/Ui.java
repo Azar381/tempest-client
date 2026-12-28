@@ -163,7 +163,7 @@ final class Ui {
     static void pane(DrawContext ctx, int x, int y, int w, int h, int r, float solid, float fade) {
         Glass g = variant();
         if (WingConfig.glassFinish == CLEAR) {
-            solid *= 0.8f;
+            solid *= 0.7f;
         } else if (WingConfig.glassFinish == NEON) {
             for (int i = 4; i >= 1; i--) {
                 outline(ctx, x - i, y - i, w + 2 * i, h + 2 * i, r + i, alpha(g.accent, (0.34f - 0.07f * i) * fade));
@@ -305,6 +305,11 @@ final class Ui {
         } else {
             rrect(ctx, x, y, w, h, r, argb);
         }
+    }
+
+    /** Accent-coloured lettering: paled on glass, where the plain accent sits on a tint of itself and fades into it. */
+    static int accentText() {
+        return glass() ? lerp(accent(), 0xFF000000 | variant().light, 0.6f) : accent();
     }
 
     /** The accent at a given opacity, for fills behind text. */

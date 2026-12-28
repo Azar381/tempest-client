@@ -1812,7 +1812,7 @@ public class WingsScreen extends Screen {
         // wordmark: a crimson bar beside two stacked words
         rrect(ctx, sx + 10, py + 12, 3, 24, 1, acc);
         text(ctx, "TEMPEST", sx + 19, py + 13, th[4]);
-        text(ctx, "CLIENT", sx + 19, py + 25, Ui.alpha(acc, 0.85f));
+        text(ctx, "CLIENT", sx + 19, py + 25, Ui.accentText());
 
         Page[] all = Page.values();
         if (search.trim().isEmpty()) {
@@ -1888,7 +1888,7 @@ public class WingsScreen extends Screen {
         boolean inContent = inside(mx, my, contentLeft, contentTop, contentWidth, contentBottom - contentTop);
 
         if (r instanceof Section) {
-            text(ctx, Lang.tr(r.title).toUpperCase(Locale.ROOT), x, y + 6, Ui.alpha(acc, 0.9f));
+            text(ctx, Lang.tr(r.title).toUpperCase(Locale.ROOT), x, y + 6, Ui.accentText());
             int lx = x + textRenderer.getWidth(Lang.tr(r.title).toUpperCase(Locale.ROOT)) + 8;
             ctx.fill(lx, y + 10, x + w, y + 11, c(Ui.alpha(0xFFFFFF, 0.06f)));
             return;

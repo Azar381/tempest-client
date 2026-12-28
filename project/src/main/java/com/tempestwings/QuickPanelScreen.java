@@ -106,7 +106,7 @@ public class QuickPanelScreen extends Screen {
             ctx.fill(px + 10, py + 4, right - 10, py + 6, acc);
         }
         Ui.text(ctx, textRenderer, "TEMPEST", px + 12, py + (compact ? 8 : 11), th[4]);
-        Ui.text(ctx, textRenderer, "QUICK PANEL", px + 78, py + (compact ? 9 : 12), Ui.alpha(acc, 0.9f));
+        Ui.text(ctx, textRenderer, "QUICK PANEL", px + 78, py + (compact ? 9 : 12), Ui.accentText());
         String count = Modules.enabled() + " / " + Modules.ALL.size() + " ON";
         Ui.textRight(ctx, textRenderer, count, right - 12, py + (compact ? 9 : 12), th[5]);
 
@@ -144,7 +144,7 @@ public class QuickPanelScreen extends Screen {
                 bottom + (compact ? 2 : 9), th[5]);
 
         if (!compact) {
-            Ui.text(ctx, textRenderer, "QUICK ACTIONS", px + 12, bottom + 24, Ui.alpha(acc, 0.85f));
+            Ui.text(ctx, textRenderer, "QUICK ACTIONS", px + 12, bottom + 24, Ui.accentText());
         }
         for (int i = 0; i < ACTIONS.length; i++) {
             int x = actionX(i);
