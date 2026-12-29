@@ -85,8 +85,8 @@ public class QuickPanelScreen extends ScaledScreen {
     @Override
     protected void draw(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
         layout();
-        float m = Ui.motion();
-        float t = m == 0f ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / (180f * m));
+        float motion = Ui.motion();
+        float t = motion == 0f ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / (180f * motion));
         int slide = Math.round((1f - t) * (1f - t) * 10f);
         int[] th = Ui.theme();
         int acc = Ui.accent();
