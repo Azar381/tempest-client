@@ -118,9 +118,11 @@ public class HudEditScreen extends Screen {
         String[] labels = {"-", selected >= 0 && !WingConfig.hudOn[selected] ? "Show" : "Hide", "+", "Done"};
         for (int i = 0; i < labels.length; i++) {
             boolean hover = button(mouseX, mouseY) == i;
-            // Show / Hide is faint until a box is chosen
-            Ui.button(ctx, textRenderer, labels[i], buttonX(i), barY + 38, WIDTHS[i], hover,
-                    i == 1 && selected < 0);
+            if (i == 1 && selected < 0) {
+                Ui.buttonOff(ctx, textRenderer, labels[i], buttonX(i), barY + 38, WIDTHS[i]); // nothing chosen yet
+            } else {
+                Ui.button(ctx, textRenderer, labels[i], buttonX(i), barY + 38, WIDTHS[i], hover, false);
+            }
         }
     }
 
@@ -221,6 +223,7 @@ public class HudEditScreen extends Screen {
 
     @Override
     public boolean mouseReleased(Click click) {
+        Ui.release();
         if (dragging >= 0) {
             dragging = -1;
             WingConfig.save();

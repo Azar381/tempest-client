@@ -232,6 +232,96 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(10);
     }
 
+    /** Opens a tab of the Settings page: 0 themes, 1 appearance, 2 general. */
+    private void settingsTab(ClientGameTestContext ctx, int tab) {
+        ctx.runOnClient(mc -> {
+            try {
+                var f = com.tempestwings.WingsScreen.class.getDeclaredField("settingsTab");
+                f.setAccessible(true);
+                f.setInt(mc.currentScreen, tab);
+                for (String name : new String[] {"scroll", "scrollTarget"}) {
+                    var scroll = com.tempestwings.WingsScreen.class.getDeclaredField(name);
+                    scroll.setAccessible(true);
+                    scroll.setFloat(mc.currentScreen, 0f);
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.waitTicks(10);
+    }
+
+    /** Preset cards, the colour picker, tabs, menu scale, moving backdrops and the blur amount. */
+    private void looks(ClientGameTestContext ctx) {
+        int gui = ctx.computeOnClient(mc -> mc.options.getGuiScale().getValue());
+        for (int i = 0; i < com.tempestwings.Looks.PRESETS.length; i++) {
+            int n = i;
+            ctx.runOnClient(mc -> WingConfig.wear(com.tempestwings.Looks.PRESETS[n]));
+            openPage(ctx, "SETTINGS");
+            ctx.getInput().setCursorPos(10, 10);
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("p" + i + "_look");
+        }
+        check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.MENU_BLUR)) > 0,
+                "the menu blur amount reaches the game");
+        ctx.setScreen(() -> new com.tempestwings.QuickPanelScreen());
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("p5_quick_mist");
+        ctx.setScreen(() -> null);
+
+        ctx.runOnClient(mc -> WingConfig.wear(com.tempestwings.Looks.PRESETS[0]));
+        openPage(ctx, "SETTINGS");
+        scrollTo(ctx, "Theme");
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("p6_pickers");
+        double[] field = ctx.computeOnClient(mc -> rowAt(mc, "Custom accent"));
+        int before = ctx.computeOnClient(mc -> WingConfig.accentRgb);
+        ctx.getInput().setCursorPos(field[0] + 40, field[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> WingConfig.accentRgb != before && WingConfig.accent == 8),
+                "a tap in the colour field sets a custom accent");
+
+        for (int tab = 1; tab < 3; tab++) {
+            settingsTab(ctx, tab);
+            ctx.takeScreenshot("p7_tab_" + tab);
+        }
+        ctx.runOnClient(mc -> {
+            WingConfig.uiScalePct = 75;
+            WingConfig.ambient = 3;
+        });
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("p8_scale_75");
+        ctx.runOnClient(mc -> {
+            WingConfig.uiScalePct = 150;
+            mc.options.getGuiScale().setValue(2);
+            mc.onResolutionChanged();
+        });
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("p9_scale_150");
+        // a scaled menu still takes taps where things are drawn
+        double[] tabs = ctx.computeOnClient(mc -> {
+            double[] at = rowAt(mc, "Tabs");
+            double scale = com.tempestwings.UiMath.scale(150, mc.getWindow().getScaledWidth(),
+                    mc.getWindow().getScaledHeight());
+            return new double[] {at[0] * scale, at[1] * scale};
+        });
+        ctx.getInput().setCursorPos(tabs[0], tabs[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(5);
+        check(ctx.computeOnClient(mc -> (int) field(mc.currentScreen, "settingsTab") == 1),
+                "the middle tab is hit at 150% menu scale");
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(mc -> {
+            WingConfig.reset();
+            WingConfig.save();
+            mc.options.getGuiScale().setValue(gui);
+            mc.onResolutionChanged();
+        });
+    }
+
     /** Puts the section with this title at the top of the open page. */
     private void scrollTo(ClientGameTestContext ctx, String section) {
         ctx.runOnClient(mc -> {
@@ -347,6 +437,7 @@ public class SmokeTest implements FabricClientGameTest {
     /** A finger arrives as the left button: a swipe must scroll without flipping anything, a tap must act. */
     private void touch(ClientGameTestContext ctx) {
         openPage(ctx, "SETTINGS");
+        settingsTab(ctx, 1);
         scrollTo(ctx, "Typography");
         boolean shadow = ctx.computeOnClient(mc -> WingConfig.textShadow);
         double[] at = ctx.computeOnClient(mc -> rowAt(mc, "Text shadow"));
@@ -366,6 +457,7 @@ public class SmokeTest implements FabricClientGameTest {
                 "a swipe scrolls the list and changes no setting (" + before + " to " + after + ")");
 
         openPage(ctx, "SETTINGS"); // scrollTo measures from the top of a page
+        settingsTab(ctx, 1);
         scrollTo(ctx, "Typography");
         double[] again = ctx.computeOnClient(mc -> rowAt(mc, "Text shadow"));
         ctx.getInput().setCursorPos(again[0], again[1]);
@@ -428,6 +520,7 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> com.tempestwings.HudOverlay.resetPositions());
         ctx.setScreen(() -> null);
         ctx.runOnClient(mc -> WingConfig.save());
+        looks(ctx);
     }
 
     private static net.minecraft.client.gui.Click leftClick(double x, double y) {

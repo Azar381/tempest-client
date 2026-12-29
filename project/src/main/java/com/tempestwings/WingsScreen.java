@@ -34,7 +34,7 @@ import net.minecraft.text.Text;
  * HUD, recording) and Settings (keys, interface). Everything is drawn by hand with
  * {@link DrawContext#fill}, so there are no vanilla widgets and no full-screen background - the game keeps running.
  */
-public class WingsScreen extends Screen {
+public class WingsScreen extends ScaledScreen {
     // ---------------------------------------------------------------- palette and metrics
     private static final String[] BG_NAMES = {"Game", "Sunset", "Starry Night", "Aurora", "Galaxy Nebula", "Blue Sky", "Custom image"};
     /** max width and height of the panel for Compact, Normal and Large */
@@ -205,6 +205,70 @@ public class WingsScreen extends Screen {
         int height() {
             int lines = (Ui.GLASSES.length + 3) / 4;
             return lines * CARD_H + (lines - 1) * 4;
+        }
+    }
+
+    /** Pages within a page: a segmented control with a gliding indicator. */
+    private static final class Tabs extends Row {
+        final String[] names;
+
+        Tabs(String... names) {
+            super("Tabs");
+            this.names = names;
+        }
+
+        @Override
+        int height() {
+            return 22;
+        }
+
+        @Override
+        boolean setting() {
+            return false;
+        }
+    }
+
+    /** The five complete looks as cards with a thumbnail of the menu in them. */
+    private static final class LookRow extends Row {
+        static final int CARD_H = 52;
+
+        LookRow() {
+            super("Looks");
+        }
+
+        @Override
+        int height() {
+            int lines = (Looks.PRESETS.length + 2) / 3;
+            return lines * CARD_H + (lines - 1) * 4;
+        }
+    }
+
+    /** A colour picker: a saturation / brightness field over a hue strip. */
+    private static final class ColorRow extends Row {
+        final IntSupplier get;
+        final IntConsumer set;
+        /** Hue, saturation, value; kept here so that grey does not forget which hue was chosen. */
+        final float[] hsv = new float[3];
+        int shown = -1;
+
+        ColorRow(String title, IntSupplier get, IntConsumer set) {
+            super(title);
+            this.get = get;
+            this.set = set;
+        }
+
+        @Override
+        int height() {
+            return 72;
+        }
+
+        float[] value() {
+            int rgb = get.getAsInt();
+            if (rgb != shown) {
+                shown = rgb;
+                UiMath.hsv(rgb, hsv);
+            }
+            return hsv;
         }
     }
 
@@ -450,7 +514,7 @@ public class WingsScreen extends Screen {
     private boolean packsDirty;
     private String hint;
     /** What a finger (or the held button) is doing: undecided until it moves, so a swipe never flips a setting. */
-    private enum Gesture { NONE, TAP, SCROLL, SLIDE, LIST }
+    private enum Gesture { NONE, TAP, SCROLL, SLIDE, LIST, PICK }
 
     /** How far the finger may wander and still count as a tap. */
     private static final int SLOP = 4;
@@ -462,6 +526,15 @@ public class WingsScreen extends Screen {
     private long lastDragAt;
     /** Speed the list keeps after a swipe, in pixels per millisecond. */
     private float fling;
+    /** Which settings tab is open, and where the indicator under the tabs is on its way to it. */
+    private final Tabs tabs = new Tabs("Themes", "Appearance", "General");
+    private int settingsTab;
+    private float tabPos = -1f;
+    private final List<List<Row>> settingsTabs = new ArrayList<>();
+    /** The look worn before the last preset card, for Undo. */
+    private Looks previousLook;
+    /** Dragging in a colour picker: the hue strip, else the field. */
+    private boolean pickingHue;
     /** A swipe leaves the pointer resting on some card; that must not preview it. */
     private boolean swiped;
     private float frameEase = 1f;
@@ -501,12 +574,12 @@ public class WingsScreen extends Screen {
 
     /** With Liquid Glass blur switched off the world stays sharp, only dimmed. */
     @Override
-    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
+    protected void backdrop(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
         if (Ui.glass() && !WingConfig.glassBlur && client.world != null) {
             ctx.fill(0, 0, width, height, 0x66000000);
             return;
         }
-        super.renderBackground(ctx, mouseX, mouseY, deltaTicks);
+        super.backdrop(ctx, mouseX, mouseY, deltaTicks);
     }
 
     @Override
@@ -963,30 +1036,73 @@ public class WingsScreen extends Screen {
         keys.add(new Note("Tap a key, then press the new key or mouse button. Esc or a left click cancels, "
                 + "Delete unbinds, the round arrow resets."));
 
-        List<Row> ui = new ArrayList<>();
-        ui.add(new Section("Theme"));
-        ui.add(new Choice("Theme", () -> List.of(Ui.THEME_NAMES), () -> WingConfig.theme, i -> WingConfig.theme = i));
-        ui.add(new Choice("Accent color", () -> List.of(Ui.ACCENT_NAMES), () -> WingConfig.accent, i -> WingConfig.accent = i));
-        ui.add(new Section("Liquid Glass"));
-        ui.add(new GlassRow());
-        ui.add(new Choice("Glass finish", () -> List.of(Ui.FINISHES), () -> WingConfig.glassFinish,
+        List<Row> themes = new ArrayList<>();
+        themes.add(new Section("Looks"));
+        themes.add(new LookRow());
+        themes.add(new Action("Undo", "Back to your look", () -> {
+            if (previousLook != null) {
+                WingConfig.wear(previousLook);
+                previousLook = null;
+            } else {
+                say("Nothing to undo yet");
+            }
+        }, true));
+        themes.add(new Section("Theme"));
+        themes.add(new Choice("Theme", () -> List.of(Ui.THEME_NAMES), () -> WingConfig.theme, i -> WingConfig.theme = i));
+        themes.add(new Choice("Accent color", () -> List.of(Ui.ACCENT_NAMES), () -> WingConfig.accent, i -> WingConfig.accent = i));
+        themes.add(new ColorRow("Custom accent", () -> WingConfig.accentRgb, v -> {
+            WingConfig.accentRgb = v;
+            WingConfig.accent = Ui.ACCENTS.length;
+        }));
+        themes.add(new ColorRow("Background colour", () -> WingConfig.bgRgb, v -> {
+            WingConfig.bgRgb = UiMath.darkEnough(v);
+            WingConfig.tintOn = true;
+        }));
+        themes.add(new ColorRow("Panel colour", () -> WingConfig.panelRgb, v -> {
+            WingConfig.panelRgb = UiMath.darkEnough(v);
+            WingConfig.tintOn = true;
+        }));
+        themes.add(new Toggle("Use my colours", () -> WingConfig.tintOn, v -> WingConfig.tintOn = v));
+        themes.add(new Section("Liquid Glass"));
+        themes.add(new GlassRow());
+        themes.add(new Choice("Glass finish", () -> List.of(Ui.FINISHES), () -> WingConfig.glassFinish,
                 i -> WingConfig.glassFinish = i));
-        ui.add(new Toggle("Glass background blur", () -> WingConfig.glassBlur, v -> WingConfig.glassBlur = v));
-        ui.add(new Note("Tap a colour to wear it; a mouse resting on one tries it on. Every colour works with every "
+        themes.add(new Toggle("Glass background blur", () -> WingConfig.glassBlur, v -> WingConfig.glassBlur = v));
+        themes.add(new Note("Tap a colour to wear it; a mouse resting on one tries it on. Every colour works with every "
                 + "finish. Obsidian, Graphite and Ash are the solid themes, and Accent color applies to them. "
-                + "Blur strength follows Accessibility, Menu Background Blur. Reduced animation is under Visuals, Performance."));
-        ui.add(new Section("Shape"));
-        ui.add(new Slider("Window opacity", 0.5f, 1f, 0.01f, () -> WingConfig.guiOpacity,
+                + "Blur amount, animation and size are under Appearance."));
+        List<Row> look = new ArrayList<>();
+        look.add(new Section("Motion and size"));
+        List<String> sizes = List.of("75%", "90%", "100%", "110%", "125%", "150%");
+        int[] percents = {75, 90, 100, 110, 125, 150};
+        look.add(new Choice("Menu scale", () -> sizes, () -> {
+            for (int i = 0; i < percents.length; i++) {
+                if (WingConfig.uiScalePct <= percents[i]) {
+                    return i;
+                }
+            }
+            return percents.length - 1;
+        }, i -> WingConfig.uiScalePct = percents[i]));
+        look.add(new Slider("Animation strength", 0f, 150f, 25f, () -> (float) WingConfig.motionPct,
+                v -> WingConfig.motionPct = Math.round(v), v -> v == 0f ? "Off" : Math.round(v) + "%"));
+        look.add(new Section("Backdrop"));
+        look.add(new Slider("Menu blur amount", -1f, 10f, 1f, () -> (float) WingConfig.blurAmount,
+                v -> WingConfig.blurAmount = Math.round(v), v -> v < 0f ? "Game setting" : Integer.toString(Math.round(v))));
+        look.add(new Choice("Moving backdrop", () -> List.of(Looks.AMBIENTS), () -> WingConfig.ambient,
+                i -> WingConfig.ambient = i));
+        look.add(new Note("Low-lag mode (Visuals, Performance) switches the moving backdrop off."));
+        look.add(new Section("Shape"));
+        look.add(new Slider("Window opacity", 0.5f, 1f, 0.01f, () -> WingConfig.guiOpacity,
                 v -> WingConfig.guiOpacity = v, WingsScreen::pct));
-        ui.add(new Slider("Corner radius", 2f, 12f, 1f, () -> WingConfig.guiRadius,
+        look.add(new Slider("Corner radius", 2f, 12f, 1f, () -> WingConfig.guiRadius,
                 v -> WingConfig.guiRadius = Math.round(v), v -> Math.round(v) + " px"));
-        ui.add(new Section("Menu"));
-        ui.add(new Choice("Window style", () -> List.of("Modern", "Glass", "Flat", "Sheen", "Neon", "Material"), () -> WingConfig.winStyle,
+        look.add(new Section("Menu"));
+        look.add(new Choice("Window style", () -> List.of("Modern", "Glass", "Flat", "Sheen", "Neon", "Material"), () -> WingConfig.winStyle,
                 i -> WingConfig.winStyle = i));
-        ui.add(new Choice("Menu size", () -> List.of("Compact", "Normal", "Large"), () -> WingConfig.menuSize,
+        look.add(new Choice("Menu size", () -> List.of("Compact", "Normal", "Large"), () -> WingConfig.menuSize,
                 i -> WingConfig.menuSize = i));
-        ui.add(new Choice("Background", () -> List.of(BG_NAMES), () -> WingConfig.bgPreset, i -> WingConfig.bgPreset = i));
-        ui.add(new Choice("Picture", () -> {
+        look.add(new Choice("Background", () -> List.of(BG_NAMES), () -> WingConfig.bgPreset, i -> WingConfig.bgPreset = i));
+        look.add(new Choice("Picture", () -> {
             List<String> names = new ArrayList<>();
             names.add("None");
             names.addAll(BgImages.files());
@@ -997,17 +1113,19 @@ public class WingsScreen extends Screen {
                 WingConfig.bgPreset = 6;
             }
         }));
-        ui.add(new Choice("Picture fit", () -> List.of(BgImages.FITS), () -> WingConfig.bgFit, i -> WingConfig.bgFit = i));
-        ui.add(new Info("Picture status", () -> BgImages.status.isEmpty() ? "-" : BgImages.status));
-        ui.add(new Action("Folder", "Open folder", BgImages::openFolder));
-        ui.add(new Action("Rescan", "Rescan folder", BgImages::rescan, true));
-        ui.add(new Note("Put png or jpg pictures (up to 4096 px, 24 MB) in the folder, rescan, then pick one. "
+        look.add(new Choice("Picture fit", () -> List.of(BgImages.FITS), () -> WingConfig.bgFit, i -> WingConfig.bgFit = i));
+        look.add(new Info("Picture status", () -> BgImages.status.isEmpty() ? "-" : BgImages.status));
+        look.add(new Action("Folder", "Open folder", BgImages::openFolder));
+        look.add(new Action("Rescan", "Rescan folder", BgImages::rescan, true));
+        look.add(new Note("Put png or jpg pictures (up to 4096 px, 24 MB) in the folder, rescan, then pick one. "
                 + "The Background above switches to Custom image by itself."));
-        ui.add(new Slider("Background darkening", 0f, 0.8f, 0.05f, () -> WingConfig.bgDark,
+        look.add(new Slider("Background darkening", 0f, 0.8f, 0.05f, () -> WingConfig.bgDark,
                 v -> WingConfig.bgDark = v, WingsScreen::pct));
-        ui.addAll(keys);
-        ui.add(new Section("Language"));
-        ui.add(new Choice("Language", () -> {
+        look.add(new Section("Typography"));
+        look.add(new Toggle("Text shadow", () -> WingConfig.textShadow, v -> WingConfig.textShadow = v));
+        List<Row> general = new ArrayList<>(keys);
+        general.add(new Section("Language"));
+        general.add(new Choice("Language", () -> {
             List<String> names = new ArrayList<>();
             names.add("English");
             names.addAll(languages());
@@ -1016,35 +1134,38 @@ public class WingsScreen extends Screen {
             WingConfig.language = i <= 0 ? "" : languages().get(i - 1);
             Lang.select(WingConfig.language);
         }));
-        ui.add(new Info("Language status", () -> Lang.status.isEmpty() ? "English" : Lang.status));
-        ui.add(new Action("Template", "Write template.json", () -> Lang.exportTemplate(allTexts())));
-        ui.add(new Action("Folder", "Open language folder", Lang::openFolder, true));
-        ui.add(new Action("Rescan", "Rescan languages", () -> languages = null, true));
-        ui.add(new Note("A language is a JSON file in the folder: {\"English text\": \"translation\"}. Write the "
+        general.add(new Info("Language status", () -> Lang.status.isEmpty() ? "English" : Lang.status));
+        general.add(new Action("Template", "Write template.json", () -> Lang.exportTemplate(allTexts())));
+        general.add(new Action("Folder", "Open language folder", Lang::openFolder, true));
+        general.add(new Action("Rescan", "Rescan languages", () -> languages = null, true));
+        general.add(new Note("A language is a JSON file in the folder: {\"English text\": \"translation\"}. Write the "
                 + "template, copy it to a name such as Deutsch.json, translate what you like and pick it here. "
                 + "Texts you leave out stay English."));
-        ui.add(new Section("Typography"));
-        ui.add(new Toggle("Text shadow", () -> WingConfig.textShadow, v -> WingConfig.textShadow = v));
-        ui.add(new Section("Profiles"));
-        ui.add(new Choice("Slot", () -> List.of("Profile 1", "Profile 2", "Profile 3"), () -> slot, i -> slot = i));
-        ui.add(new Action("Save", "Save to slot", () -> {
+        general.add(new Section("Profiles"));
+        general.add(new Choice("Slot", () -> List.of("Profile 1", "Profile 2", "Profile 3"), () -> slot, i -> slot = i));
+        general.add(new Action("Save", "Save to slot", () -> {
             WingConfig.saveProfile(slot);
             say("Saved profile " + (slot + 1));
         }));
-        ui.add(new Action("Load", "Load from slot", () -> {
+        general.add(new Action("Load", "Load from slot", () -> {
             boolean exists = WingConfig.profileExists(slot);
             WingConfig.loadProfile(slot);
             say(exists ? "Loaded profile " + (slot + 1) : "Profile " + (slot + 1) + " is empty");
         }, true));
-        ui.add(new Section("Diagnostics"));
-        ui.add(new Live(WingsScreen::hookReport));
-        ui.add(new Section("Window"));
-        ui.add(new Action("Position", "Reset position", () -> {
+        general.add(new Section("Diagnostics"));
+        general.add(new Live(WingsScreen::hookReport));
+        general.add(new Section("Window"));
+        general.add(new Action("Position", "Reset position", () -> {
             WingConfig.guiX = -1;
             WingConfig.guiY = -1;
             px = -1;
         }, true));
-        ui.add(new Action("Everything", "Reset all settings", WingConfig::reset, true));
+        general.add(new Action("Everything", "Reset all settings", WingConfig::reset, true));
+
+        settingsTabs.add(themes);
+        settingsTabs.add(look);
+        settingsTabs.add(general);
+        List<Row> ui = join(themes, look, general);
 
         // the lists above become the five pages of the rail
         pages.put(Page.COMBAT, train);
@@ -1250,7 +1371,13 @@ public class WingsScreen extends Screen {
     private List<Row> visibleRows() {
         String q = search.trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
-            return pages.get(page);
+            if (page != Page.SETTINGS) {
+                return pages.get(page);
+            }
+            List<Row> tab = new ArrayList<>();
+            tab.add(tabs);
+            tab.addAll(settingsTabs.get(settingsTab));
+            return tab;
         }
         List<Row> out = new ArrayList<>();
         out.add(new Section("Search results"));
@@ -1454,9 +1581,9 @@ public class WingsScreen extends Screen {
 
     // ---------------------------------------------------------------- render
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
-        boolean calm = WingConfig.reducedMotion;
-        float t = calm ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / 200f);
+    protected void draw(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
+        boolean calm = Ui.motion() == 0f;
+        float t = calm ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / (200f * Ui.motion()));
         anim = 1f - (1f - t) * (1f - t) * (1f - t);
         long now = System.currentTimeMillis();
         float ms = Math.min(100L, now - lastFrame);
@@ -1478,6 +1605,7 @@ public class WingsScreen extends Screen {
         }
 
         drawBackground(ctx);
+        Ui.ambient(ctx, width, height, anim);
         // the panel pops up from slightly smaller as it opens
         float pop = 0.94f + 0.06f * anim;
         ctx.getMatrices().pushMatrix();
@@ -1658,7 +1786,7 @@ public class WingsScreen extends Screen {
         // the list can shrink while it is open (a recording deleted from the folder)
         openFirst = Math.max(0, Math.min(openFirst, names.size() - 8));
         ctx.createNewRootLayer();
-        float t = WingConfig.reducedMotion ? 1f : Ui.easeOut((System.currentTimeMillis() - listOpenedAt) / 160f);
+        float t = Ui.motion() == 0f ? 1f : Ui.easeOut((System.currentTimeMillis() - listOpenedAt) / (160f * Ui.motion()));
         int tall = Math.max(8, Math.round(openBox[3] * t));
         if (Ui.glass()) {
             Ui.pane(ctx, x, y, w, tall, 6, 0.96f, anim);
@@ -1677,6 +1805,111 @@ public class WingsScreen extends Screen {
                     n == open.get.getAsInt() ? acc : th[4]);
         }
         ctx.disableScissor();
+    }
+
+    private void drawTabs(DrawContext ctx, Placed p, Tabs t, int mx, int my, int[] th, boolean inContent) {
+        int cw = p.w() / t.names.length;
+        tabPos = tabPos < 0f ? settingsTab : tabPos + (settingsTab - tabPos) * frameEase;
+        Ui.group(ctx, p.x(), p.y(), p.w(), p.h(), 8, anim * alphaScale);
+        rrect(ctx, p.x() + 2 + Math.round(tabPos * cw), p.y() + 2, cw - 4, p.h() - 4, 6, Ui.alpha(accent(), 0.85f));
+        for (int i = 0; i < t.names.length; i++) {
+            boolean on = i == settingsTab;
+            boolean hover = inContent && inside(mx, my, p.x() + i * cw, p.y(), cw, p.h());
+            textCenter(ctx, t.names[i], p.x() + i * cw + cw / 2, p.y() + 7,
+                    on ? Ui.onAccent() : hover ? th[4] : th[5]);
+        }
+    }
+
+    private int[] lookCard(Placed p, int i) {
+        int cw = (p.w() - 2 * 4) / 3;
+        return new int[] {p.x() + (i % 3) * (cw + 4), p.y() + (i / 3) * (LookRow.CARD_H + 4), cw, LookRow.CARD_H};
+    }
+
+    /** Each card paints a little menu in the colours it would apply, so the choice is seen before it is made. */
+    private void drawLooks(DrawContext ctx, Placed p, int mx, int my, boolean inContent) {
+        float a = anim * alphaScale;
+        for (int i = 0; i < Looks.PRESETS.length; i++) {
+            Looks l = Looks.PRESETS[i];
+            boolean liquid = l.theme() == Ui.LIQUID_GLASS;
+            Ui.Glass g = Ui.GLASSES[l.variant()];
+            int base = liquid ? g.tint() : l.bg();
+            int panel = liquid ? g.depth() : l.panel();
+            int mark = liquid ? g.accent() : Ui.ACCENTS[l.accent()];
+            int rim = liquid ? g.rim() : 0x5A5A68;
+            int[] b = lookCard(p, i);
+            boolean hover = inContent && inside(mx, my, b[0], b[1], b[2], b[3]);
+            boolean kept = WingConfig.wearing(l);
+            int x = b[0];
+            int y = b[1];
+            int w = b[2];
+            rrect(ctx, x, y, w, b[3], 6, c(0xFF000000 | base));
+            if (l.ambient() != 0) {
+                ctx.fillGradient(x + 3, y + 1, x + w - 3, y + 22, Ui.alpha(mark, 0.35f * a), mark);
+            }
+            rrect(ctx, x + 6, y + 6, w / 4, 28, 3, c(0xFF000000 | panel));
+            rrect(ctx, x + 10 + w / 4, y + 6, w - w / 4 - 16, 28, 3, c(0xFF000000 | panel));
+            rrect(ctx, x + 14 + w / 4, y + 11, (w - w / 4) / 2, 5, 2, c(0xFF000000 | mark));
+            rrect(ctx, x + 14 + w / 4, y + 22, (w - w / 4) / 3, 4, 2, c(0x80FFFFFF));
+            rrect(ctx, x + w - 26, y + 21, 14, 7, 3, c(0xFF000000 | mark));
+            Ui.outline(ctx, x, y, w, b[3], 6, Ui.alpha(kept ? 0xFFFFFF : rim, (kept || hover ? 1f : 0.45f) * a));
+            Ui.ripple(ctx, x, y, w, b[3], 0xFFFFFF, a);
+            text(ctx, Ui.fit(textRenderer, l.name(), w - 8), x + 5, y + b[3] - 13, 0xFFF7F8FC);
+        }
+    }
+
+    private static int[] fieldBox(Placed p) {
+        return new int[] {p.x() + 8, p.y() + 16, p.w() - 16, 38};
+    }
+
+    private static int[] hueBox(Placed p) {
+        return new int[] {p.x() + 8, p.y() + 59, p.w() - 16, 9};
+    }
+
+    private void drawColor(DrawContext ctx, Placed p, ColorRow r, int[] th) {
+        float[] hsv = r.value();
+        int rgb = r.get.getAsInt();
+        text(ctx, r.title, p.x() + 8, p.y() + 4, th[4]);
+        String hex = String.format("#%06X", rgb);
+        textRight(ctx, hex, p.x() + p.w() - 24, p.y() + 4, th[5]);
+        rrect(ctx, p.x() + p.w() - 20, p.y() + 2, 12, 11, 3, 0xFF000000 | rgb);
+        int[] f = fieldBox(p);
+        // one gradient per 3 px column: saturation across, brightness down
+        for (int dx = 0; dx < f[2]; dx += 3) {
+            int top = UiMath.rgb(hsv[0], (dx + 1.5f) / f[2], 1f);
+            ctx.fillGradient(f[0] + dx, f[1], f[0] + Math.min(f[2], dx + 3), f[1] + f[3], c(0xFF000000 | top),
+                    c(0xFF000000));
+        }
+        int[] h = hueBox(p);
+        for (int dx = 0; dx < h[2]; dx += 4) {
+            ctx.fill(h[0] + dx, h[1], h[0] + Math.min(h[2], dx + 4), h[1] + h[3],
+                    c(0xFF000000 | UiMath.rgb((dx + 2f) / h[2], 0.9f, 1f)));
+        }
+        int sx = f[0] + Math.round(hsv[1] * (f[2] - 1));
+        int sy = f[1] + Math.round((1f - hsv[2]) * (f[3] - 1));
+        Ui.outline(ctx, sx - 3, sy - 3, 7, 7, 3, c(0xFFFFFFFF));
+        Ui.outline(ctx, sx - 4, sy - 4, 9, 9, 4, c(0xFF000000));
+        int hx = h[0] + Math.round(hsv[0] * (h[2] - 1));
+        ctx.fill(hx - 1, h[1] - 2, hx + 2, h[1] + h[3] + 2, c(0xFFFFFFFF));
+    }
+
+    /** Sets the colour from a point in the hue strip or the field; points outside are pulled to the edge. */
+    private void pick(Placed p, ColorRow r, double mx, double my, boolean hue) {
+        float[] hsv = r.value();
+        int[] b = hue ? hueBox(p) : fieldBox(p);
+        float fx = (float) Math.max(0.0, Math.min(1.0, (mx - b[0]) / (b[2] - 1)));
+        float fy = (float) Math.max(0.0, Math.min(1.0, (my - b[1]) / (b[3] - 1)));
+        if (hue) {
+            hsv[0] = Math.min(fx, 0.999f);
+        } else {
+            hsv[1] = fx;
+            hsv[2] = 1f - fy;
+        }
+        r.set.accept(UiMath.rgb(hsv[0], hsv[1], hsv[2]));
+        r.shown = r.get.getAsInt(); // keep this hue even when the colour is grey or was darkened
+    }
+
+    private static boolean onPicker(Placed p, double mx, double my) {
+        return my >= fieldBox(p)[1] - 2 && mx >= p.x() + 4 && mx < p.x() + p.w() - 4;
     }
 
     private int[] glassCard(Placed p, int i) {
@@ -1904,6 +2137,18 @@ public class WingsScreen extends Screen {
         }
         if (r instanceof GlassRow) {
             drawGlassRow(ctx, p, mx, my, inContent);
+            return;
+        }
+        if (r instanceof Tabs t) {
+            drawTabs(ctx, p, t, mx, my, th, inContent);
+            return;
+        }
+        if (r instanceof LookRow) {
+            drawLooks(ctx, p, mx, my, inContent);
+            return;
+        }
+        if (r instanceof ColorRow cr) {
+            drawColor(ctx, p, cr, th);
             return;
         }
         if (r instanceof Live live) {
@@ -2193,7 +2438,7 @@ public class WingsScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    protected boolean clicked(Click click, boolean doubled) {
         double mx = click.x();
         double my = click.y();
         int button = click.button();
@@ -2202,7 +2447,6 @@ public class WingsScreen extends Screen {
         contentTop = py + HEADER;
         contentBottom = py + ph - 12;
 
-        Ui.tap(mx, my);
         dropDrags(); // a release can be lost (cancelled touch): no drag outlives the next press
         swiped = false;
         pressX = mx;
@@ -2304,8 +2548,32 @@ public class WingsScreen extends Screen {
                 if (inside(mx, my, b[0], b[1], b[2], b[3])) {
                     WingConfig.theme = Ui.LIQUID_GLASS;
                     WingConfig.glassVariant = i;
+                    WingConfig.tintOn = false; // the card shows the colour as it comes
                     WingConfig.save();
                 }
+            }
+        } else if (r instanceof Tabs t) {
+            int i = (int) ((mx - p.x()) / Math.max(1, p.w() / t.names.length));
+            if (i >= 0 && i < t.names.length && i != settingsTab) {
+                settingsTab = i;
+                open = null;
+                fling = 0f;
+                scroll = scrollTarget = 0f;
+                pageChangedAt = System.currentTimeMillis();
+            }
+        } else if (r instanceof LookRow) {
+            for (int i = 0; i < Looks.PRESETS.length; i++) {
+                int[] b = lookCard(p, i);
+                if (inside(mx, my, b[0], b[1], b[2], b[3]) && !WingConfig.wearing(Looks.PRESETS[i])) {
+                    previousLook = WingConfig.look();
+                    WingConfig.wear(Looks.PRESETS[i]);
+                    WingConfig.save();
+                }
+            }
+        } else if (r instanceof ColorRow cr) {
+            if (onPicker(p, mx, my)) {
+                pick(p, cr, mx, my, my >= hueBox(p)[1] - 2);
+                WingConfig.save();
             }
         } else if (r instanceof Toggle t) {
             t.set.accept(!t.get.getAsBoolean());
@@ -2390,7 +2658,7 @@ public class WingsScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(Click click, double offsetX, double offsetY) {
+    protected boolean dragged(Click click, double offsetX, double offsetY) {
         if (draggingBar) {
             dragBar(click.y());
             return true;
@@ -2406,13 +2674,22 @@ public class WingsScreen extends Screen {
         double dy = click.y() - pressY;
         boolean moved = Math.abs(dx) >= SLOP || Math.abs(dy) >= SLOP;
         if (gesture == Gesture.TAP && moved) {
-            if (pressed != null && pressed.row() instanceof Slider s && Math.abs(dx) > Math.abs(dy)) {
+            if (pressed != null && pressed.row() instanceof ColorRow && Math.abs(dx) >= Math.abs(dy)
+                    && onPicker(pressed, pressX, pressY)) {
+                gesture = Gesture.PICK;
+                dragPlaced = pressed;
+                pickingHue = pressY >= hueBox(pressed)[1] - 2;
+            } else if (pressed != null && pressed.row() instanceof Slider s && Math.abs(dx) > Math.abs(dy)) {
                 gesture = Gesture.SLIDE;
                 dragSlider = s;
                 dragPlaced = pressed;
             } else {
                 gesture = Gesture.SCROLL;
             }
+        }
+        if (gesture == Gesture.PICK) {
+            pick(dragPlaced, (ColorRow) dragPlaced.row(), click.x(), click.y(), pickingHue);
+            return true;
         }
         if (gesture == Gesture.SLIDE) {
             setSliderFromMouse(dragPlaced, dragSlider, click.x());
@@ -2440,11 +2717,11 @@ public class WingsScreen extends Screen {
         if (gesture != Gesture.NONE) {
             return true;
         }
-        return super.mouseDragged(click, offsetX, offsetY);
+        return super.dragged(click, offsetX, offsetY);
     }
 
     @Override
-    public boolean mouseReleased(Click click) {
+    protected boolean released(Click click) {
         Gesture done = gesture;
         gesture = Gesture.NONE;
         if (done == Gesture.TAP && pressed != null) {
@@ -2453,7 +2730,7 @@ public class WingsScreen extends Screen {
         }
         if (done == Gesture.SCROLL) {
             swiped = true;
-            if (WingConfig.reducedMotion || System.currentTimeMillis() - lastDragAt > 90L) {
+            if (Ui.motion() == 0f || System.currentTimeMillis() - lastDragAt > 90L) {
                 fling = 0f; // the finger rested before lifting, or motion is turned down
             }
             return true;
@@ -2467,7 +2744,7 @@ public class WingsScreen extends Screen {
             open = null;
             return true;
         }
-        boolean used = draggingPanel || dragSlider != null || draggingBar;
+        boolean used = draggingPanel || dragSlider != null || draggingBar || done == Gesture.PICK;
         draggingBar = false;
         draggingPanel = false;
         dragSlider = null;
@@ -2476,7 +2753,7 @@ public class WingsScreen extends Screen {
             WingConfig.save();
             return true;
         }
-        return super.mouseReleased(click);
+        return super.released(click);
     }
 
     @Override
@@ -2485,7 +2762,7 @@ public class WingsScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+    protected boolean wheel(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         fling = 0f;
         if (open != null) {
             int last = Math.max(0, open.names.get().size() - 8);
@@ -2499,7 +2776,7 @@ public class WingsScreen extends Screen {
             return true;
         }
         return inside(mouseX, mouseY, px, py, pw, ph)
-                || super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+                || super.wheel(mouseX, mouseY, horizontalAmount, verticalAmount);
     }
 
     @Override

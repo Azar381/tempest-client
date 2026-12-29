@@ -25,9 +25,10 @@ public final class MixinProof {
     public static final int GLINT = 14;
     public static final int FIRE = 15;
     public static final int TOTEM_POP = 16;
+    public static final int MENU_BLUR = 17;
     public static final String[] NAMES = {"sky", "clouds", "fog", "mouse", "held item", "ground item",
             "cinematic camera", "zoom", "post effects", "recording", "fullbright", "weather", "elytra", "custom totem",
-            "glint", "fire overlay", "totem pop"};
+            "glint", "fire overlay", "totem pop", "menu blur"};
     private static final int[] HITS = new int[NAMES.length];
 
     public static void hit(int which) {

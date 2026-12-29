@@ -311,7 +311,23 @@ public class SelfCheck {
         java.nio.file.Files.delete(file);
     }
 
+    /** Interface arithmetic: colours survive a round trip, bright backgrounds are tamed, menus still fit. */
+    static void interfaceMath() {
+        float[] hsv = new float[3];
+        for (int rgb : new int[] {0x000000, 0xFFFFFF, 0x808080, 0xE3263A, 0x15151C, 0x00FF00, 0x0000FF, 0xFF00FF, 0x123456}) {
+            UiMath.hsv(rgb, hsv);
+            must(UiMath.rgb(hsv[0], hsv[1], hsv[2]) == rgb, "colour round trip " + Integer.toHexString(rgb));
+        }
+        must(UiMath.luma(UiMath.darkEnough(0xFFFFFF)) <= 71 && UiMath.darkEnough(0x15151C) == 0x15151C,
+                "a white background is darkened, a dark one kept");
+        must(UiMath.scale(150, 960, 540) == 1.5f && UiMath.scale(150, 400, 260) == 1.0833334f
+                && UiMath.scale(125, 320, 240) == 1f && UiMath.scale(75, 320, 240) == 0.75f, "menu scale stops where it fits");
+        must(Looks.PRESETS.length == 5 && Looks.PRESETS[0].tint() && Looks.PRESETS[0].bg() == 0x0B0B0F
+                && Looks.PRESETS[0].panel() == 0x15151C, "five presets, Tempest Classic keeps the brief's colours");
+    }
+
     public static void main(String[] args) throws Exception {
+        interfaceMath();
         // sky tint: off returns the input, night stays dark, alpha kept; picture layout keeps its bounds
         must(FxMath.tint(0xFF336699, 120, 100, 0f) == 0xFF336699, "tint off");
         int day = FxMath.tint(0x80FFFFFF, 120, 100, 1f);

@@ -248,6 +248,52 @@ public final class WingConfig {
     public static int glassFinish = 0;
     public static boolean glassBlur = true;
     public static boolean reducedMotion = false;
+    /** Surfaces of the player's own choosing in place of the theme's, and the custom accent (all 0xRRGGBB). */
+    public static boolean tintOn = false;
+    public static int bgRgb = 0x0B0B0F;
+    public static int panelRgb = 0x15151C;
+    public static int accentRgb = 0xE3263A;
+    /** Size of the TEMPEST menus in percent of the game's GUI scale. */
+    public static int uiScalePct = 100;
+    /** Strength of interface animation in percent; 0 is still. */
+    public static int motionPct = 100;
+    /** Blur radius behind the TEMPEST menus, 0..10; -1 follows the game's Menu Background Blur. */
+    public static int blurAmount = -1;
+    /** Moving backdrop behind the menus, an index into {@link Looks#AMBIENTS}. */
+    public static int ambient = 0;
+
+    /** The radius the blur mixin should use now, or -1 to leave the game's own. */
+    public static int menuBlur() {
+        return blurAmount >= 0
+                && net.minecraft.client.MinecraftClient.getInstance().currentScreen instanceof ScaledScreen
+                ? blurAmount : -1;
+    }
+
+    /** The look worn now, so that it can be put back after trying another. */
+    public static Looks look() {
+        return new Looks("Your look", theme, glassVariant, glassFinish, tintOn, bgRgb, panelRgb, accent, ambient,
+                guiOpacity, blurAmount);
+    }
+
+    public static void wear(Looks l) {
+        theme = l.theme();
+        glassVariant = l.variant();
+        glassFinish = l.finish();
+        tintOn = l.tint();
+        bgRgb = l.bg();
+        panelRgb = l.panel();
+        accent = l.accent();
+        ambient = l.ambient();
+        guiOpacity = l.opacity();
+        blurAmount = l.blur();
+    }
+
+    /** Whether the settings still are what this preset sets. */
+    public static boolean wearing(Looks l) {
+        Looks now = look();
+        return new Looks(l.name(), now.theme(), now.variant(), now.finish(), now.tint(), now.bg(), now.panel(),
+                now.accent(), now.ambient(), now.opacity(), now.blur()).equals(l);
+    }
 
     // ---- performance: what a profile sets (see applyProfile) ----
     /** Wing trail particles, percent of the style's normal amount. */
@@ -468,7 +514,15 @@ public final class WingConfig {
         glassFinish = num(p, "glassFinish", 0, 0, Ui.FINISHES.length - 1);
         glassBlur = bool(p, "glassBlur", true);
         reducedMotion = bool(p, "reducedMotion", false);
-        accent = num(p, "accent", 0, 0, 7);
+        accent = num(p, "accent", 0, 0, Ui.ACCENTS.length);
+        tintOn = bool(p, "tintOn", false);
+        bgRgb = UiMath.darkEnough(colour(p, "bgRgb", 0x0B0B0F));
+        panelRgb = UiMath.darkEnough(colour(p, "panelRgb", 0x15151C));
+        accentRgb = colour(p, "accentRgb", 0xE3263A);
+        uiScalePct = num(p, "uiScalePct", 100, 75, 150);
+        motionPct = num(p, "motionPct", 100, 0, 150);
+        blurAmount = num(p, "blurAmount", -1, -1, 10);
+        ambient = num(p, "ambient", 0, 0, Looks.AMBIENTS.length - 1);
         guiOpacity = flt(p, "guiOpacity", 0.94f, 0.5f, 1f);
         guiRadius = num(p, "guiRadius", 8, 2, 12);
         textShadow = bool(p, "textShadow", true);
@@ -611,6 +665,14 @@ public final class WingConfig {
         glassFinish = 0;
         glassBlur = true;
         reducedMotion = false;
+        tintOn = false;
+        bgRgb = 0x0B0B0F;
+        panelRgb = 0x15151C;
+        accentRgb = 0xE3263A;
+        uiScalePct = 100;
+        motionPct = 100;
+        blurAmount = -1;
+        ambient = 0;
         particlePct = 100;
         drill = 0;
         java.util.Arrays.fill(drillLevel, 0);
@@ -701,6 +763,12 @@ public final class WingConfig {
         } catch (NumberFormatException e) {
             return def;
         }
+    }
+
+    /** A colour stored as six hex digits; anything else gives the default. */
+    private static int colour(Properties p, String key, int def) {
+        String v = p.getProperty(key, "").trim();
+        return v.matches("[0-9a-fA-F]{6}") ? Integer.parseInt(v, 16) : def;
     }
 
     private static float flt(Properties p, String key, float def, float min, float max) {
@@ -806,6 +874,14 @@ public final class WingConfig {
         p.setProperty("glassBlur", Boolean.toString(glassBlur));
         p.setProperty("reducedMotion", Boolean.toString(reducedMotion));
         p.setProperty("accent", Integer.toString(accent));
+        p.setProperty("tintOn", Boolean.toString(tintOn));
+        p.setProperty("bgRgb", String.format("%06X", bgRgb));
+        p.setProperty("panelRgb", String.format("%06X", panelRgb));
+        p.setProperty("accentRgb", String.format("%06X", accentRgb));
+        p.setProperty("uiScalePct", Integer.toString(uiScalePct));
+        p.setProperty("motionPct", Integer.toString(motionPct));
+        p.setProperty("blurAmount", Integer.toString(blurAmount));
+        p.setProperty("ambient", Integer.toString(ambient));
         p.setProperty("guiOpacity", Float.toString(guiOpacity));
         p.setProperty("guiRadius", Integer.toString(guiRadius));
         p.setProperty("textShadow", Boolean.toString(textShadow));

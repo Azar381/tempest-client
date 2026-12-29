@@ -80,7 +80,10 @@ final class Ui {
     static Glass variant() {
         int i = preview >= 0 ? preview : WingConfig.glassVariant;
         i = Math.max(0, Math.min(GLASSES.length - 1, i));
-        if (WingConfig.glassFinish != FLOW || WingConfig.reducedMotion) {
+        if (preview < 0 && WingConfig.tintOn) {
+            return tinted(GLASSES[i]);
+        }
+        if (WingConfig.glassFinish != FLOW || motion() == 0f) {
             return GLASSES[i];
         }
         long step = System.currentTimeMillis() / 50L; // asked many times a frame: mix at most 20 times a second
@@ -96,9 +99,21 @@ final class Ui {
         return flow;
     }
 
+    private static Glass tinted;
+    private static Glass tintedFrom;
+
+    /** The glass colour with the player's own background and panel colours poured into it. */
+    private static Glass tinted(Glass g) {
+        if (g != tintedFrom || tinted.tint != WingConfig.bgRgb || tinted.depth != WingConfig.panelRgb) {
+            tintedFrom = g;
+            tinted = new Glass(g.name(), WingConfig.bgRgb, WingConfig.panelRgb, g.light(), g.rim(), g.accent());
+        }
+        return tinted;
+    }
+
     /** Crimson first: the default accent, and the one the design is built around. */
     static final int[] ACCENTS = {0xE3263A, 0xFF6B7A, 0xFF8A3D, 0x3DDC97, 0x5CC8FF, 0xFFD166, 0xE8E8EE, 0x8B7CFF};
-    static final String[] ACCENT_NAMES = {"Crimson", "Rose", "Ember", "Mint", "Ice", "Gold", "White", "Aurora"};
+    static final String[] ACCENT_NAMES = {"Crimson", "Rose", "Ember", "Mint", "Ice", "Gold", "White", "Aurora", "Custom"};
 
     /** 4 px base spacing. */
     static final int GAP = 4;
@@ -106,7 +121,13 @@ final class Ui {
 
     static int[] theme() {
         if (!glass()) {
-            return THEMES[Math.max(0, Math.min(THEMES.length - 1, WingConfig.theme))];
+            int[] base = THEMES[Math.max(0, Math.min(THEMES.length - 1, WingConfig.theme))];
+            if (!WingConfig.tintOn) {
+                return base;
+            }
+            int panel = 0xFF000000 | WingConfig.panelRgb;
+            return new int[] {0xFF000000 | WingConfig.bgRgb, panel, lerp(panel, 0xFFFFFFFF, 0.035f),
+                    lerp(panel, 0xFFFFFFFF, 0.085f), base[4], base[5]};
         }
         Glass g = variant();
         int frost = lerp(0xFF000000 | g.light, 0xFF000000 | g.depth, 0.72f);
@@ -117,6 +138,9 @@ final class Ui {
 
     /** The accent setting, or the glass variant's own while Liquid Glass is on (the setting is kept). */
     static int accent() {
+        if (WingConfig.accent == ACCENTS.length && preview < 0) {
+            return 0xFF000000 | WingConfig.accentRgb; // the custom colour wins over the glass colour's own
+        }
         if (glass()) {
             return 0xFF000000 | variant().accent;
         }
@@ -125,7 +149,7 @@ final class Ui {
 
     /** An opaque-enough surface for labels floating over the world. */
     static int surface() {
-        return glass() ? alpha(variant().tint, 0.92f) : PANEL;
+        return glass() ? alpha(variant().tint, 0.92f) : WingConfig.tintOn ? theme()[1] : PANEL;
     }
 
     private static int inset(int r, int row) {
@@ -166,14 +190,14 @@ final class Ui {
             solid *= 0.7f;
         } else if (WingConfig.glassFinish == NEON) {
             for (int i = 4; i >= 1; i--) {
-                outline(ctx, x - i, y - i, w + 2 * i, h + 2 * i, r + i, alpha(g.accent, (0.34f - 0.07f * i) * fade));
+                outline(ctx, x - i, y - i, w + 2 * i, h + 2 * i, r + i, alpha(accent(), (0.34f - 0.07f * i) * fade));
             }
         }
         rrect(ctx, x, y, w, h, r, alpha(g.tint, solid * fade));
         ctx.fillGradient(x + 1, y + h / 3, x + w - 1, y + h - r, alpha(g.depth, 0f), alpha(g.depth, 0.60f * fade));
         ctx.fillGradient(x + r, y + 1, x + w - r, y + Math.max(2, h / 4), alpha(g.light, 0.20f * fade),
                 alpha(g.light, 0f));
-        if (!WingConfig.reducedMotion && w > 120) {
+        if (motion() > 0f && w > 120) {
             int at = x + (int) (System.currentTimeMillis() % 9000L / 9000f * (w + h + 160)) - 80;
             for (int row = 1; row < h - 1; row += 12) { // coarse steps: cheap on phones
                 for (int i = 0; i < 40; i += 8) {
@@ -222,7 +246,7 @@ final class Ui {
         }
         shine(ctx, x, y, w, h, r, light, fade);
         if (WingConfig.glassFinish == NEON) {
-            outline(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, alpha(g.accent, (0.22f + 0.50f * light) * fade));
+            outline(ctx, x + 1, y + 1, w - 2, h - 2, r - 1, alpha(accent(), (0.22f + 0.50f * light) * fade));
         }
         ripple(ctx, x, y, w, h, g.light, fade);
     }
@@ -253,9 +277,15 @@ final class Ui {
     }
 
     // ---- motion ----
+    /** Animation strength: 0 is still, 1 the designed durations. */
+    static float motion() {
+        return WingConfig.reducedMotion ? 0f : WingConfig.motionPct / 100f;
+    }
+
     /** How far to move towards a target after {@code ms}, so animations run alike at any frame rate. */
     static float follow(float ms, float tau) {
-        return 1f - (float) Math.exp(-Math.max(0f, Math.min(100f, ms)) / tau);
+        float m = motion();
+        return m <= 0f ? 1f : 1f - (float) Math.exp(-Math.max(0f, Math.min(100f, ms)) / (tau * m));
     }
 
     static float easeOut(float t) {
@@ -265,10 +295,8 @@ final class Ui {
 
     /** 0 to 1 for item {@code index} of what appeared at {@code since}: each starts just after the one above. */
     static float entrance(long since, int index) {
-        if (WingConfig.reducedMotion) {
-            return 1f;
-        }
-        return easeOut((System.currentTimeMillis() - since - Math.min(index, 8) * 22L) / 220f);
+        float m = motion();
+        return m <= 0f ? 1f : easeOut((System.currentTimeMillis() - since - Math.min(index, 8) * 22f * m) / (220f * m));
     }
 
     private static double tapX;
@@ -280,14 +308,28 @@ final class Ui {
         tapX = x;
         tapY = y;
         tapAt = System.currentTimeMillis();
+        held = true;
+    }
+
+    /** The finger or button came up again. */
+    static void release() {
+        held = false;
+    }
+
+    private static boolean held;
+
+    /** Whether the finger is still down on this box, where it first landed. */
+    static boolean pressing(int x, int y, int w, int h) {
+        return held && inside(tapX, tapY, x, y, w, h);
     }
 
     static void ripple(DrawContext ctx, int x, int y, int w, int h, int rgb, float fade) {
         long age = System.currentTimeMillis() - tapAt;
-        if (age >= 380L || WingConfig.reducedMotion || !inside(tapX, tapY, x, y, w, h)) {
+        float last = 380f * motion();
+        if (age >= last || !inside(tapX, tapY, x, y, w, h)) {
             return;
         }
-        float t = age / 380f;
+        float t = age / last;
         ctx.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
         disc(ctx, (int) tapX, (int) tapY, 6 + Math.round(easeOut(t) * Math.max(24, w / 2)),
                 alpha(rgb, 0.28f * (1f - t) * fade));
@@ -400,7 +442,7 @@ final class Ui {
 
     static float hover(Object key, boolean over) {
         float target = over ? 1f : 0f;
-        if (WingConfig.reducedMotion) {
+        if (motion() == 0f) {
             return target;
         }
         Eased e = HOVER.computeIfAbsent(key, k -> new Eased());
@@ -468,6 +510,54 @@ final class Ui {
         }
     }
 
+    /** A button that cannot be used now: outlined and grey, with no hover, press or ripple. */
+    static void buttonOff(DrawContext ctx, TextRenderer tr, String label, int x, int y, int w) {
+        rrect(ctx, x, y, w, 20, glass() ? 7 : 3, alpha(0x000000, 0.35f));
+        outline(ctx, x, y, w, 20, glass() ? 7 : 3, alpha(0xFFFFFF, 0.14f));
+        textCenter(ctx, tr, fit(tr, label, w - 10), x + w / 2, y + 6, 0xFF6E6E78);
+    }
+
+    /**
+     * The moving backdrop behind a menu: a few dozen plain quads computed from the clock, nothing kept or allocated.
+     * Low-lag mode leaves it out; with animation at zero it stands still.
+     */
+    static void ambient(DrawContext ctx, int w, int h, float fade) {
+        int kind = WingConfig.lowLag ? 0 : WingConfig.ambient;
+        if (kind == 0 || fade <= 0f) {
+            return;
+        }
+        double t = System.currentTimeMillis() % 3_600_000L / 1000.0 * motion();
+        int acc = accent() & 0xFFFFFF;
+        int second = glass() ? variant().rim : WingConfig.panelRgb;
+        int third = glass() ? variant().depth : 0x8A94B8;
+        if (kind == 1) { // aurora: three curtains of light swaying from the top
+            for (int band = 0; band < 3; band++) {
+                int rgb = band == 0 ? acc : band == 1 ? second : third;
+                double centre = w * (0.2 + 0.3 * band) + Math.sin(t * 0.25 + band * 2.1) * w * 0.12;
+                for (int k = -7; k <= 7; k++) {
+                    int x = (int) centre + k * 9;
+                    int tall = (int) (h * (0.45 + 0.2 * Math.sin(t * 0.6 + k * 0.45 + band)));
+                    ctx.fillGradient(x, 0, x + 9, tall, alpha(rgb, 0.20f * (1f - Math.abs(k) / 8f) * fade), rgb);
+                }
+            }
+        } else if (kind == 2) { // mist: soft layers drifting along the bottom
+            for (int i = 0; i < 6; i++) {
+                int bandW = w / 2 + i * 23;
+                int x = (int) ((t * (6 + i * 2) + i * 197) % (w + bandW)) - bandW;
+                int y = h - 30 - i * h / 11;
+                ctx.fillGradient(x, y - 18, x + bandW, y, third, alpha(third, 0.16f * fade));
+                ctx.fillGradient(x, y, x + bandW, y + 18, alpha(third, 0.16f * fade), third);
+            }
+        } else { // particles: motes rising at their own pace
+            for (int i = 0; i < 48; i++) {
+                int x = (int) ((i * 2654435761L >>> 8) % Math.max(1, w)) + (int) (Math.sin(t * 0.7 + i) * 6);
+                int y = h - (int) ((t * (7 + i % 9) + i * 131) % (h + 4));
+                int size = 1 + i % 3 / 2;
+                ctx.fill(x, y, x + size, y + size, alpha(i % 3 == 0 ? second : acc, (0.25f + 0.04f * (i % 7)) * fade));
+            }
+        }
+    }
+
     /** Button pill, accent filled, with dark text on light accents. */
     static void button(DrawContext ctx, TextRenderer tr, String label, int x, int y, int w, boolean hot, boolean faint) {
         button(ctx, tr, label, x, y, w, 20, hot, faint);
@@ -477,6 +567,11 @@ final class Ui {
                        boolean faint) {
         int acc = accent();
         int r = glass() ? Math.min(7, h / 2) : 3;
+        if (pressing(x, y, w, h)) {
+            y += 1;
+            h -= 1;
+            acc = lerp(acc, 0xFF000000, 0.25f);
+        }
         rrect(ctx, x, y, w, h, r, hot ? acc : alpha(acc, faint ? 0.16f : 0.85f));
         boolean onAccent = hot || (!faint && glass());
         int text = onAccent ? (luma(acc) > 140 ? 0xFF101014 : 0xFFFFFFFF)

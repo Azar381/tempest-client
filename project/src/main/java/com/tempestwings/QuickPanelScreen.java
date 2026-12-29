@@ -8,7 +8,7 @@ import net.minecraft.client.input.KeyInput;
 import net.minecraft.text.Text;
 
 /** The second interface (F10 + 1): a compact module dock plus quick actions, in the same black and crimson style. */
-public class QuickPanelScreen extends Screen {
+public class QuickPanelScreen extends ScaledScreen {
     private static final int PANEL_W = 420;
     private static final int TILE_H = 20;
     private static final int GRID_STEP = 24;
@@ -83,14 +83,16 @@ public class QuickPanelScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
+    protected void draw(DrawContext ctx, int mouseX, int mouseY, float deltaTicks) {
         layout();
-        float t = Math.min(1f, (System.currentTimeMillis() - openedAt) / 180f);
-        int slide = WingConfig.reducedMotion ? 0 : Math.round((1f - t) * (1f - t) * 10f);
+        float m = Ui.motion();
+        float t = m == 0f ? 1f : Math.min(1f, (System.currentTimeMillis() - openedAt) / (180f * m));
+        int slide = Math.round((1f - t) * (1f - t) * 10f);
         int[] th = Ui.theme();
         int acc = Ui.accent();
         int right = px + panelWidth();
         py += slide;
+        Ui.ambient(ctx, width, height, t);
 
         // backdrop: the same soft shadow and rounded panel as the menu
         for (int i = 5; i >= 1; i--) {
@@ -101,8 +103,8 @@ public class QuickPanelScreen extends Screen {
             Ui.pane(ctx, px + 4, py + 4, panelWidth() - 8, compact ? 22 : 30, 7, 0.30f, 1f);
         } else {
             Ui.rrect(ctx, px - 1, py - 1, panelWidth() + 2, ph + 2, 7, 0x1EFFFFFF);
-            Ui.rrect(ctx, px, py, panelWidth(), ph, 6, Ui.PANEL);
-            Ui.rrect(ctx, px + 4, py + 4, panelWidth() - 8, compact ? 22 : 30, 4, Ui.RAIL);
+            Ui.rrect(ctx, px, py, panelWidth(), ph, 6, WingConfig.tintOn ? Ui.theme()[0] : Ui.PANEL);
+            Ui.rrect(ctx, px + 4, py + 4, panelWidth() - 8, compact ? 22 : 30, 4, WingConfig.tintOn ? Ui.theme()[1] : Ui.RAIL);
             ctx.fill(px + 10, py + 4, right - 10, py + 6, acc);
         }
         Ui.text(ctx, textRenderer, "TEMPEST", px + 12, py + (compact ? 8 : 11), th[4]);
@@ -158,11 +160,10 @@ public class QuickPanelScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(Click click, boolean doubled) {
+    protected boolean clicked(Click click, boolean doubled) {
         layout();
         double mx = click.x();
         double my = click.y();
-        Ui.tap(mx, my);
         // render shifted the panel while it animates in; hit boxes use the resting position
         for (int i = 0; i < Modules.ALL.size(); i++) {
             if (inside(mx, my, moduleX(i), moduleY(i), tileWidth, compact ? 16 : TILE_H)) {
@@ -178,7 +179,7 @@ public class QuickPanelScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(click, doubled);
+        return super.clicked(click, doubled);
     }
 
     private void run(int action) {
