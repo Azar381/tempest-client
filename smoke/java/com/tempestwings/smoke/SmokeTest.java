@@ -521,6 +521,112 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.setScreen(() -> null);
         ctx.runOnClient(mc -> WingConfig.save());
         looks(ctx);
+        studio(ctx);
+    }
+
+    /** The F10 + 1 menu: category tabs, a card's switch, its settings, a swipe over the cards, two themes. */
+    private void studio(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> WingConfig.reset());
+        ctx.setScreen(() -> new com.tempestwings.QuickPanelScreen());
+        ctx.waitTicks(10);
+        studioTap(ctx, "chip", 3); // Visuals
+        int enabled = ctx.computeOnClient(mc -> com.tempestwings.Modules.enabled());
+        studioTap(ctx, "switch", 0);
+        check(Math.abs(ctx.computeOnClient(mc -> com.tempestwings.Modules.enabled()) - enabled) == 1,
+                "the switch on a card turns its module on or off");
+        studioTap(ctx, "switch", 0);
+        studioTap(ctx, "card", 0);
+        ctx.takeScreenshot("q0_studio_classic");
+        int open = studioRows(ctx);
+        double[] heading = ctx.computeOnClient(mc -> rowAt(mc, "Jump circle"));
+        ctx.getInput().setCursorPos(heading[0], heading[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(10);
+        check(studioRows(ctx) < open, "tapping a heading folds its settings away");
+
+        studioTap(ctx, "chip", 0); // All: more cards than fit
+        double[] from = ctx.computeOnClient(mc -> studioPoint(mc, "card", 2));
+        enabled = ctx.computeOnClient(mc -> com.tempestwings.Modules.enabled());
+        ctx.getInput().setCursorPos(from[0], from[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().holdMouse(0);
+        ctx.waitTicks(2);
+        for (int i = 1; i <= 5; i++) {
+            ctx.getInput().setCursorPos(from[0], from[1] - i * 20);
+            ctx.waitTicks(2);
+        }
+        ctx.getInput().releaseMouse(0);
+        ctx.waitTicks(10);
+        check(ctx.computeOnClient(mc -> studioField(mc.currentScreen, "listScroll")) > 10f
+                && ctx.computeOnClient(mc -> com.tempestwings.Modules.enabled()) == enabled,
+                "a swipe over the cards scrolls them and switches nothing");
+
+        ctx.runOnClient(mc -> WingConfig.wear(com.tempestwings.Looks.PRESETS[2]));
+        studioTap(ctx, "chip", 7); // Theme
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("q1_studio_theme_aurora");
+        studioTap(ctx, "chip", 5); // Training
+        ctx.takeScreenshot("q2_studio_training");
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(mc -> {
+            WingConfig.reset();
+            WingConfig.save();
+        });
+    }
+
+    private void studioTap(ClientGameTestContext ctx, String what, int i) {
+        double[] at = ctx.computeOnClient(mc -> studioPoint(mc, what, i));
+        ctx.getInput().setCursorPos(at[0], at[1]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(10);
+    }
+
+    private static int studioRows(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            try {
+                var visible = com.tempestwings.WingsScreen.class.getDeclaredMethod("visibleRows");
+                visible.setAccessible(true);
+                return ((java.util.List<?>) visible.invoke(mc.currentScreen)).size();
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private static float studioField(Object screen, String name) {
+        try {
+            var f = com.tempestwings.QuickPanelScreen.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.getFloat(screen);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** A category tab, a card or a card's switch in the F10 + 1 menu, in window pixels. */
+    private static double[] studioPoint(net.minecraft.client.MinecraftClient mc, String what, int i) {
+        Object screen = mc.currentScreen;
+        double x;
+        double y;
+        if (what.equals("chip")) {
+            try {
+                var box = com.tempestwings.QuickPanelScreen.class.getDeclaredMethod("chipBox", int.class);
+                box.setAccessible(true);
+                int[] b = (int[]) box.invoke(screen, i);
+                x = b[0] + b[2] / 2.0;
+                y = b[1] + b[3] / 2.0;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        } else {
+            int px = (int) field(screen, "px");
+            x = what.equals("switch") ? px + (int) field(screen, "railW") - 14 : px + 30;
+            y = (int) field(screen, "contentTop") + i * 27 + 12;
+        }
+        double scale = mc.getWindow().getScaleFactor();
+        return new double[] {x * scale, y * scale};
     }
 
     private static net.minecraft.client.gui.Click leftClick(double x, double y) {

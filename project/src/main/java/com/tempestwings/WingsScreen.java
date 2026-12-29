@@ -44,7 +44,7 @@ public class WingsScreen extends ScaledScreen {
     private static final int CARD_RADIUS = 5;
 
     // ---------------------------------------------------------------- pages
-    private enum Page {
+    enum Page {
         COMBAT("Combat"), TRAINING("Training"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
         SETTINGS("Settings");
 
@@ -78,11 +78,11 @@ public class WingsScreen extends ScaledScreen {
     }
 
     // ---------------------------------------------------------------- rows
-    private interface FloatSupplier {
+    interface FloatSupplier {
         float get();
     }
 
-    private abstract static class Row {
+    abstract static class Row {
         final String title;
 
         Row(String title) {
@@ -108,7 +108,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** A labelled group of settings. Sections are what gives each page its structure. */
-    private static final class Section extends Row {
+    static final class Section extends Row {
         Section(String title) {
             super(title);
         }
@@ -124,7 +124,7 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
-    private static final class Note extends Row {
+    static final class Note extends Row {
         List<String> lines = List.of();
         private int wrappedFor = -1;
         private int wrappedGen = -1;
@@ -154,7 +154,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** A read-only label and value, for the Home stats. */
-    private static final class Info extends Row {
+    static final class Info extends Row {
         final Supplier<String> value;
 
         Info(String title, Supplier<String> value) {
@@ -174,7 +174,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** Text that changes while the menu is open, wrapped over up to three lines. */
-    private static final class Live extends Row {
+    static final class Live extends Row {
         final Supplier<String> value;
 
         Live(Supplier<String> value) {
@@ -194,7 +194,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** The eight glass colour schemes as miniature panes: point at one to try it on, click to keep it. */
-    private static final class GlassRow extends Row {
+    static final class GlassRow extends Row {
         static final int CARD_H = 34;
 
         GlassRow() {
@@ -209,7 +209,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** Pages within a page: a segmented control with a gliding indicator. */
-    private static final class Tabs extends Row {
+    static final class Tabs extends Row {
         final String[] names;
 
         Tabs(String... names) {
@@ -229,7 +229,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** The five complete looks as cards with a thumbnail of the menu in them. */
-    private static final class LookRow extends Row {
+    static final class LookRow extends Row {
         static final int CARD_H = 52;
 
         LookRow() {
@@ -244,7 +244,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** A colour picker: a saturation / brightness field over a hue strip. */
-    private static final class ColorRow extends Row {
+    static final class ColorRow extends Row {
         final IntSupplier get;
         final IntConsumer set;
         /** Hue, saturation, value; kept here so that grey does not forget which hue was chosen. */
@@ -273,7 +273,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** Bars for the newest sittings, oldest on the left. */
-    private static final class Chart extends Row {
+    static final class Chart extends Row {
         Chart() {
             super("Progress chart");
         }
@@ -290,7 +290,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** A few lines of figures whose number changes with the history. */
-    private static final class Table extends Row {
+    static final class Table extends Row {
         final Supplier<List<String>> lines;
 
         Table(Supplier<List<String>> lines) {
@@ -309,7 +309,7 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
-    private static final class Toggle extends Row {
+    static final class Toggle extends Row {
         final BooleanSupplier get;
         final Consumer<Boolean> set;
 
@@ -320,7 +320,7 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
-    private static final class Slider extends Row {
+    static final class Slider extends Row {
         final float min;
         final float max;
         final float step;
@@ -351,7 +351,7 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
-    private static final class Choice extends Row {
+    static final class Choice extends Row {
         final Supplier<List<String>> names;
         final IntSupplier get;
         final IntConsumer set;
@@ -364,7 +364,7 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
-    private static final class Bind extends Row {
+    static final class Bind extends Row {
         final KeyBinding key;
 
         Bind(String title, KeyBinding key) {
@@ -373,7 +373,7 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
-    private static final class Action extends Row {
+    static final class Action extends Row {
         final String label;
         final Runnable run;
         /** Secondary buttons are outlined instead of filled. */
@@ -392,7 +392,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** Two module cards side by side: name, what it does, and its switch. */
-    private static final class ModuleGrid extends Row {
+    static final class ModuleGrid extends Row {
         final List<Modules.Mod> mods;
 
         ModuleGrid(String title, List<Modules.Mod> mods) {
@@ -427,7 +427,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** Three wing-style cards side by side. */
-    private static final class StyleRow extends Row {
+    static final class StyleRow extends Row {
         final int first;
 
         StyleRow(int first) {
@@ -447,7 +447,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** The seven custom totems and the vanilla one as cards, with a large preview of the one chosen or hovered. */
-    private static final class TotemGrid extends Row {
+    static final class TotemGrid extends Row {
         TotemGrid() {
             super("Custom totems");
         }
@@ -479,28 +479,28 @@ public class WingsScreen extends ScaledScreen {
     private static final net.minecraft.util.Identifier VANILLA_TOTEM =
             net.minecraft.util.Identifier.ofVanilla("textures/item/totem_of_undying.png");
 
-    private record Placed(Row row, int x, int y, int w, int h) {}
+    record Placed(Row row, int x, int y, int w, int h) {}
 
     // ---------------------------------------------------------------- state
     private final long openedAt = System.currentTimeMillis();
-    private final Map<Page, List<Row>> pages = new EnumMap<>(Page.class);
+    final Map<Page, List<Row>> pages = new EnumMap<>(Page.class);
     private Page page = Page.COMBAT;
     private int slot;
-    private float anim = 0f;
-    private float scroll = 0f;
-    private float scrollTarget = 0f;
+    float anim = 0f;
+    float scroll = 0f;
+    float scrollTarget = 0f;
     private long lastFrame = System.currentTimeMillis();
     private boolean draggingBar;
     /** Open dropdown: its row, list box and first visible entry. */
-    private Choice open;
+    Choice open;
     private int[] openBox;
     private int openFirst;
     private final List<WingStyle> styles = new ArrayList<>(List.of(WingStyle.values()));
-    private int px;
-    private int py;
-    private int pw;
-    private int ph;
-    private int railW;
+    int px;
+    int py;
+    int pw;
+    int ph;
+    int railW;
     private int[] navY = new int[Page.values().length];
     private int navStep = 24;
     private boolean draggingPanel;
@@ -509,8 +509,8 @@ public class WingsScreen extends ScaledScreen {
     private Slider dragSlider;
     private Placed dragPlaced;
     private Bind listening;
-    private String search = "";
-    private boolean searchFocused;
+    String search = "";
+    boolean searchFocused;
     private boolean packsDirty;
     private String hint;
     /** What a finger (or the held button) is doing: undecided until it moves, so a swipe never flips a setting. */
@@ -519,18 +519,18 @@ public class WingsScreen extends ScaledScreen {
     /** How far the finger may wander and still count as a tap. */
     private static final int SLOP = 4;
     private Gesture gesture = Gesture.NONE;
-    private Placed pressed;
+    Placed pressed;
     private double pressX;
     private double pressY;
     private double lastY;
     private long lastDragAt;
     /** Speed the list keeps after a swipe, in pixels per millisecond. */
-    private float fling;
+    float fling;
     /** Which settings tab is open, and where the indicator under the tabs is on its way to it. */
     private final Tabs tabs = new Tabs("Themes", "Appearance", "General");
     private int settingsTab;
     private float tabPos = -1f;
-    private final List<List<Row>> settingsTabs = new ArrayList<>();
+    final List<List<Row>> settingsTabs = new ArrayList<>();
     /** The look worn before the last preset card, for Undo. */
     private Looks previousLook;
     /** Dragging in a colour picker: the hue strip, else the field. */
@@ -541,11 +541,11 @@ public class WingsScreen extends ScaledScreen {
     private float navPos = -1f;
     private long listOpenedAt;
     private final Map<Object, Float> toggleAnim = new IdentityHashMap<>();
-    private long pageChangedAt = System.currentTimeMillis();
-    private int contentTop;
-    private int contentBottom;
-    private int contentLeft;
-    private int contentWidth;
+    long pageChangedAt = System.currentTimeMillis();
+    int contentTop;
+    int contentBottom;
+    int contentLeft;
+    int contentWidth;
 
     private static int kitFileSlot;
 
@@ -1368,7 +1368,7 @@ public class WingsScreen extends ScaledScreen {
         return n;
     }
 
-    private List<Row> visibleRows() {
+    List<Row> visibleRows() {
         String q = search.trim().toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
             if (page != Page.SETTINGS) {
@@ -1401,7 +1401,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     /** Applies the opening fade (and the page fade) to a colour. */
-    private int c(int argb) {
+    int c(int argb) {
         float mul = anim * alphaScale;
         int a = Math.round((argb >>> 24) * mul);
         return (a << 24) | (argb & 0xFFFFFF);
@@ -1409,7 +1409,7 @@ public class WingsScreen extends ScaledScreen {
 
     private float alphaScale = 1f;
 
-    private void rrect(DrawContext ctx, int x, int y, int w, int h, int r, int argb) {
+    void rrect(DrawContext ctx, int x, int y, int w, int h, int r, int argb) {
         int color = c(argb);
         if ((color >>> 24) < 6) {
             return;
@@ -1482,7 +1482,7 @@ public class WingsScreen extends ScaledScreen {
         return out;
     }
 
-    private void text(DrawContext ctx, String s, int x, int y, int argb) {
+    void text(DrawContext ctx, String s, int x, int y, int argb) {
         int col = c(argb);
         if ((col >>> 24) < 8) {
             return; // the game draws text with a near-zero alpha as fully opaque, so skip the first fade frames
@@ -1490,20 +1490,20 @@ public class WingsScreen extends ScaledScreen {
         ctx.drawText(textRenderer, Lang.tr(s), x, y, col, WingConfig.textShadow);
     }
 
-    private void textRight(DrawContext ctx, String s, int right, int y, int argb) {
+    void textRight(DrawContext ctx, String s, int right, int y, int argb) {
         text(ctx, s, right - textRenderer.getWidth(Lang.tr(s)), y, argb);
     }
 
-    private void textCenter(DrawContext ctx, String s, int cx, int y, int argb) {
+    void textCenter(DrawContext ctx, String s, int cx, int y, int argb) {
         text(ctx, s, cx - textRenderer.getWidth(Lang.tr(s)) / 2, y, argb);
     }
 
-    private static boolean inside(double mx, double my, int x, int y, int w, int h) {
+    static boolean inside(double mx, double my, int x, int y, int w, int h) {
         return mx >= x && mx < x + w && my >= y && my < y + h;
     }
 
     // ---------------------------------------------------------------- layout
-    private void layout() {
+    void layout() {
         int[] dim = MENU_DIMS[Math.max(0, Math.min(MENU_DIMS.length - 1, WingConfig.menuSize))];
         pw = Math.max(320, Math.min(dim[0], width - 16));
         ph = Math.min(height, Math.max(260, Math.min(dim[1], height - 16))); // 240 high is possible
@@ -1518,8 +1518,8 @@ public class WingsScreen extends ScaledScreen {
         py = Math.max(0, Math.min(Math.max(0, height - ph), py));
         contentLeft = px + railW + 16;
         contentWidth = pw - railW - 28;
-        contentTop = py + HEADER;
-        contentBottom = py + ph - 12;
+        contentTop = py + headerHeight();
+        contentBottom = py + ph - footerHeight();
 
         // rail rows: steps shrink so every page and the card below fit
         int card = ph < 360 ? 0 : 38;
@@ -1597,8 +1597,8 @@ public class WingsScreen extends ScaledScreen {
         int slide = Math.round((1f - anim) * 10f);
         int savedPy = py;
         py += slide;
-        contentTop = py + HEADER;
-        contentBottom = py + ph - 12;
+        contentTop = py + headerHeight();
+        contentBottom = py + ph - footerHeight();
         // the rail rows were placed for the resting position: shift them with the panel
         for (int i = 0; i < navY.length; i++) {
             navY[i] += slide;
@@ -1625,7 +1625,7 @@ public class WingsScreen extends ScaledScreen {
             float solid = Math.max(0.68f, Math.min(WingConfig.guiOpacity, 0.82f));
             rad = Math.max(rad, 10);
             Ui.pane(ctx, px, py, pw, ph, rad, solid, anim);
-            Ui.pane(ctx, px + 4, py + 4, railW, ph - 8, rad - 2, 0.30f, anim);
+            Ui.pane(ctx, px + 4, column()[0], railW, column()[1], rad - 2, 0.30f, anim);
         } else if (style == 4) {
             // neon: the accent glows around the edge
             for (int i = 4; i >= 1; i--) {
@@ -1649,14 +1649,13 @@ public class WingsScreen extends ScaledScreen {
         }
         // charcoal rail, separated by a hairline
         if (!glass) {
-            rrect(ctx, px + 4, py + 4, railW, ph - 8, Math.max(2, rad - 2),
+            rrect(ctx, px + 4, column()[0], railW, column()[1], Math.max(2, rad - 2),
                     liquid ? Ui.alpha(0xFFFFFF, 0.06f) : (panelA << 24) | (th[1] & 0xFFFFFF));
         }
-        ctx.fill(contentLeft - 9, py + 8, contentLeft - 8, py + ph - 8, c(Ui.alpha(0xFFFFFF, 0.05f)));
+        ctx.fill(contentLeft - 9, column()[0] + 4, contentLeft - 8, column()[0] + column()[1] - 4, c(Ui.alpha(0xFFFFFF, 0.05f)));
 
         alphaScale = 1f;
-        drawRail(ctx, mouseX, mouseY, th, acc);
-        drawHeader(ctx, mouseX, mouseY, th, acc);
+        drawChrome(ctx, mouseX, mouseY, th, acc);
 
         List<Row> rows = visibleRows();
         for (Row r : rows) {
@@ -2042,6 +2041,52 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
+    // ---------------------------------------------------------------- chrome, which the alternate menu replaces
+    int headerHeight() {
+        return HEADER;
+    }
+
+    int footerHeight() {
+        return 12;
+    }
+
+    /** Whether the window can be dragged by its title bar. */
+    boolean movable() {
+        return true;
+    }
+
+    /** The darker column behind the navigation: top and height. */
+    int[] column() {
+        return new int[] {py + 4, ph - 8};
+    }
+
+    void drawChrome(DrawContext ctx, int mx, int my, int[] th, int acc) {
+        drawRail(ctx, mx, my, th, acc);
+        drawHeader(ctx, mx, my, th, acc);
+    }
+
+    /** A press on the header or the navigation; false lets the list have it. */
+    boolean chromeClicked(double mx, double my, int button) {
+        if (inside(mx, my, px + pw - 26, py + 10, 20, 22)) {
+            close();
+            return true;
+        }
+        if (inside(mx, my, searchX(), py + 10, 128, 22)) {
+            searchFocused = true;
+            return true;
+        }
+        searchFocused = false;
+        for (Page p : Page.values()) {
+            if (inside(mx, my, px + 10, navY[p.ordinal()], railW - 12, navStep - 2)) {
+                goTo(p);
+                search = "";
+                scroll = scrollTarget = 0f;
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void drawRail(DrawContext ctx, int mx, int my, int[] th, int acc) {
         int sx = px + 4;
         // wordmark: a crimson bar beside two stacked words
@@ -2114,7 +2159,7 @@ public class WingsScreen extends ScaledScreen {
         textCenter(ctx, "x", cx + 10, py + 17, hoverX ? 0xFFFFFFFF : th[5]);
     }
 
-    private void drawRow(DrawContext ctx, Placed p, int mx, int my, int[] th, int acc) {
+    void drawRow(DrawContext ctx, Placed p, int mx, int my, int[] th, int acc) {
         Row r = p.row();
         int x = p.x();
         int y = p.y();
@@ -2444,8 +2489,8 @@ public class WingsScreen extends ScaledScreen {
         int button = click.button();
         layout();
         int savedPy = py;
-        contentTop = py + HEADER;
-        contentBottom = py + ph - 12;
+        contentTop = py + headerHeight();
+        contentBottom = py + ph - footerHeight();
 
         dropDrags(); // a release can be lost (cancelled touch): no drag outlives the next press
         swiped = false;
@@ -2482,24 +2527,8 @@ public class WingsScreen extends ScaledScreen {
             searchFocused = false;
             return false;
         }
-        if (inside(mx, my, px + pw - 26, py + 10, 20, 22)) {
-            close();
+        if (chromeClicked(mx, my, button)) {
             return true;
-        }
-        if (inside(mx, my, searchX(), py + 10, 128, 22)) {
-            searchFocused = true;
-            return true;
-        }
-        searchFocused = false;
-
-        for (Page p : Page.values()) {
-            int i = p.ordinal();
-            if (inside(mx, my, px + 10, navY[i], railW - 12, navStep - 2)) {
-                goTo(p);
-                search = "";
-                scroll = scrollTarget = 0f;
-                return true;
-            }
         }
 
         if (maxScroll(visibleRows()) > 0f && inside(mx, my, px + pw - 11, contentTop, 9, contentBottom - contentTop)) {
@@ -2527,7 +2556,7 @@ public class WingsScreen extends ScaledScreen {
             return true;
         }
 
-        if (my < py + 40) {
+        if (movable() && my < py + 40) {
             draggingPanel = true;
             dragDx = (int) mx - px;
             dragDy = (int) my - py;
@@ -2540,7 +2569,7 @@ public class WingsScreen extends ScaledScreen {
         return new int[] {p.x() + p.w() - 10 - pillWidth(p) - 22, p.y() + (p.h() - 20) / 2, 18, 20};
     }
 
-    private void clickRow(Placed p, double mx, double my, int button) {
+    void clickRow(Placed p, double mx, double my, int button) {
         Row r = p.row();
         if (r instanceof GlassRow) {
             for (int i = 0; i < Ui.GLASSES.length; i++) {
@@ -2640,7 +2669,7 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
-    private void dragBar(double my) {
+    void dragBar(double my) {
         float max = maxScroll(visibleRows());
         int trackH = contentBottom - contentTop;
         int barH = Math.max(18, Math.round(trackH * trackH / (trackH + max)));
@@ -2648,7 +2677,7 @@ public class WingsScreen extends ScaledScreen {
         scroll = scrollTarget = Math.max(0f, Math.min(max, f * max));
     }
 
-    private void dropDrags() {
+    void dropDrags() {
         gesture = Gesture.NONE;
         draggingPanel = false;
         draggingBar = false;
