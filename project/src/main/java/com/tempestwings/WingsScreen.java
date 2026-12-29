@@ -493,6 +493,8 @@ public class WingsScreen extends Screen {
         WingConfig.previewStyle = null;
         Ui.preview = -1;
         Ui.forget(); // hover states are keyed by this screen's rows
+        dropDrags(); // this screen comes back after the HUD editor: nothing may still be held
+        fling = 0f;
         BgImages.release();
         WingConfig.save();
     }
@@ -2201,6 +2203,7 @@ public class WingsScreen extends Screen {
         contentBottom = py + ph - 12;
 
         Ui.tap(mx, my);
+        dropDrags(); // a release can be lost (cancelled touch): no drag outlives the next press
         swiped = false;
         pressX = mx;
         pressY = my;
@@ -2375,6 +2378,15 @@ public class WingsScreen extends Screen {
         int barH = Math.max(18, Math.round(trackH * trackH / (trackH + max)));
         float f = (float) ((my - contentTop - barH / 2.0) / Math.max(1, trackH - barH));
         scroll = scrollTarget = Math.max(0f, Math.min(max, f * max));
+    }
+
+    private void dropDrags() {
+        gesture = Gesture.NONE;
+        draggingPanel = false;
+        draggingBar = false;
+        dragSlider = null;
+        dragPlaced = null;
+        pressed = null;
     }
 
     @Override

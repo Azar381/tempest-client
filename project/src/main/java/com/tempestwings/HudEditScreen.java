@@ -20,6 +20,8 @@ public class HudEditScreen extends Screen {
     private int selected = -1;
     private int dx;
     private int dy;
+    /** Top of the hint; the buttons sit 38 below it. */
+    private int barY;
 
     public HudEditScreen(Screen parent) {
         super(Text.literal("HUD editor"));
@@ -38,7 +40,37 @@ public class HudEditScreen extends Screen {
 
     @Override
     public void removed() {
+        dragging = -1;
         WingConfig.save();
+    }
+
+    /** A box must never end up out of reach under the buttons, so the toolbar moves out of the way. */
+    private void placeBar(MinecraftClient mc) {
+        if (dragging >= 0) {
+            return; // it must not jump while a box is in the hand
+        }
+        int[] spots = {height / 2 - 34, height / 4 - 34, height * 3 / 4 - 34, 2};
+        for (int y : spots) {
+            if (!covers(mc, y + 38)) {
+                barY = y;
+                return;
+            }
+        }
+        barY = spots[0];
+    }
+
+    private boolean covers(MinecraftClient mc, int buttonY) {
+        int left = buttonX(0);
+        int right = buttonX(WIDTHS.length - 1) + WIDTHS[WIDTHS.length - 1];
+        for (int i = 0; i < HudOverlay.NAMES.length; i++) {
+            int x = HudOverlay.x(mc, i);
+            int y = HudOverlay.y(mc, i);
+            if (x < right && x + HudOverlay.width(mc, i) > left && y < buttonY + 20
+                    && y + HudOverlay.height(mc, i) > buttonY) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -77,7 +109,8 @@ public class HudEditScreen extends Screen {
         String hint = HINT + "   (" + WingConfig.hudScalePct + "%)";
         int hw = textRenderer.getWidth(hint) + 20;
         int hx = (width - hw) / 2;
-        int hy = height / 2 - 34;
+        placeBar(mc);
+        int hy = barY;
         Ui.hud(ctx, hx, hy, hw, 22, Ui.surface());
         ctx.fill(hx + 4, hy + 21, hx + hw - 4, hy + 22, acc);
         Ui.text(ctx, textRenderer, hint, hx + 10, hy + 7, Ui.glass() ? 0xFFF7F8FC : th[5]);
@@ -86,7 +119,7 @@ public class HudEditScreen extends Screen {
         for (int i = 0; i < labels.length; i++) {
             boolean hover = button(mouseX, mouseY) == i;
             // Show / Hide is faint until a box is chosen
-            Ui.button(ctx, textRenderer, labels[i], buttonX(i), height / 2 + 4, WIDTHS[i], hover,
+            Ui.button(ctx, textRenderer, labels[i], buttonX(i), barY + 38, WIDTHS[i], hover,
                     i == 1 && selected < 0);
         }
     }
@@ -106,7 +139,7 @@ public class HudEditScreen extends Screen {
     /** The button under the point, or -1. */
     private int button(double mx, double my) {
         for (int i = 0; i < WIDTHS.length; i++) {
-            if (Ui.inside(mx, my, buttonX(i), height / 2 + 4, WIDTHS[i], 20)) {
+            if (Ui.inside(mx, my, buttonX(i), barY + 38, WIDTHS[i], 20)) {
                 return i;
             }
         }
@@ -139,6 +172,8 @@ public class HudEditScreen extends Screen {
     public boolean mouseClicked(Click click, boolean doubled) {
         MinecraftClient mc = MinecraftClient.getInstance();
         Ui.tap(click.x(), click.y());
+        dragging = -1; // a release can be lost (cancelled touch): no drag outlives the next press
+        placeBar(mc);
         switch (button(click.x(), click.y())) {
             case 0 -> resize(-10);
             case 1 -> {

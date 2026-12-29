@@ -397,8 +397,41 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.waitTicks(3);
         check(WingConfig.hudScalePct == Math.min(200, size + 10), "the + button resizes the HUD");
         ctx.runOnClient(mc -> WingConfig.hudScalePct = size);
+
+        // a release that never arrives (cancelled touch) must not leave a box glued to the next swipe
+        check(ctx.computeOnClient(mc -> {
+            net.minecraft.client.gui.screen.Screen s = mc.currentScreen;
+            int x = WingConfig.hudX[0];
+            s.mouseClicked(leftClick(com.tempestwings.HudOverlay.x(mc, 0) + 2, com.tempestwings.HudOverlay.y(mc, 0) + 2), false);
+            s.mouseClicked(leftClick(s.width - 3, s.height - 3), false);
+            s.mouseDragged(leftClick(s.width / 2.0, 20), 1, 1);
+            return WingConfig.hudX[0] == x;
+        }), "a press with no release does not drag on the next swipe");
+
+        // a box dropped under the buttons stays reachable: the buttons move instead
+        ctx.runOnClient(mc -> {
+            WingConfig.hudX[0] = mc.currentScreen.width / 2 - 10;
+            WingConfig.hudY[0] = mc.currentScreen.height / 2 + 8;
+        });
+        ctx.waitTicks(5);
+        ctx.takeScreenshot("m1_box_under_buttons");
+        check(ctx.computeOnClient(mc -> {
+            try {
+                var button = com.tempestwings.HudEditScreen.class.getDeclaredMethod("button", double.class, double.class);
+                button.setAccessible(true);
+                return (int) button.invoke(mc.currentScreen, (double) com.tempestwings.HudOverlay.x(mc, 0) + 2,
+                        (double) com.tempestwings.HudOverlay.y(mc, 0) + 2) == -1;
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        }), "the toolbar moves off a box placed under it");
+        ctx.runOnClient(mc -> com.tempestwings.HudOverlay.resetPositions());
         ctx.setScreen(() -> null);
         ctx.runOnClient(mc -> WingConfig.save());
+    }
+
+    private static net.minecraft.client.gui.Click leftClick(double x, double y) {
+        return new net.minecraft.client.gui.Click(x, y, new net.minecraft.client.input.MouseInput(0, 0));
     }
 
     /** Centre of the settings row with this title on the open page, in window pixels. */
