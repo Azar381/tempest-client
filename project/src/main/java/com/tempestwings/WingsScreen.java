@@ -272,6 +272,38 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
+    /** A row that paints itself: previews and the material cards. {@code press} is null for a preview. */
+    static final class Canvas extends Row {
+        interface Paint {
+            void paint(DrawContext ctx, Placed p, int mx, int my);
+        }
+
+        interface Press {
+            void press(double mx, double my, Placed p);
+        }
+
+        private final int tall;
+        final Paint paint;
+        final Press press;
+
+        Canvas(String title, int tall, Paint paint, Press press) {
+            super(title);
+            this.tall = tall;
+            this.paint = paint;
+            this.press = press;
+        }
+
+        @Override
+        int height() {
+            return tall;
+        }
+
+        @Override
+        boolean setting() {
+            return press != null;
+        }
+    }
+
     /** Bars for the newest sittings, oldest on the left. */
     static final class Chart extends Row {
         Chart() {
@@ -569,6 +601,7 @@ public class WingsScreen extends ScaledScreen {
         dropDrags(); // this screen comes back after the HUD editor: nothing may still be held
         fling = 0f;
         BgImages.release();
+        MaterialLayer.release();
         WingConfig.save();
     }
 
@@ -1170,7 +1203,7 @@ public class WingsScreen extends ScaledScreen {
         // the lists above become the five pages of the rail
         pages.put(Page.COMBAT, train);
         pages.put(Page.TRAINING, trainingRows());
-        pages.put(Page.VISUALS, join(vis, combat, fx, move, world));
+        pages.put(Page.VISUALS, join(vis, combat, fx, move, world, cosmeticRows()));
         pages.put(Page.TEXTURES, join(res, wings));
         pages.put(Page.PLAYER, join(player, hud, cam, rec));
         pages.put(Page.SETTINGS, ui);
@@ -1605,6 +1638,7 @@ public class WingsScreen extends ScaledScreen {
         }
 
         drawBackground(ctx);
+        MaterialLayer.backdrop(ctx, width, height, anim);
         Ui.ambient(ctx, width, height, anim);
         // the panel pops up from slightly smaller as it opens
         float pop = 0.94f + 0.06f * anim;
@@ -1652,6 +1686,7 @@ public class WingsScreen extends ScaledScreen {
             rrect(ctx, px + 4, column()[0], railW, column()[1], Math.max(2, rad - 2),
                     liquid ? Ui.alpha(0xFFFFFF, 0.06f) : (panelA << 24) | (th[1] & 0xFFFFFF));
         }
+        MaterialLayer.surface(ctx, px, py, pw, ph, rad, anim);
         ctx.fill(contentLeft - 9, column()[0] + 4, contentLeft - 8, column()[0] + column()[1] - 4, c(Ui.alpha(0xFFFFFF, 0.05f)));
 
         alphaScale = 1f;
@@ -2041,6 +2076,225 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
+    // ---------------------------------------------------------------- materials, block outline, particle aura
+    private static final String[] OUTLINE_PRESETS = {"Crimson", "Ice", "Gold", "Mint", "Violet", "White"};
+    private static final int[][] OUTLINE_COLOURS = {{0xE3263A, 0xFFD166}, {0x5CC8FF, 0xFFFFFF},
+            {0xFFD166, 0xFF8A3D}, {0x3DDC97, 0x5CC8FF}, {0x8B7CFF, 0xFF6B9A}, {0xFFFFFF, 0xC8CCD8}};
+
+    private static Slider percent(String title, int min, int max, IntSupplier get, IntConsumer set) {
+        return new Slider(title, min, max, 5f, () -> get.getAsInt(), v -> set.accept(Math.round(v)),
+                v -> Math.round(v) + "%");
+    }
+
+    private static int outlinePreset() {
+        for (int i = 0; i < OUTLINE_COLOURS.length; i++) {
+            if (WingConfig.outlineRgb == OUTLINE_COLOURS[i][0] && WingConfig.outlineRgb2 == OUTLINE_COLOURS[i][1]) {
+                return i;
+            }
+        }
+        return OUTLINE_PRESETS.length;
+    }
+
+    private List<Row> cosmeticRows() {
+        List<Row> out = new ArrayList<>();
+        out.add(new Section("Menu materials"));
+        out.add(new Canvas("Material cards", 3 * 40 - 4, this::drawMaterials, this::pressMaterial));
+        out.add(new Choice("Material on", () -> List.of("Backdrop", "Panel", "Both"), () -> WingConfig.matWhere,
+                i -> WingConfig.matWhere = i));
+        out.add(new Toggle("Own material colour", () -> WingConfig.matColourOn, v -> WingConfig.matColourOn = v));
+        out.add(new ColorRow("Material colour", () -> WingConfig.matRgb, v -> {
+            WingConfig.matRgb = v;
+            WingConfig.matColourOn = true;
+        }));
+        out.add(percent("Material intensity", 10, 100, () -> WingConfig.matIntensity, v -> WingConfig.matIntensity = v));
+        out.add(percent("Material speed", 0, 200, () -> WingConfig.matSpeed, v -> WingConfig.matSpeed = v));
+        out.add(percent("Material opacity", 20, 100, () -> WingConfig.matOpacity, v -> WingConfig.matOpacity = v));
+        out.add(percent("Pattern scale", 50, 300, () -> WingConfig.matScale, v -> WingConfig.matScale = v));
+        out.add(percent("Distortion", 0, 100, () -> WingConfig.matDistortion, v -> WingConfig.matDistortion = v));
+        out.add(percent("Grain", 0, 100, () -> WingConfig.matGrain, v -> WingConfig.matGrain = v));
+        out.add(percent("Depth shading", 0, 100, () -> WingConfig.matDepth, v -> WingConfig.matDepth = v));
+        out.add(percent("Highlights", 0, 100, () -> WingConfig.matSpecular, v -> WingConfig.matSpecular = v));
+        out.add(new Note("Animated materials are redrawn about 15 times a second off the game thread. "
+                + "Low lag mode freezes them."));
+        out.add(new Action("Material settings", "Reset", () -> {
+            WingConfig.matId = 0;
+            WingConfig.matWhere = 0;
+            WingConfig.matColourOn = false;
+            WingConfig.matIntensity = 70;
+            WingConfig.matSpeed = 100;
+            WingConfig.matOpacity = 90;
+            WingConfig.matScale = 100;
+            WingConfig.matDistortion = 40;
+            WingConfig.matGrain = 10;
+            WingConfig.matDepth = 40;
+            WingConfig.matSpecular = 40;
+            WingConfig.fxChroma = WingConfig.fxGlitch = WingConfig.fxPixel = 0;
+            WingConfig.fxRainbow = WingConfig.fxWave = 0;
+            WingConfig.fxSpeed = 100;
+        }, true));
+
+        out.add(new Section("Material effects"));
+        out.add(new Canvas("Material preview", 74, (ctx, p, mx, my) -> {
+            if (!MaterialLayer.preview(ctx, p.x() + 8, p.y() + 4, p.w() - 16, p.h() - 8)) {
+                textCenter(ctx, "Pick a material to see it here", p.x() + p.w() / 2, p.y() + p.h() / 2 - 4,
+                        theme()[5]);
+            }
+        }, null));
+        out.add(percent("Colour fringes", 0, 100, () -> WingConfig.fxChroma, v -> WingConfig.fxChroma = v));
+        out.add(percent("Glitch", 0, 100, () -> WingConfig.fxGlitch, v -> WingConfig.fxGlitch = v));
+        out.add(percent("Pixelate", 0, 100, () -> WingConfig.fxPixel, v -> WingConfig.fxPixel = v));
+        out.add(percent("Rainbow", 0, 100, () -> WingConfig.fxRainbow, v -> WingConfig.fxRainbow = v));
+        out.add(percent("Wave", 0, 100, () -> WingConfig.fxWave, v -> WingConfig.fxWave = v));
+        out.add(percent("Effect speed", 0, 200, () -> WingConfig.fxSpeed, v -> WingConfig.fxSpeed = v));
+        out.add(new Note("These change the menu material only, never the game view. For glass, use the Liquid Glass "
+                + "theme."));
+
+        out.add(new Section("Block outline"));
+        out.add(new Canvas("Outline preview", 72, this::drawOutlinePreview, null));
+        out.add(new Toggle("Custom block outline", () -> WingConfig.outlineOn, v -> WingConfig.outlineOn = v));
+        out.add(new Choice("Outline preset", () -> {
+            List<String> names = new ArrayList<>(List.of(OUTLINE_PRESETS));
+            if (outlinePreset() == OUTLINE_PRESETS.length) {
+                names.add("Custom"); // listed only while the colours match no preset
+            }
+            return names;
+        }, WingsScreen::outlinePreset, i -> {
+            if (i < OUTLINE_PRESETS.length) {
+                WingConfig.outlineRgb = OUTLINE_COLOURS[i][0];
+                WingConfig.outlineRgb2 = OUTLINE_COLOURS[i][1];
+                WingConfig.outlineOn = true;
+            }
+        }));
+        out.add(new ColorRow("Outline colour", () -> WingConfig.outlineRgb, v -> WingConfig.outlineRgb = v));
+        out.add(new Toggle("Second colour", () -> WingConfig.outlineTwo, v -> WingConfig.outlineTwo = v));
+        out.add(new ColorRow("Outline top colour", () -> WingConfig.outlineRgb2, v -> WingConfig.outlineRgb2 = v));
+        out.add(percent("Outline opacity", 10, 100, () -> WingConfig.outlineAlpha, v -> WingConfig.outlineAlpha = v));
+        out.add(percent("Outline thickness", 50, 400, () -> WingConfig.outlineWidth,
+                v -> WingConfig.outlineWidth = v));
+        out.add(percent("Face fill", 0, 60, () -> WingConfig.outlineFill, v -> WingConfig.outlineFill = v));
+        out.add(new Toggle("Animate outline", () -> WingConfig.outlineAnimate, v -> WingConfig.outlineAnimate = v));
+        out.add(new Note("Only the block you are looking at, never through walls. The game's high contrast outline "
+                + "setting takes priority."));
+        out.add(new Action("Outline settings", "Reset", () -> {
+            WingConfig.outlineOn = false;
+            WingConfig.outlineRgb = 0xE3263A;
+            WingConfig.outlineRgb2 = 0xFFD166;
+            WingConfig.outlineTwo = true;
+            WingConfig.outlineAlpha = 90;
+            WingConfig.outlineWidth = 100;
+            WingConfig.outlineFill = 0;
+            WingConfig.outlineAnimate = false;
+        }, true));
+
+        out.add(new Section("Particle aura"));
+        out.add(new Canvas("Aura preview", 60, this::drawAuraPreview, null));
+        out.add(new Toggle("Particle aura", () -> WingConfig.auraOn, v -> WingConfig.auraOn = v));
+        out.add(new Choice("Aura style", () -> List.of(VisualFx.AURA_STYLES), () -> WingConfig.auraStyle,
+                i -> WingConfig.auraStyle = i));
+        out.add(new ColorRow("Aura colour", () -> WingConfig.auraRgb, v -> WingConfig.auraRgb = v));
+        out.add(percent("Particle size", 30, 300, () -> WingConfig.auraSize, v -> WingConfig.auraSize = v));
+        out.add(new Slider("Particles per second", 1f, 40f, 1f, () -> WingConfig.auraCount,
+                v -> WingConfig.auraCount = Math.round(v), v -> Integer.toString(Math.round(v))));
+        out.add(percent("Particle speed", 0, 200, () -> WingConfig.auraSpeed, v -> WingConfig.auraSpeed = v));
+        out.add(new Slider("Particle lifetime", 5f, 80f, 5f, () -> WingConfig.auraLife,
+                v -> WingConfig.auraLife = Math.round(v),
+                v -> String.format(Locale.ROOT, "%.1f s", v / 20f)));
+        out.add(percent("Spread", 30, 300, () -> WingConfig.auraSpread, v -> WingConfig.auraSpread = v));
+        out.add(percent("Glow strength", 30, 100, () -> WingConfig.auraGlow, v -> WingConfig.auraGlow = v));
+        out.add(new Note("Costs frames with high counts. Off in Low lag mode; the particle limit applies."));
+        return out;
+    }
+
+    private int[] materialCard(Placed p, int i) {
+        int cw = (p.w() - 3 * 4) / 4;
+        return new int[] {p.x() + (i % 4) * (cw + 4), p.y() + (i / 4) * 40, cw, 36};
+    }
+
+    private void drawMaterials(DrawContext ctx, Placed p, int mx, int my) {
+        for (int i = 0; i < Materials.NAMES.length; i++) {
+            int[] b = materialCard(p, i);
+            MaterialLayer.thumb(ctx, i, b[0] + 1, b[1] + 1, b[2] - 2, b[3] - 2);
+            ctx.fill(b[0] + 1, b[1] + b[3] - 12, b[0] + b[2] - 1, b[1] + b[3] - 1, c(0xB0000000));
+            boolean hover = inside(mx, my, b[0], b[1], b[2], b[3]);
+            boolean kept = WingConfig.matId == i;
+            Ui.outline(ctx, b[0], b[1], b[2], b[3], 3, Ui.alpha(kept ? accent() : 0xFFFFFF,
+                    (kept ? 1f : hover ? 0.6f : 0.18f) * anim * alphaScale));
+            text(ctx, Ui.fit(textRenderer, Materials.NAMES[i], b[2] - 6), b[0] + 3, b[1] + b[3] - 10, 0xFFF7F8FC);
+        }
+    }
+
+    private void pressMaterial(double mx, double my, Placed p) {
+        for (int i = 0; i < Materials.NAMES.length; i++) {
+            int[] b = materialCard(p, i);
+            if (inside(mx, my, b[0], b[1], b[2], b[3])) {
+                WingConfig.matId = i;
+            }
+        }
+    }
+
+    /** A little block in the chosen colours, drawn the way the outline will look. */
+    private void drawOutlinePreview(DrawContext ctx, Placed p, int mx, int my) {
+        int size = 40;
+        int depth = 16;
+        int left = p.x() + p.w() / 2 - (size + depth) / 2;
+        int top = p.y() + 8;
+        rrect(ctx, p.x() + 8, p.y() + 2, p.w() - 16, p.h() - 4, 6, 0xFF2A3038);
+        float seconds = (System.currentTimeMillis() - openedAt) / 1000f;
+        boolean animate = WingConfig.outlineAnimate && !WingConfig.lowLag;
+        java.util.function.IntFunction<Integer> at = y -> UiMath.outline(WingConfig.outlineRgb,
+                WingConfig.outlineRgb2, WingConfig.outlineTwo, WingConfig.outlineAlpha,
+                1f - (y - top) / (float) (size + depth), animate, seconds);
+        if (WingConfig.outlineFill > 0) {
+            for (int y = top + depth; y < top + depth + size; y++) {
+                ctx.fill(left, y, left + size, y + 1,
+                        c(at.apply(y) & 0xFFFFFF | WingConfig.outlineFill * 255 / 100 << 24));
+            }
+        }
+        int thick = Math.max(1, Math.round(WingConfig.outlineWidth / 100f));
+        // cabinet view: the front square, the back square up and to the right, and the edges joining them
+        for (int back = 0; back < 2; back++) {
+            int x = left + back * depth;
+            int y = top + depth - back * depth;
+            for (int i = 0; i <= size; i++) {
+                ctx.fill(x + i, y, x + i + 1, y + thick, c(at.apply(y)));
+                ctx.fill(x + i, y + size, x + i + 1, y + size + thick, c(at.apply(y + size)));
+                ctx.fill(x, y + i, x + thick, y + i + 1, c(at.apply(y + i)));
+                ctx.fill(x + size, y + i, x + size + thick, y + i + 1, c(at.apply(y + i)));
+            }
+        }
+        for (int i = 0; i <= depth; i++) {
+            for (int corner = 0; corner < 4; corner++) {
+                int x = left + i + (corner % 2) * size;
+                int y = top + depth - i + (corner / 2) * size;
+                ctx.fill(x, y, x + thick, y + thick, c(at.apply(y)));
+            }
+        }
+    }
+
+    /** Dots moving the way the aura's settings say, on a dark card. */
+    private void drawAuraPreview(DrawContext ctx, Placed p, int mx, int my) {
+        rrect(ctx, p.x() + 8, p.y() + 2, p.w() - 16, p.h() - 4, 6, 0xFF101218);
+        float seconds = (System.currentTimeMillis() - openedAt) / 1000f;
+        float life = WingConfig.auraLife / 20f;
+        int alive = Math.max(1, Math.min(60, Math.round(WingConfig.auraCount * life)));
+        int cx = p.x() + p.w() / 2;
+        int cy = p.y() + p.h() / 2;
+        int size = Math.max(1, Math.round(WingConfig.auraSize / 50f));
+        int reach = Math.round((p.w() - 40) / 2f * Math.min(1f, WingConfig.auraSpread / 300f + 0.2f));
+        for (int i = 0; i < alive; i++) {
+            float age = (seconds / life + i / (float) alive) % 1f;
+            double a = i * 2.39996;
+            float run = age * life * WingConfig.auraSpeed / 100f * 14f;
+            int x = cx + (int) (Math.cos(a) * (reach * ((i * 37 % 100) / 100f) + run));
+            int y = cy + (int) (Math.sin(a * 1.7) * (p.h() / 3f) - run * 0.5f);
+            if (x < p.x() + 10 || x > p.x() + p.w() - 12 || y < p.y() + 4 || y > p.y() + p.h() - 6) {
+                continue;
+            }
+            int col = Materials.mix(0x101218, WingConfig.auraRgb, WingConfig.auraGlow / 100f * (1f - age * 0.6f));
+            ctx.fill(x, y, x + size, y + size, c(0xFF000000 | col));
+        }
+    }
+
     // ---------------------------------------------------------------- chrome, which the alternate menu replaces
     int headerHeight() {
         return HEADER;
@@ -2178,6 +2432,10 @@ public class WingsScreen extends ScaledScreen {
             for (int i = 0; i < n.lines.size(); i++) {
                 text(ctx, n.lines.get(i), x + 9, y + 3 + 10 * i, th[5]);
             }
+            return;
+        }
+        if (r instanceof Canvas cv) {
+            cv.paint.paint(ctx, p, mx, my);
             return;
         }
         if (r instanceof GlassRow) {
@@ -2571,7 +2829,12 @@ public class WingsScreen extends ScaledScreen {
 
     void clickRow(Placed p, double mx, double my, int button) {
         Row r = p.row();
-        if (r instanceof GlassRow) {
+        if (r instanceof Canvas cv) {
+            if (cv.press != null) {
+                cv.press.press(mx, my, p);
+                WingConfig.save();
+            }
+        } else if (r instanceof GlassRow) {
             for (int i = 0; i < Ui.GLASSES.length; i++) {
                 int[] b = glassCard(p, i);
                 if (inside(mx, my, b[0], b[1], b[2], b[3])) {

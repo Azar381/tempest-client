@@ -4,6 +4,8 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.network.ClientPlayerEntity;
+import net.minecraft.client.particle.BillboardParticle;
+import net.minecraft.client.particle.Particle;
 import net.minecraft.client.world.ClientWorld;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.LivingEntity;
@@ -99,6 +101,47 @@ public final class VisualFx {
 
         if (WingConfig.driftFx && (++driftClock & 1) == 0) {
             drift(world, me);
+        }
+
+        if (WingConfig.auraOn && !WingConfig.lowLag) {
+            aura(me);
+        }
+    }
+
+    static final String[] AURA_STYLES = {"Bloom", "Spark", "Mist", "Smoke", "Streak"};
+    private static float auraDue;
+
+    /** Your own particles around you, with every knob the menu offers. */
+    private static void aura(ClientPlayerEntity me) {
+        ThreadLocalRandom r = ThreadLocalRandom.current();
+        ParticleEffect fx = switch (WingConfig.auraStyle) {
+            case 1 -> ParticleTypes.ELECTRIC_SPARK;
+            case 2 -> ParticleTypes.CLOUD;
+            case 3 -> ParticleTypes.SMOKE;
+            case 4 -> ParticleTypes.FIREWORK;
+            default -> ParticleTypes.GLOW;
+        };
+        double speed = WingConfig.auraSpeed / 100.0 * 0.12;
+        double spread = WingConfig.auraSpread / 100.0;
+        float light = WingConfig.auraGlow / 100f / 255f;
+        for (auraDue += WingConfig.auraCount / 20f; auraDue >= 1f; auraDue -= 1f) {
+            double a = r.nextDouble(Math.PI * 2.0);
+            double d = r.nextDouble(0.6, 0.9) * spread + 0.2;
+            boolean streak = WingConfig.auraStyle == 4; // circles you; the rest drift any way
+            Particle p = Fx.particle(fx, me.getX() + Math.cos(a) * d, me.getY() + r.nextDouble(0.0, 1.5),
+                    me.getZ() + Math.sin(a) * d,
+                    streak ? -Math.sin(a) * speed * 2.5 : r.nextDouble(-speed, speed + 1e-9),
+                    streak ? 0.0 : r.nextDouble(-speed, speed + 1e-9) + speed * 0.3,
+                    streak ? Math.cos(a) * speed * 2.5 : r.nextDouble(-speed, speed + 1e-9));
+            if (p == null) {
+                continue;
+            }
+            p.setMaxAge(WingConfig.auraLife);
+            p.scale(WingConfig.auraSize / 100f);
+            if (p instanceof BillboardParticle b) {
+                int c = WingConfig.auraRgb;
+                b.setColor((c >> 16 & 255) * light, (c >> 8 & 255) * light, (c & 255) * light);
+            }
         }
     }
 

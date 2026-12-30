@@ -23,9 +23,10 @@ public final class Fx {
         budget = WingConfig.particleLimit;
     }
 
-    static void particle(ParticleEffect effect, double x, double y, double z, double vx, double vy, double vz) {
+    /** The particle made, or null when this tick's limit is used up or the game declined it. */
+    static Particle particle(ParticleEffect effect, double x, double y, double z, double vx, double vy, double vz) {
         if (budget <= 0) {
-            return;
+            return null;
         }
         ParticleManager manager = MinecraftClient.getInstance().particleManager;
         Particle p = ((ParticleManagerAccessor) manager).tempest$create(effect, x, y, z, vx, vy, vz);
@@ -34,5 +35,6 @@ public final class Fx {
             spawned++;
             budget--;
         }
+        return p;
     }
 }

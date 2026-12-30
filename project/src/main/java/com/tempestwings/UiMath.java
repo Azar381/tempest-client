@@ -65,4 +65,24 @@ public final class UiMath {
         }
         return Math.max(1f, Math.min(wanted, Math.min(width / 320f, height / 240f)));
     }
+
+    /**
+     * ARGB of the block outline at a height 0..1 up the block: the first colour, blending to the second toward the
+     * top. Animated, two colours flow up and down and one colour breathes.
+     */
+    public static int outline(int rgb, int rgb2, boolean two, int alphaPercent, float height, boolean animate,
+            float seconds) {
+        float k = Math.max(0f, Math.min(1f, height));
+        float a = alphaPercent / 100f;
+        if (animate) {
+            float wave = 0.5f + 0.5f * (float) Math.sin(seconds * 2.5f - k * Math.PI);
+            if (two) {
+                k = wave;
+            } else {
+                a *= 0.45f + 0.55f * wave;
+            }
+        }
+        int out = two ? Materials.mix(rgb, rgb2, k) : rgb;
+        return Math.round(a * 255f) << 24 | (out & 0xFFFFFF);
+    }
 }

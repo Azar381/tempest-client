@@ -522,6 +522,7 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> WingConfig.save());
         looks(ctx);
         studio(ctx);
+        cosmetics(ctx);
     }
 
     /** The F10 + 1 menu: category tabs, a card's switch, its settings, a swipe over the cards, two themes. */
@@ -573,6 +574,75 @@ public class SmokeTest implements FabricClientGameTest {
             WingConfig.reset();
             WingConfig.save();
         });
+    }
+
+    /** Menu materials with effects, the block outline on a real block, and the particle aura. */
+    private void cosmetics(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> {
+            WingConfig.matId = 1;
+            WingConfig.matWhere = 2;
+        });
+        openPage(ctx, "VISUALS");
+        scrollTo(ctx, "Menu materials");
+        ctx.getInput().setCursorPos(10, 10);
+        ctx.waitTicks(40);
+        ctx.takeScreenshot("r0_materials_aurora");
+        check(ctx.computeOnClient(mc -> materialFrames()) > 1, "an animated material is redrawn and uploaded");
+        ctx.runOnClient(mc -> {
+            WingConfig.matId = 8;
+            WingConfig.matColourOn = true;
+            WingConfig.matRgb = 0xFFC857;
+            WingConfig.fxChroma = 60;
+        });
+        scrollTo(ctx, "Material effects");
+        ctx.waitTicks(30);
+        ctx.takeScreenshot("r1_materials_portoro_effects");
+        ctx.setScreen(() -> new com.tempestwings.QuickPanelScreen());
+        ctx.waitTicks(30);
+        ctx.takeScreenshot("r2_materials_studio");
+
+        // a block in front of the player, then the custom outline with a fill
+        ctx.setScreen(() -> null);
+        ctx.runOnClient(mc -> {
+            WingConfig.matId = 0;
+            WingConfig.fxChroma = 0;
+            WingConfig.outlineOn = true;
+            WingConfig.outlineRgb = 0x5CC8FF;
+            WingConfig.outlineRgb2 = 0xFF6B9A;
+            WingConfig.outlineWidth = 200;
+            WingConfig.outlineFill = 30;
+            mc.player.setPitch(80f);
+        });
+        ctx.waitTicks(20);
+        ctx.takeScreenshot("r3_block_outline");
+        check(ctx.computeOnClient(mc -> com.tempestwings.MixinProof.hits(com.tempestwings.MixinProof.BLOCK_OUTLINE)) > 0,
+                "the custom block outline is drawn");
+        int particles = ctx.computeOnClient(mc -> com.tempestwings.Fx.spawned);
+        ctx.runOnClient(mc -> {
+            WingConfig.auraOn = true;
+            WingConfig.auraCount = 40;
+            WingConfig.auraSize = 150;
+            mc.player.setPitch(20f);
+            mc.options.setPerspective(net.minecraft.client.option.Perspective.THIRD_PERSON_BACK);
+        });
+        ctx.waitTicks(30);
+        ctx.takeScreenshot("r4_particle_aura");
+        check(ctx.computeOnClient(mc -> com.tempestwings.Fx.spawned) > particles + 20, "the aura spawns particles");
+        ctx.runOnClient(mc -> {
+            mc.options.setPerspective(net.minecraft.client.option.Perspective.FIRST_PERSON);
+            WingConfig.reset();
+            WingConfig.save();
+        });
+    }
+
+    private static int materialFrames() {
+        try {
+            var f = Class.forName("com.tempestwings.MaterialLayer").getDeclaredField("uploads");
+            f.setAccessible(true);
+            return f.getInt(null);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     private void studioTap(ClientGameTestContext ctx, String what, int i) {

@@ -155,6 +155,7 @@ jobs:
               "Recorder", "VideoEncoder", "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor",
               "Kits", "Totems", "mixin/ItemModelManagerMixin",
               "SkyFx", "FxMath", "BgImages", "Lang", "CustomWings", "ItemFx", "MixinProof",
+              "Materials", "MaterialLayer", "OutlineFx", "mixin/BlockOutlineMixin",
               "mixin/MouseMixin", "mixin/SkyRenderingMixin", "mixin/CloudRendererMixin", "mixin/FogRendererMixin",
               "mixin/HeldItemRendererMixin", "mixin/ItemEntityRendererMixin", "mixin/ItemStackMixin"
           ]

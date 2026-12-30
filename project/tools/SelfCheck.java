@@ -326,7 +326,38 @@ public class SelfCheck {
                 && Looks.PRESETS[0].panel() == 0x15151C, "five presets, Tempest Classic keeps the brief's colours");
     }
 
+    /** Every material draws an opaque, different picture; effects change it; the outline colour rule holds. */
+    static void cosmetics() {
+        int w = 48;
+        int h = 27;
+        int[] a = new int[w * h];
+        int[] b = new int[w * h];
+        int[] scratch = new int[w * h];
+        Materials.Params plain = Materials.Params.plain(0x8B7CFF);
+        java.util.Set<Integer> seen = new java.util.HashSet<>();
+        for (int m = 0; m < Materials.NAMES.length; m++) {
+            Materials.render(a, scratch, w, h, m, 3f, 3f, plain);
+            for (int px : a) {
+                must(px >>> 24 == 255, "material " + Materials.NAMES[m] + " is opaque");
+            }
+            must(seen.add(java.util.Arrays.hashCode(a)), "material " + Materials.NAMES[m] + " looks like no other");
+        }
+        for (int effect = 0; effect < 5; effect++) {
+            float[] on = new float[5];
+            on[effect] = 1f;
+            Materials.render(a, scratch, w, h, 1, 3f, 3f, plain);
+            Materials.render(b, scratch, w, h, 1, 3f, 3f, new Materials.Params(0x8B7CFF, 0.7f, 1f, 0.4f, 0.1f, 0.4f,
+                    0.4f, on[0], on[1], on[2], on[3], on[4]));
+            must(!java.util.Arrays.equals(a, b), "material effect " + effect + " does something");
+        }
+        must(!Materials.moves(0, plain) && !Materials.moves(6, plain) && Materials.moves(1, plain), "what needs redraws");
+        must(UiMath.outline(0xFF0000, 0x0000FF, true, 100, 0f, false, 0f) == 0xFFFF0000
+                && UiMath.outline(0xFF0000, 0x0000FF, true, 100, 1f, false, 0f) == 0xFF0000FF
+                && UiMath.outline(0xFF0000, 0x0000FF, false, 50, 1f, false, 0f) == 0x80FF0000, "outline gradient");
+    }
+
     public static void main(String[] args) throws Exception {
+        cosmetics();
         interfaceMath();
         // sky tint: off returns the input, night stays dark, alpha kept; picture layout keeps its bounds
         must(FxMath.tint(0xFF336699, 120, 100, 0f) == 0xFF336699, "tint off");

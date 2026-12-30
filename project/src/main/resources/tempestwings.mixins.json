@@ -9,6 +9,7 @@
     "MannequinSwingMixin"
   ],
   "client": [
+    "BlockOutlineMixin",
     "CameraMixin",
     "ElytraFeatureRendererMixin",
     "GameOptionsMixin",

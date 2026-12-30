@@ -51,6 +51,12 @@ public final class Modules {
                 () -> WingConfig.rainFx, v -> WingConfig.rainFx = v);
         add("Ground mist", "Visuals", "Thin particle mist around you",
                 () -> WingConfig.mistFx, v -> WingConfig.mistFx = v);
+        add("Menu materials", "Visuals", "Animated surfaces behind the Tempest menus", () -> WingConfig.matId > 0,
+                v -> WingConfig.matId = v ? 1 : 0);
+        add("Block outline", "Visuals", "Your colours on the box around the targeted block",
+                () -> WingConfig.outlineOn, v -> WingConfig.outlineOn = v);
+        add("Particle aura", "Visuals", "Cosmetic particles around you", () -> WingConfig.auraOn,
+                v -> WingConfig.auraOn = v);
         add("Hide weather", "Visuals", "No rain, snow or thunder on your screen",
                 () -> WingConfig.hideWeather, v -> WingConfig.hideWeather = v);
         for (int i = 0; i < HudOverlay.NAMES.length; i++) {

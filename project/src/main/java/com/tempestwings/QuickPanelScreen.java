@@ -44,7 +44,10 @@ public class QuickPanelScreen extends WingsScreen {
             Map.entry("Fullbright", List.of("Light")),
             Map.entry("Enhanced rain", List.of("Weather")),
             Map.entry("Ground mist", List.of("Weather")),
-            Map.entry("Hide weather", List.of("Weather")));
+            Map.entry("Hide weather", List.of("Weather")),
+            Map.entry("Menu materials", List.of("Menu materials", "Material effects")),
+            Map.entry("Block outline", List.of("Block outline")),
+            Map.entry("Particle aura", List.of("Particle aura")));
     private static final List<String> HUD_GROUPS = List.of("Boxes", "Layout");
 
     /** One card in the left column: a module (with a switch) or a group of settings (without). */
