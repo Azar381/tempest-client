@@ -16,9 +16,6 @@ public final class Modules {
     public static final String[] CATEGORIES = {"Textures", "Combat", "Visuals", "Player"};
     public static final List<Mod> ALL = new ArrayList<>();
 
-    private static final String[] HUD_ABOUT = {"Frames per second", "Your block position", "Horizontal speed",
-            "Latency to the server", "Physical mouse clicks per second", "Real clock time", "Movement keys held",
-            "Left and right mouse buttons, with their click rate", "Attack and use key presses per second"};
 
     static {
         add("Elytra texture", "Textures", "Draw the animated wings on your elytra",
@@ -61,7 +58,7 @@ public final class Modules {
                 () -> WingConfig.hideWeather, v -> WingConfig.hideWeather = v);
         for (int i = 0; i < HudOverlay.NAMES.length; i++) {
             int n = i;
-            add("HUD: " + HudOverlay.NAMES[i], "Player", HUD_ABOUT[i],
+            add("HUD: " + HudOverlay.NAMES[i], "Player", HudOverlay.ABOUT[i],
                     () -> WingConfig.hudOn[n], v -> WingConfig.hudOn[n] = v);
         }
     }

@@ -356,7 +356,40 @@ public class SelfCheck {
                 && UiMath.outline(0xFF0000, 0x0000FF, false, 50, 1f, false, 0f) == 0x80FF0000, "outline gradient");
     }
 
+    /** Saved layouts round-trip and survive damage; alignment, snapping and undo do what the editor says. */
+    static void hudModel() {
+        int n = 3;
+        HudModel.Look[] looks = {new HudModel.Look(), new HudModel.Look(), new HudModel.Look()};
+        HudModel.Layout a = new HudModel.Layout(new boolean[] {true, false, true}, new int[] {6, -1, 40},
+                new int[] {6, -1, 50}, new int[] {100, 150, 200}, new boolean[] {false, true, false},
+                new int[] {0, -1, 2}, looks);
+        looks[2].follow = false;
+        looks[2].bg = 0x123456;
+        String saved = a.encode();
+        HudModel.Look[] fresh = {new HudModel.Look(), new HudModel.Look(), new HudModel.Look()};
+        HudModel.Layout b = new HudModel.Layout(new boolean[n], new int[n], new int[n], new int[n], new boolean[n],
+                new int[n], fresh);
+        must(b.decode(saved) == n && b.encode().equals(saved), "layout round trip");
+        must(b.decode("garbage;;9,1,1,1,100,0,0,;0,x") == 0 && b.encode().equals(saved), "damage changes nothing");
+        must(HudModel.anchored(300, 20, 400, 800) == 700 && HudModel.anchored(10, 20, 400, 800) == 10,
+                "widgets keep their nearer edge");
+        int[][] boxes = {{10, 10, 20, 10}, {50, 40, 30, 10}, {200, 90, 10, 10}};
+        HudModel.distribute(boxes, true);
+        must(boxes[1][0] - (boxes[0][0] + 20) == boxes[2][0] - (boxes[1][0] + 30), "equal gaps");
+        HudModel.align(boxes, 2, HudModel.bounds(boxes));
+        must(boxes[0][1] == 10 && boxes[1][1] == 10 && boxes[2][1] == 10, "align top");
+        int[] edge = HudModel.snap(398, 20, new int[0][], 0, 420, 0, 4);
+        must(edge[0] == 400 && edge[1] >= 0, "snaps to the screen edge");
+        int[] grid = HudModel.snap(101, 20, new int[0][], 0, 420, 8, 2);
+        must(grid[0] == 104, "snaps to the grid " + grid[0]);
+        HudModel.History history = new HudModel.History();
+        history.push("one");
+        must(history.undo("two").equals("one") && history.redo("one").equals("two") && !history.canRedo()
+                && history.undo("two").equals("one"), "undo and redo");
+    }
+
     public static void main(String[] args) throws Exception {
+        hudModel();
         cosmetics();
         interfaceMath();
         // sky tint: off returns the input, night stays dark, alpha kept; picture layout keeps its bounds

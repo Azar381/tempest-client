@@ -135,10 +135,13 @@ public class SmokeTest implements FabricClientGameTest {
         int n = com.tempestwings.HudOverlay.NAMES.length;
         int[][] r = new int[n][];
         for (int i = 0; i < n; i++) {
+            if (!WingConfig.hudOn[i] || WingConfig.hudX[i] < 0) {
+                continue; // nothing on screen to overlap
+            }
             r[i] = new int[] {com.tempestwings.HudOverlay.x(mc, i), com.tempestwings.HudOverlay.y(mc, i),
                     com.tempestwings.HudOverlay.width(mc, i), com.tempestwings.HudOverlay.height(mc, i)};
             for (int j = 0; j < i; j++) {
-                if (r[i][0] < r[j][0] + r[j][2] && r[j][0] < r[i][0] + r[i][2]
+                if (r[j] != null && r[i][0] < r[j][0] + r[j][2] && r[j][0] < r[i][0] + r[i][2]
                         && r[i][1] < r[j][1] + r[j][3] && r[j][1] < r[i][1] + r[i][3]) {
                     say("overlap " + com.tempestwings.HudOverlay.NAMES[j] + " / " + com.tempestwings.HudOverlay.NAMES[i]);
                     return false;
@@ -149,7 +152,7 @@ public class SmokeTest implements FabricClientGameTest {
     }
 
     private void hud(ClientGameTestContext ctx) {
-        ctx.runOnClient(mc -> java.util.Arrays.fill(WingConfig.hudOn, true));
+        ctx.runOnClient(mc -> java.util.Arrays.fill(WingConfig.hudOn, 0, 9, true));
         ctx.getInput().holdKey(o -> o.forwardKey);
         ctx.getInput().holdKey(o -> o.attackKey);
         ctx.waitTicks(5);
@@ -468,27 +471,19 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.takeScreenshot("m0_after_touch");
         ctx.runOnClient(mc -> WingConfig.textShadow = shadow);
 
-        // the HUD editor without a wheel: the + button resizes
-        int size = ctx.computeOnClient(mc -> WingConfig.hudScalePct);
+        // the HUD editor without a wheel: pulling a widget's corner resizes it
         ctx.setScreen(() -> new com.tempestwings.HudEditScreen(null));
         ctx.waitTicks(5);
-        double[] plus = ctx.computeOnClient(mc -> {
-            try {
-                var m = com.tempestwings.HudEditScreen.class.getDeclaredMethod("buttonX", int.class);
-                m.setAccessible(true);
-                double scale = mc.getWindow().getScaleFactor();
-                return new double[] {((int) m.invoke(mc.currentScreen, 2) + 14) * scale,
-                        (mc.currentScreen.height / 2 + 14) * scale};
-            } catch (ReflectiveOperationException e) {
-                throw new AssertionError(e);
-            }
-        });
-        ctx.getInput().setCursorPos(plus[0], plus[1]);
-        ctx.waitTicks(3);
-        ctx.getInput().pressMouse(0);
-        ctx.waitTicks(3);
-        check(WingConfig.hudScalePct == Math.min(200, size + 10), "the + button resizes the HUD");
-        ctx.runOnClient(mc -> WingConfig.hudScalePct = size);
+        check(ctx.computeOnClient(mc -> {
+            var screen = mc.currentScreen;
+            tapWidget(mc, 0);
+            double x = com.tempestwings.HudOverlay.x(mc, 0) + com.tempestwings.HudOverlay.width(mc, 0);
+            double y = com.tempestwings.HudOverlay.y(mc, 0) + com.tempestwings.HudOverlay.height(mc, 0);
+            dragOn(screen, x, y, x + com.tempestwings.HudOverlay.width(mc, 0), y);
+            boolean grew = WingConfig.hudScale[0] > 150;
+            WingConfig.hudScale[0] = 100;
+            return grew;
+        }), "dragging the corner resizes a widget");
 
         // a release that never arrives (cancelled touch) must not leave a box glued to the next swipe
         check(ctx.computeOnClient(mc -> {
@@ -497,7 +492,9 @@ public class SmokeTest implements FabricClientGameTest {
             s.mouseClicked(leftClick(com.tempestwings.HudOverlay.x(mc, 0) + 2, com.tempestwings.HudOverlay.y(mc, 0) + 2), false);
             s.mouseClicked(leftClick(s.width - 3, s.height - 3), false);
             s.mouseDragged(leftClick(s.width / 2.0, 20), 1, 1);
-            return WingConfig.hudX[0] == x;
+            boolean stayed = WingConfig.hudX[0] == x;
+            s.mouseReleased(leftClick(s.width / 2.0, 20));
+            return stayed;
         }), "a press with no release does not drag on the next swipe");
 
         // a box dropped under the buttons stays reachable: the buttons move instead
@@ -520,9 +517,130 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.runOnClient(mc -> com.tempestwings.HudOverlay.resetPositions());
         ctx.setScreen(() -> null);
         ctx.runOnClient(mc -> WingConfig.save());
+        editor(ctx);
         looks(ctx);
         studio(ctx);
         cosmetics(ctx);
+    }
+
+    private static void tapWidget(net.minecraft.client.MinecraftClient mc, int i) {
+        double x = com.tempestwings.HudOverlay.x(mc, i) + 2;
+        double y = com.tempestwings.HudOverlay.y(mc, i) + 2;
+        mc.currentScreen.mouseClicked(leftClick(x, y), false);
+        mc.currentScreen.mouseReleased(leftClick(x, y));
+    }
+
+    private static void dragOn(net.minecraft.client.gui.screen.Screen s, double x, double y, double toX, double toY) {
+        s.mouseClicked(leftClick(x, y), false);
+        s.mouseDragged(leftClick(toX, toY), toX - x, toY - y);
+        s.mouseReleased(leftClick(toX, toY));
+    }
+
+    private static Object editorCall(Object screen, String name, Class<?>[] types, Object... args) {
+        try {
+            var m = com.tempestwings.HudEditScreen.class.getDeclaredMethod(name, types);
+            m.setAccessible(true);
+            return m.invoke(screen, args);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Presses a toolbar button: 0 Add, 1 Edit, 2 Layouts, 4 Undo, 5 Redo. */
+    private static void toolbar(net.minecraft.client.MinecraftClient mc, int i) {
+        int[] b = (int[]) editorCall(mc.currentScreen, "buttonBox", new Class<?>[] {int.class}, i);
+        mc.currentScreen.mouseClicked(leftClick(b[0] + b[2] / 2.0, b[1] + b[3] / 2.0), false);
+        mc.currentScreen.mouseReleased(leftClick(b[0] + b[2] / 2.0, b[1] + b[3] / 2.0));
+    }
+
+    /** The HUD editor: move and undo, several at once, the panels, saved layouts and the Keystrokes themes. */
+    private void editor(ClientGameTestContext ctx) {
+        ctx.runOnClient(mc -> {
+            java.util.Arrays.fill(WingConfig.hudOn, false);
+            WingConfig.hudOn[0] = WingConfig.hudOn[1] = WingConfig.hudOn[9] = true;
+            WingConfig.resetHud();
+            WingConfig.hudOn[0] = WingConfig.hudOn[1] = WingConfig.hudOn[9] = true;
+            com.tempestwings.HudOverlay.resetPositions();
+            WingConfig.hudLayouts.clear();
+        });
+        ctx.setScreen(() -> new com.tempestwings.HudEditScreen(null));
+        ctx.waitTicks(5);
+
+        String moved = ctx.computeOnClient(mc -> {
+            int x = com.tempestwings.HudOverlay.x(mc, 0);
+            int y = com.tempestwings.HudOverlay.y(mc, 0);
+            dragOn(mc.currentScreen, x + 2, y + 2, x + 122, y + 62);
+            int movedX = WingConfig.hudX[0];
+            toolbar(mc, 4);
+            int undone = WingConfig.hudX[0];
+            toolbar(mc, 5);
+            return (movedX != x) + " " + (undone == x) + " " + (WingConfig.hudX[0] == movedX);
+        });
+        check(moved.equals("true true true"), "a drag moves a widget and is one undo step (" + moved + ")");
+        ctx.waitTicks(3);
+        ctx.takeScreenshot("e1_selected");
+
+        ctx.runOnClient(mc -> {
+            var s = mc.currentScreen;
+            dragOn(s, s.width - 2, s.height - 2, 1, 1);
+        });
+        ctx.runOnClient(mc -> toolbar(mc, 1));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("e2_inspector_several");
+        check(ctx.computeOnClient(mc -> {
+            editorCall(mc.currentScreen, "align", new Class<?>[] {int.class}, 2);
+            return WingConfig.hudY[0] == WingConfig.hudY[1] && WingConfig.hudY[1] == WingConfig.hudY[9];
+        }), "a box drawn over the screen chooses every widget, and Align Top lines them up");
+
+        ctx.runOnClient(mc -> toolbar(mc, 0));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("e3_library");
+        ctx.runOnClient(mc -> toolbar(mc, 2));
+        ctx.runOnClient(mc -> editorCall(mc.currentScreen, "saveLayout", new Class<?>[0]));
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("e4_layouts");
+        check(ctx.computeOnClient(mc -> {
+            int x = WingConfig.hudX[0];
+            WingConfig.save();
+            WingConfig.load();
+            boolean kept = WingConfig.hudLayouts.size() == 1 && WingConfig.hudX[0] == x;
+            WingConfig.hudX[0] = x + 40;
+            editorCall(mc.currentScreen, "loadLayout", new Class<?>[] {int.class}, 0);
+            boolean back = WingConfig.hudX[0] == x;
+            WingConfig.hudLayouts.add(new String[] {"Broken", "not a layout"});
+            editorCall(mc.currentScreen, "loadLayout", new Class<?>[] {int.class}, 1);
+            return kept && back && WingConfig.hudX[0] == x;
+        }), "a saved layout survives a reload, loads again, and a damaged one changes nothing");
+
+        // Keystrokes: its own settings, then in the world with keys held, in two themes
+        ctx.runOnClient(mc -> {
+            editorCall(mc.currentScreen, "builtIn", new Class<?>[] {int.class}, 0);
+            WingConfig.hudOn[0] = WingConfig.hudOn[1] = WingConfig.hudOn[9] = true;
+            com.tempestwings.HudOverlay.place(mc, 9);
+            mc.currentScreen.mouseClicked(leftClick(mc.currentScreen.width - 2, mc.currentScreen.height - 2), false);
+            mc.currentScreen.mouseReleased(leftClick(mc.currentScreen.width - 2, mc.currentScreen.height - 2));
+            tapWidget(mc, 9);
+            toolbar(mc, 1);
+        });
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("e5_keystrokes_settings");
+        ctx.setScreen(() -> null);
+        for (int theme : new int[] {3, 4}) {
+            ctx.runOnClient(mc -> WingConfig.ksTheme = theme);
+            ctx.getInput().holdKey(o -> o.forwardKey);
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("e6_keystrokes_theme_" + theme);
+            ctx.getInput().releaseKey(o -> o.forwardKey);
+        }
+        ctx.runOnClient(mc -> {
+            WingConfig.ksTheme = 0;
+            WingConfig.hudLayouts.clear();
+            java.util.Arrays.fill(WingConfig.hudOn, false);
+            WingConfig.hudOn[0] = true;
+            WingConfig.resetHud();
+            WingConfig.hudOn[0] = true;
+            com.tempestwings.HudOverlay.resetPositions();
+        });
     }
 
     /** The F10 + 1 menu: category tabs, a card's switch, its settings, a swipe over the cards, two themes. */

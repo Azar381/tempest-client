@@ -156,6 +156,7 @@ jobs:
               "Kits", "Totems", "mixin/ItemModelManagerMixin",
               "SkyFx", "FxMath", "BgImages", "Lang", "CustomWings", "ItemFx", "MixinProof",
               "Materials", "MaterialLayer", "OutlineFx", "mixin/BlockOutlineMixin",
+              "HudModel", "Keystrokes", "HudEditScreen",
               "mixin/MouseMixin", "mixin/SkyRenderingMixin", "mixin/CloudRendererMixin", "mixin/FogRendererMixin",
               "mixin/HeldItemRendererMixin", "mixin/ItemEntityRendererMixin", "mixin/ItemStackMixin"
           ]

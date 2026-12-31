@@ -1637,9 +1637,11 @@ public class WingsScreen extends ScaledScreen {
             navY[i] += slide;
         }
 
-        drawBackground(ctx);
-        MaterialLayer.backdrop(ctx, width, height, anim);
-        Ui.ambient(ctx, width, height, anim);
+        if (backdrops()) {
+            drawBackground(ctx);
+            MaterialLayer.backdrop(ctx, width, height, anim);
+            Ui.ambient(ctx, width, height, anim);
+        }
         // the panel pops up from slightly smaller as it opens
         float pop = 0.94f + 0.06f * anim;
         ctx.getMatrices().pushMatrix();
@@ -1659,7 +1661,9 @@ public class WingsScreen extends ScaledScreen {
             float solid = Math.max(0.68f, Math.min(WingConfig.guiOpacity, 0.82f));
             rad = Math.max(rad, 10);
             Ui.pane(ctx, px, py, pw, ph, rad, solid, anim);
-            Ui.pane(ctx, px + 4, column()[0], railW, column()[1], rad - 2, 0.30f, anim);
+            if (railW > 0) {
+                Ui.pane(ctx, px + 4, column()[0], railW, column()[1], rad - 2, 0.30f, anim);
+            }
         } else if (style == 4) {
             // neon: the accent glows around the edge
             for (int i = 4; i >= 1; i--) {
@@ -1682,12 +1686,15 @@ public class WingsScreen extends ScaledScreen {
             ctx.fill(px + rad, py, px + pw - rad, py + 1, Ui.alpha(0xFFFFFF, 0.45f));
         }
         // charcoal rail, separated by a hairline
-        if (!glass) {
+        if (!glass && railW > 0) {
             rrect(ctx, px + 4, column()[0], railW, column()[1], Math.max(2, rad - 2),
                     liquid ? Ui.alpha(0xFFFFFF, 0.06f) : (panelA << 24) | (th[1] & 0xFFFFFF));
         }
         MaterialLayer.surface(ctx, px, py, pw, ph, rad, anim);
-        ctx.fill(contentLeft - 9, column()[0] + 4, contentLeft - 8, column()[0] + column()[1] - 4, c(Ui.alpha(0xFFFFFF, 0.05f)));
+        if (railW > 0) {
+            ctx.fill(contentLeft - 9, column()[0] + 4, contentLeft - 8, column()[0] + column()[1] - 4,
+                    c(Ui.alpha(0xFFFFFF, 0.05f)));
+        }
 
         alphaScale = 1f;
         drawChrome(ctx, mouseX, mouseY, th, acc);
@@ -1801,7 +1808,7 @@ public class WingsScreen extends ScaledScreen {
 
     private static final int OPTION_H = 14;
 
-    private void openDropdown(Choice ch, int x, int pillY, int w) {
+    void openDropdown(Choice ch, int x, int pillY, int w) {
         int n = ch.names.get().size();
         int shown = Math.min(n, 8);
         int h = shown * OPTION_H + 4;
@@ -2074,6 +2081,11 @@ public class WingsScreen extends ScaledScreen {
                 ctx.fill(cx - half, cy + dy, cx + half, cy + dy + 4, col);
             }
         }
+    }
+
+    /** Whether the menu paints its own world behind the panel; the HUD editor needs the real one. */
+    boolean backdrops() {
+        return true;
     }
 
     // ---------------------------------------------------------------- materials, block outline, particle aura

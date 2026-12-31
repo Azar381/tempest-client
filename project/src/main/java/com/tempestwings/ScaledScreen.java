@@ -22,9 +22,14 @@ abstract class ScaledScreen extends Screen {
     /** Re-read every time, so a changed setting or a resized window applies at once. */
     private void fit() {
         var window = MinecraftClient.getInstance().getWindow();
-        scale = UiMath.scale(WingConfig.uiScalePct, window.getScaledWidth(), window.getScaledHeight());
+        scale = scaled() ? UiMath.scale(WingConfig.uiScalePct, window.getScaledWidth(), window.getScaledHeight()) : 1f;
         width = (int) Math.ceil(window.getScaledWidth() / scale);
         height = (int) Math.ceil(window.getScaledHeight() / scale);
+    }
+
+    /** False for a screen whose coordinates must be the game's own, like the HUD editor. */
+    boolean scaled() {
+        return true;
     }
 
     @Override

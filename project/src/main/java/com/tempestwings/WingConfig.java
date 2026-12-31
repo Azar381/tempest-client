@@ -123,14 +123,70 @@ public final class WingConfig {
     public static String camSequence = CameraPath.DEFAULT_TEXT;
 
     // ---- HUD (FPS, coordinates, speed): on/off and position in GUI-scaled pixels ----
-    public static final boolean[] hudOn = new boolean[9];
-    public static final int[] hudX = {6, 6, 6, 6, 6, 6, 6, 6, 6};
-    public static final int[] hudY = {6, 20, 34, 48, 62, 76, 90, 138, 158};
+    private static final int HUDS = HudOverlay.NAMES.length;
+    public static final boolean[] hudOn = new boolean[HUDS];
+    /** -1: never positioned; the widget takes the first free spot when it is first shown. */
+    public static final int[] hudX = new int[HUDS];
+    public static final int[] hudY = new int[HUDS];
+    public static final int[] hudScale = new int[HUDS];
+    public static final boolean[] hudLock = new boolean[HUDS];
+    public static final int[] hudOrder = new int[HUDS];
+    public static final HudModel.Look[] hudLook = new HudModel.Look[HUDS];
+    /** The screen size the positions were made on, so they can follow the edges when it changes. */
+    public static int hudRefW;
+    public static int hudRefH;
+    /** Editor snapping: 0 off, 1 guides, 2 guides and grid. */
+    public static int hudSnap = 1;
+    public static int hudListMax = 12;
+    /** Saved HUD layouts, {name, data}. Resetting settings leaves them alone. */
+    public static final java.util.List<String[]> hudLayouts = new java.util.ArrayList<>();
+
+    // ---- Keystrokes widget: its own look, untouched by client themes ----
+    public static int ksTheme = 1;
+    public static int ksKey = 18;
+    public static int ksGap = 2;
+    public static int ksRadius = 3;
+    public static int ksPanelAlpha = 60;
+    public static int ksFont = 100;
+    public static boolean ksMove = true;
+    public static boolean ksMouse = true;
+    public static boolean ksSpace = true;
+    public static boolean ksSprint = true;
+    public static boolean ksAnimate = true;
+    public static boolean ksBorder = false;
+    public static boolean ksGlow = false;
+    public static int ksPanel = 0x0B0B0F;
+    public static int ksIdle = 0x20202A;
+    public static int ksDown = 0xE3263A;
+    public static int ksIdleText = 0xD8D8E0;
+    public static int ksDownText = 0xFFFFFF;
+    public static int ksBorderRgb = 0xE3263A;
+
     /** Size of every HUD box in percent. */
     public static int hudScalePct = 100;
 
     static {
-        hudOn[0] = true;
+        resetHud();
+    }
+
+    /** All widgets back to their starting state (only FPS shown). */
+    static void resetHud() {
+        for (int i = 0; i < HUDS; i++) {
+            hudOn[i] = i == 0;
+            hudX[i] = i < 9 ? 6 : -1;
+            hudY[i] = i < 9 ? defaultHudY(i) : -1;
+            hudScale[i] = 100;
+            hudLock[i] = false;
+            hudOrder[i] = 0;
+            hudLook[i] = new HudModel.Look();
+        }
+        hudRefW = 0;
+        hudRefH = 0;
+    }
+
+    /** The live layout: changing what it holds changes the HUD. */
+    static HudModel.Layout hudLayout() {
+        return new HudModel.Layout(hudOn, hudX, hudY, hudScale, hudLock, hudOrder, hudLook);
     }
 
     // ---- combat / movement effects (client-side particles, cosmetic) ----
@@ -652,9 +708,48 @@ public final class WingConfig {
         hudScalePct = num(p, "hudScalePct", 100, 50, 200);
         for (int i = 0; i < hudOn.length; i++) {
             hudOn[i] = bool(p, "hudOn" + i, i == 0);
-            hudX[i] = num(p, "hudX" + i, 6, 0, 10000);
-            hudY[i] = num(p, "hudY" + i, defaultHudY(i), 0, 10000);
+            hudX[i] = num(p, "hudX" + i, i < 9 ? 6 : -1, -1, 10000);
+            hudY[i] = num(p, "hudY" + i, i < 9 ? defaultHudY(i) : -1, -1, 10000);
+            hudScale[i] = num(p, "hudScale" + i, 100, 50, 300);
+            hudLock[i] = bool(p, "hudLock" + i, false);
+            hudOrder[i] = num(p, "hudOrder" + i, 0, -1000, 1000);
+            hudLook[i] = new HudModel.Look();
+            hudLook[i].decode(p.getProperty("hudLook" + i, ""));
         }
+        hudRefW = num(p, "hudRefW", 0, 0, 10000);
+        hudRefH = num(p, "hudRefH", 0, 0, 10000);
+        hudSnap = num(p, "hudSnap", 1, 0, 2);
+        hudListMax = num(p, "hudListMax", 12, 3, 30);
+        int layouts = num(p, "hudLayouts", -1, -1, 16);
+        if (layouts >= 0) { // a file without the key (an old profile) keeps the layouts that are there
+            hudLayouts.clear();
+            for (int i = 0; i < layouts; i++) {
+                String name = p.getProperty("hudLayout" + i + ".name", "");
+                String data = p.getProperty("hudLayout" + i + ".data", "");
+                if (!name.isEmpty() && !data.isEmpty()) {
+                    hudLayouts.add(new String[] {name, data});
+                }
+            }
+        }
+        ksTheme = num(p, "ksTheme", 1, 0, 6);
+        ksKey = num(p, "ksKey", 18, 12, 30);
+        ksGap = num(p, "ksGap", 2, 0, 6);
+        ksRadius = num(p, "ksRadius", 3, 0, 10);
+        ksPanelAlpha = num(p, "ksPanelAlpha", 60, 0, 100);
+        ksFont = num(p, "ksFont", 100, 50, 150);
+        ksMove = bool(p, "ksMove", true);
+        ksMouse = bool(p, "ksMouse", true);
+        ksSpace = bool(p, "ksSpace", true);
+        ksSprint = bool(p, "ksSprint", true);
+        ksAnimate = bool(p, "ksAnimate", true);
+        ksBorder = bool(p, "ksBorder", false);
+        ksGlow = bool(p, "ksGlow", false);
+        ksPanel = colour(p, "ksPanel", 0x0B0B0F);
+        ksIdle = colour(p, "ksIdle", 0x20202A);
+        ksDown = colour(p, "ksDown", 0xE3263A);
+        ksIdleText = colour(p, "ksIdleText", 0xD8D8E0);
+        ksDownText = colour(p, "ksDownText", 0xFFFFFF);
+        ksBorderRgb = colour(p, "ksBorderRgb", 0xE3263A);
     }
 
     /** Back to factory settings (the wings stay summoned or not, as they were). */
@@ -840,11 +935,28 @@ public final class WingConfig {
         winStyle = 0;
         menuSize = 1;
         hudScalePct = 100;
-        for (int i = 0; i < hudOn.length; i++) {
-            hudOn[i] = i == 0;
-            hudX[i] = 6;
-            hudY[i] = defaultHudY(i);
-        }
+        resetHud();
+        hudSnap = 1;
+        hudListMax = 12;
+        ksTheme = 1;
+        ksKey = 18;
+        ksGap = 2;
+        ksRadius = 3;
+        ksPanelAlpha = 60;
+        ksFont = 100;
+        ksMove = true;
+        ksMouse = true;
+        ksSpace = true;
+        ksSprint = true;
+        ksAnimate = true;
+        ksBorder = false;
+        ksGlow = false;
+        ksPanel = 0x0B0B0F;
+        ksIdle = 0x20202A;
+        ksDown = 0xE3263A;
+        ksIdleText = 0xD8D8E0;
+        ksDownText = 0xFFFFFF;
+        ksBorderRgb = 0xE3263A;
         save();
     }
 
@@ -856,7 +968,7 @@ public final class WingConfig {
 
     // slot 6 (WASD keycaps) is 44 high, so slot 7 starts below it
     private static int defaultHudY(int i) {
-        return i == 7 ? 138 : i == 8 ? 158 : 6 + 14 * i;
+        return i == 7 ? 138 : i == 8 ? 158 : 6 + 14 * i; // the first nine widgets
     }
 
     private static boolean bool(Properties p, String key, boolean def) {
@@ -1081,7 +1193,39 @@ public final class WingConfig {
             p.setProperty("hudOn" + i, Boolean.toString(hudOn[i]));
             p.setProperty("hudX" + i, Integer.toString(hudX[i]));
             p.setProperty("hudY" + i, Integer.toString(hudY[i]));
+            p.setProperty("hudScale" + i, Integer.toString(hudScale[i]));
+            p.setProperty("hudLock" + i, Boolean.toString(hudLock[i]));
+            p.setProperty("hudOrder" + i, Integer.toString(hudOrder[i]));
+            p.setProperty("hudLook" + i, hudLook[i].encode());
         }
+        p.setProperty("hudRefW", Integer.toString(hudRefW));
+        p.setProperty("hudRefH", Integer.toString(hudRefH));
+        p.setProperty("hudSnap", Integer.toString(hudSnap));
+        p.setProperty("hudListMax", Integer.toString(hudListMax));
+        p.setProperty("hudLayouts", Integer.toString(hudLayouts.size()));
+        for (int i = 0; i < hudLayouts.size(); i++) {
+            p.setProperty("hudLayout" + i + ".name", hudLayouts.get(i)[0]);
+            p.setProperty("hudLayout" + i + ".data", hudLayouts.get(i)[1]);
+        }
+        p.setProperty("ksTheme", Integer.toString(ksTheme));
+        p.setProperty("ksKey", Integer.toString(ksKey));
+        p.setProperty("ksGap", Integer.toString(ksGap));
+        p.setProperty("ksRadius", Integer.toString(ksRadius));
+        p.setProperty("ksPanelAlpha", Integer.toString(ksPanelAlpha));
+        p.setProperty("ksFont", Integer.toString(ksFont));
+        p.setProperty("ksMove", Boolean.toString(ksMove));
+        p.setProperty("ksMouse", Boolean.toString(ksMouse));
+        p.setProperty("ksSpace", Boolean.toString(ksSpace));
+        p.setProperty("ksSprint", Boolean.toString(ksSprint));
+        p.setProperty("ksAnimate", Boolean.toString(ksAnimate));
+        p.setProperty("ksBorder", Boolean.toString(ksBorder));
+        p.setProperty("ksGlow", Boolean.toString(ksGlow));
+        p.setProperty("ksPanel", String.format("%06X", ksPanel));
+        p.setProperty("ksIdle", String.format("%06X", ksIdle));
+        p.setProperty("ksDown", String.format("%06X", ksDown));
+        p.setProperty("ksIdleText", String.format("%06X", ksIdleText));
+        p.setProperty("ksDownText", String.format("%06X", ksDownText));
+        p.setProperty("ksBorderRgb", String.format("%06X", ksBorderRgb));
         // write next to the file, then swap it in: a crash mid-write must not leave half a config behind
         Path tmp = target.resolveSibling(target.getFileName() + ".tmp");
         try {
