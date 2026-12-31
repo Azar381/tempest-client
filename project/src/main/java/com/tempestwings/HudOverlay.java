@@ -340,7 +340,7 @@ public final class HudOverlay {
     }
 
     /** Gives a widget that was never positioned the first spot clear of the ones already on screen. */
-    static void place(MinecraftClient mc, int i) {
+    public static void place(MinecraftClient mc, int i) {
         if (WingConfig.hudX[i] >= 0) {
             return;
         }

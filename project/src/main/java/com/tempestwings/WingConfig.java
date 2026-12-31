@@ -170,7 +170,7 @@ public final class WingConfig {
     }
 
     /** All widgets back to their starting state (only FPS shown). */
-    static void resetHud() {
+    public static void resetHud() {
         for (int i = 0; i < HUDS; i++) {
             hudOn[i] = i == 0;
             hudX[i] = i < 9 ? 6 : -1;
