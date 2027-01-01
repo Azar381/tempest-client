@@ -2014,7 +2014,7 @@ public class WingsScreen extends ScaledScreen {
             Ui.Glass g = Ui.GLASSES[l.variant()];
             int base = liquid ? g.tint() : l.bg();
             int panel = liquid ? g.depth() : l.panel();
-            int mark = liquid ? g.accent() : Ui.ACCENTS[l.accent()];
+            int mark = liquid ? g.accent() : l.accent() < Ui.ACCENTS.length ? Ui.ACCENTS[l.accent()] : l.accentRgb();
             int rim = liquid ? g.rim() : 0x5A5A68;
             int[] b = lookCard(p, i);
             boolean hover = inContent && inside(mx, my, b[0], b[1], b[2], b[3]);
