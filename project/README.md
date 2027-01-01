@@ -17,7 +17,7 @@ one menu.
 | Default | Action | Rebind |
 |---|---|---|
 | F10 (tap) | Open the menu (it opens when you release the key) | Menu > Settings, or Options > Controls |
-| F10 + 1 | Open the quick panel. Hotbar slot 1 is not selected | follows the F10 binding; the 1 is fixed |
+| F10 + 1 | Open the studio menu. Hotbar slot 1 is not selected | follows the F10 binding; the 1 is fixed |
 | Right Ctrl | Open the menu (second key) | same |
 | R | Summon / dismiss wings (with the reveal) | same |
 | V | Next wing style | same |
@@ -30,11 +30,12 @@ one menu.
 | F9 | Recording: start / stop | same |
 
 Keys you already rebound keep their binding (Minecraft stores it in `options.txt`). F10 and Right Ctrl also close the
-menu and the quick panel.
+menu and the studio menu.
 
-## Quick panel
-A second, one-screen interface: every module as a switch (hover for its description) and buttons for the full menu,
-HUD editor, summon bot, remove bots and stop camera.
+## Studio menu (F10 + 1)
+A second, complete menu: category tabs (All, Textures, Combat, Visuals, Player, Training, More, Theme), a list of
+modules with switches, the chosen module's settings, and search. Bottom buttons: Menu, Edit HUD, Add bot, Drop bot,
+Stop cam.
 
 ## Menu pages
 Six pages: Combat - Training - Visuals - Textures - Player - Settings. Type in the search box to find any setting.
@@ -54,7 +55,7 @@ and three profiles. "Reset all settings" restores the defaults and leaves statis
 
 The **Liquid Glass theme** (the default) has sixteen colours: Crimson, Arctic, Aurora, Amethyst, Emerald, Rose,
 Sunset, Pearl, Smoke, Sakura, Ocean, Lava, Forest, Midnight, Candy and Gold, each in four finishes: Frosted, Clear,
-Neon and Flow (which drifts to the next colour and back). Tap a colour to wear it. It covers the menu, quick panel,
+Neon and Flow (which drifts to the next colour and back). Tap a colour to wear it. It covers the menu, studio menu,
 HUD editor, HUD boxes and exercise overlay. Blur can be switched off; its strength follows the game's Menu Background
 Blur setting. Reduced animation stops the motion.
 
@@ -144,12 +145,60 @@ restored when a shot ends.
   All of them fade back to the normal camera (about 0.4 s for an interrupt).
 
 ## HUD
-Nine boxes: FPS, Coordinates, Speed, Ping, CPS (left | right), Game time, WASD keys, Mouse buttons, Attack/use keys.
-CPS and Mouse buttons count physical mouse clicks; Attack/use keys counts presses of those key bindings however they
-are bound. HUD page >
-Edit layout (or the quick panel): drag to move, right-click to show or hide, scroll to resize all (50-200 %), hover
-for the element name. Positions are saved and kept on screen if the window gets smaller. Ping is 0 in singleplayer
-because there is no network latency to report.
+Twenty widgets in five library groups:
+- **Performance**: FPS, Ping
+- **World**: Coordinates, Speed, Game time (real clock), World time, Dimension, Server, Compass
+- **Input**: CPS, WASD keys, Mouse buttons, Attack/use keys, Keystrokes
+- **Client**: Module list, Keybinds, Session, Status
+- **Player**: Held item, Hunger
+
+CPS and Mouse buttons count physical mouse clicks. Attack/use keys counts presses of those bindings however they are
+bound. Ping is 0 in singleplayer.
+
+### HUD editor
+Open it from Player > HUD or with **Edit HUD** in the studio menu.
+- Drag to move. Drag the corner to resize (uniform scale; no separate width and height). Saved positions are kept on
+  screen when the window gets smaller.
+- **Multi**, or a box dragged over empty space, selects several widgets. Align and distribute are in the Edit panel.
+- The snap button cycles Snap off, Guides and Grid. **Undo** / **Redo** keep 50 steps.
+- The Edit panel holds visibility, lock, size, layer order, per-widget style, copy / paste style and reset. The same
+  actions are in the right-click menu. Touch has no right-click: use the Edit panel.
+
+| Key in the editor | Action |
+|---|---|
+| Arrows | Nudge 1 px (Shift: 10 px) |
+| Ctrl+Z | Undo |
+| Ctrl+Y or Ctrl+Shift+Z | Redo |
+| Ctrl+C / Ctrl+V | Copy / paste style |
+| Delete or Backspace | Hide the chosen widgets |
+| Escape | Close the context menu, then the panel, then the editor |
+
+### Layouts
+Built in: Default, Corners, Minimal. To save your own, type a name in the Layouts panel and press Save. Saved layouts
+can be loaded, renamed and deleted (second tap confirms).
+
+### Keystrokes widget
+Themes: Follow HUD Theme, Tempest Red, Minimal Monochrome, Frosted Glass, Neon Edge, Soft Gradient, Custom. Custom
+sets panel, key, letter and border colours, plus glow. All themes: choose the keys shown, key size, spacing, corners,
+panel opacity, letter size and press animation.
+
+## Themes
+Settings > Themes.
+- **Looks** (presets): Tempest Classic, Frosted Glass, Dark Aurora, Liquid Surface, Deep Mist, Minimal Monochrome.
+- **Theme maker**: save the current look under a name, duplicate, rename, delete (second tap). Saved themes are kept
+  across a restart and across "Reset all settings".
+- **Colour rows**: drag the colour field and hue strip, type a hex code after tapping the code, or tap one of ten
+  swatches.
+
+## Menu materials, block outline and aura (Visuals page)
+- **Materials**: Aurora, Classic Mist, Deep Mist, Fog, Glass, Granite, Liquid metal, Portoro, Starfield, Water, Fluid,
+  or Off. Drawn on the backdrop, panel or both, with colour, intensity, speed, opacity, scale, distortion, grain, depth
+  and highlight controls.
+- **Material effects**: colour fringes, glitch, pixelate, rainbow, wave. They change the menu material only, never the
+  game view.
+- **Block outline**: colour, second colour, opacity, thickness, face fill, animation. Only the block you look at, never
+  through walls. The game's high contrast outline setting takes priority.
+- **Particle aura**: Bloom, Spark, Mist, Smoke or Streak, with colour, size, rate, speed and lifetime.
 
 ## Visuals page: items
 Held and dropped items, all client side, drawing only (the stack itself is never changed).
@@ -312,7 +361,7 @@ Tiers LT5 to HT1 and eight modes. Modes, techniques and round rules are in the
 ## Build
 Java 21 and internet (first build downloads Minecraft and Fabric).
 
-    ./gradlew build        # build/libs/tempest-client-1.6.0-beta.jar
+    ./gradlew build        # build/libs/tempest-client-1.8.0-beta.jar
     ./gradlew runClient
 
 Fabric Loom 1.14.10 with Gradle 9.2.0 (pinned in `gradle/wrapper`). GitHub Actions (`.github/workflows/build.yml`)
@@ -328,7 +377,9 @@ smoke test in `smoke/` and boots a dedicated server with the mod.
 - CI is a software-rendered test machine. It says nothing about frame rates or how anything feels to play.
 
 ## Known limitations
-- Version 1.6.0-beta is built and tested by CI only. **It has not been tested in game by a person**, or on a phone or
+- No Kawase blur: the menu uses the game's own blur.
+- No TPS widget: the client is not told the server's tick rate.
+- Version 1.8.0-beta is built and tested by CI only. **It has not been tested in game by a person**, or on a phone or
   any other physical device.
 - No sound in recordings, no MP4, no video editing.
 - No frame rates were measured.
@@ -346,7 +397,7 @@ smoke test in `smoke/` and boots a dedicated server with the mod.
 
 ## Manual test checklist
 1. The game starts with no mixin or registration errors in `latest.log`.
-2. F10 opens the menu; F10 + 1 opens the quick panel and keeps your hotbar slot; Right Ctrl opens the menu.
+2. F10 opens the menu; F10 + 1 opens the studio menu and keeps your hotbar slot; Right Ctrl opens the menu.
 3. Liquid Glass: preview and pick several of the sixteen colours and each finish, restart, confirm it stays. Try Obsidian, Graphite and Ash again.
 4. Save my inventory, clear it, Give kit: everything is back, enchantments included. Summon with Copy my gear.
 5. Bot: each mode at a low, middle and high tier. Watch Elytra + Mace take off and land, indoors and outside.
@@ -360,3 +411,6 @@ smoke test in `smoke/` and boots a dedicated server with the mod.
 13. Record, stop, play the file. Resize the window while recording. Quit while recording: the file must still play.
 14. Dedicated server: operator and non-operator, a second player nearby, leaving mid-fight.
 15. With Sodium, Sodium Extra and Iris (with and without a shader pack).
+16. HUD editor by touch: drag, corner resize, Multi, Align, Undo, save and load a layout.
+17. Theme maker: save, rename, delete, restart. Type a hex code and tap swatches with the on-screen keyboard.
+18. Materials and effects: readability and smoothness on your device.

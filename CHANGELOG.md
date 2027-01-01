@@ -4,6 +4,22 @@ Notable project changes are documented here.
 
 The project has not yet published a verified stable release.
 
+## 1.8.0-beta (unreleased)
+
+Built and tested by CI. Not yet tried by a person on a touch screen or a phone.
+
+### Added
+- Theme presets, a theme maker, typed hex codes and colour swatches.
+- A second complete menu on F10 + 1 (replaces the one-screen quick panel).
+- Eleven menu materials and five material effects, a custom block outline and a particle aura.
+- HUD editor: resize, multi-select, snap and grid, align and distribute, layers, lock and hide, undo and redo,
+  copy and paste style, per-widget style, saved and built-in layouts.
+- Twenty HUD widgets and a Keystrokes widget with its own themes.
+
+### Fixed
+- A drag whose release was lost no longer moves things on the next swipe.
+- HUD boxes no longer hide under the editor toolbar.
+
 ## 1.7.0-beta (unreleased)
 
 Built and tested by CI. Not yet tried by a person on a touch screen or a phone.

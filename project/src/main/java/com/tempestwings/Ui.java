@@ -8,7 +8,7 @@ import net.minecraft.client.gui.DrawContext;
 
 /**
  * The look of every TEMPEST screen: black and charcoal surfaces with one crimson accent, on a 4 px grid.
- * The menu, the quick panel and the HUD editor all draw through these helpers, so the three match.
+ * The menu, the studio menu and the HUD editor all draw through these helpers, so the three match.
  */
 final class Ui {
     private Ui() {}

@@ -2,7 +2,7 @@ package com.tempestwings;
 
 /**
  * The F10 / F10+1 logic: tapping the menu key opens the main menu when it is released; pressing 1 while it is held
- * opens the quick panel instead. Pure state machine, no Minecraft classes.
+ * opens the studio menu instead. Pure state machine, no Minecraft classes.
  */
 public final class MenuChord {
     public enum Action { NONE, PRIMARY, ALTERNATE }

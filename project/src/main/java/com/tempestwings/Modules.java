@@ -7,7 +7,7 @@ import java.util.function.Consumer;
 
 import net.minecraft.client.MinecraftClient;
 
-/** Every on/off module, grouped by category. The Home page and the quick panel list these. */
+/** Every on/off module, grouped by category. The Home page and the studio menu list these. */
 public final class Modules {
     private Modules() {}
 

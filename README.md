@@ -14,7 +14,8 @@ The project currently includes code areas for:
 
 - **Wings and animation** — wing configuration, animation, and a dedicated screen.
 - **Cinematic camera** — camera paths and cinematic camera controls.
-- **HUD customization** — overlay and HUD editing components.
+- **HUD customization** — twenty widgets, an editor with saved layouts, and a Keystrokes widget.
+- **Themes and menu visuals** — presets, theme maker, menu materials and effects, block outline, particle aura.
 - **PvP practice** — practice bot, six training exercises and training statistics.
 - **Visual effects** — crosshair, zoom, world effects, and visual FX.
 - **Recording** — silent Motion JPEG AVI, written by the mod.
@@ -28,7 +29,7 @@ The list above reflects components checked by the repository's build workflow; i
 | Default | Action |
 |---|---|
 | F10 | Open the menu (on release) |
-| F10 + 1 | Open the quick panel |
+| F10 + 1 | Open the studio menu |
 | Right Ctrl | Open the menu |
 | R / V / G / B | Summon wings / next style / reveal / takeoff |
 | F6 / F7 / F8 | Camera orbit / sequence / low angle |
@@ -178,7 +179,7 @@ Please use the repository's issue templates. Include clear reproduction steps an
 ## Project notes
 
 - The Fabric metadata currently uses the internal mod ID `tempestwings`. This is retained intentionally by the current build validation.
-- `project/` is the source of truth. `tempest-client-source.zip` is an older snapshot kept only as a fallback.
+- `project/` is the source of truth. `tempest-client-source.zip` is a copy of it (plus the workflow and smoke test), used only as a fallback.
 - A successful CI build confirms compilation and the checks defined in the workflow; it does **not** replace in-game testing.
 
 ---
