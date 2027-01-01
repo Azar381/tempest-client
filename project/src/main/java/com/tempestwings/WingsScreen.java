@@ -2033,7 +2033,8 @@ public class WingsScreen extends ScaledScreen {
             rrect(ctx, x + w - 26, y + 21, 14, 7, 3, c(0xFF000000 | mark));
             Ui.outline(ctx, x, y, w, b[3], 6, Ui.alpha(kept ? 0xFFFFFF : rim, (kept || hover ? 1f : 0.45f) * a));
             Ui.ripple(ctx, x, y, w, b[3], 0xFFFFFF, a);
-            text(ctx, Ui.fit(textRenderer, l.name(), w - 8), x + 5, y + b[3] - 13, 0xFFF7F8FC);
+            String name = textRenderer.getWidth(l.name()) > w - 8 ? l.name().replace("Monochrome", "Mono") : l.name();
+            text(ctx, Ui.fit(textRenderer, name, w - 8), x + 5, y + b[3] - 13, 0xFFF7F8FC);
         }
     }
 

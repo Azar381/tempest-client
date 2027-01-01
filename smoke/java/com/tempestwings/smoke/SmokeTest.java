@@ -326,7 +326,10 @@ public class SmokeTest implements FabricClientGameTest {
             menuCall(mc.currentScreen, "saveTheme", new Class<?>[] {String.class, com.tempestwings.Looks.class},
                     "Night", com.tempestwings.Looks.PRESETS[2]);
         });
+        openPage(ctx, "SETTINGS"); // scrollTo measures from the top of a page
+        settingsTab(ctx, 0);
         scrollTo(ctx, "Theme maker");
+        ctx.waitTicks(10);
         ctx.takeScreenshot("p10_theme_maker");
         check(ctx.computeOnClient(mc -> {
             var screen = mc.currentScreen;
