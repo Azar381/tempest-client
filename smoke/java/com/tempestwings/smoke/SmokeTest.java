@@ -299,7 +299,22 @@ public class SmokeTest implements FabricClientGameTest {
         ctx.getInput().typeChars("00ff88");
         ctx.waitTicks(3);
         check(ctx.computeOnClient(mc -> WingConfig.accentRgb == 0x00FF88), "a typed colour code is applied");
-        ctx.getInput().setCursorPos(field[0] - (size[1] / 2 - 12) * size[0], field[1] + 34 * size[0]);
+        // the swatches sit below the fold here: scroll them into view, as a person would, before tapping one
+        ctx.runOnClient(mc -> {
+            try {
+                for (String f : new String[] {"scroll", "scrollTarget"}) {
+                    var scroll = com.tempestwings.WingsScreen.class.getDeclaredField(f);
+                    scroll.setAccessible(true);
+                    scroll.setFloat(mc.currentScreen, scroll.getFloat(mc.currentScreen) + 88);
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        });
+        ctx.waitTicks(10);
+        double[] moved = ctx.computeOnClient(mc -> rowAt(mc, "Custom accent"));
+        ctx.takeScreenshot("p6_swatches");
+        ctx.getInput().setCursorPos(moved[0] - (size[1] / 2 - 12) * size[0], moved[1] + 34 * size[0]);
         ctx.waitTicks(3);
         ctx.getInput().pressMouse(0);
         ctx.waitTicks(3);
