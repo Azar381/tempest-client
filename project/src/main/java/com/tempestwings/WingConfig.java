@@ -364,7 +364,7 @@ public final class WingConfig {
     /** The look worn now, so that it can be put back after trying another. */
     public static Looks look() {
         return new Looks("Your look", theme, glassVariant, glassFinish, tintOn, bgRgb, panelRgb, accent, ambient,
-                guiOpacity, blurAmount);
+                guiOpacity, blurAmount, accentRgb);
     }
 
     public static void wear(Looks l) {
@@ -378,13 +378,19 @@ public final class WingConfig {
         ambient = l.ambient();
         guiOpacity = l.opacity();
         blurAmount = l.blur();
+        if (l.accentRgb() >= 0) {
+            accentRgb = l.accentRgb();
+        }
     }
+
+    /** Themes saved in the Theme Maker. Like saved HUD layouts they survive a reset. */
+    public static final List<Looks> userThemes = new ArrayList<>();
 
     /** Whether the settings still are what this preset sets. */
     public static boolean wearing(Looks l) {
         Looks now = look();
         return new Looks(l.name(), now.theme(), now.variant(), now.finish(), now.tint(), now.bg(), now.panel(),
-                now.accent(), now.ambient(), now.opacity(), now.blur()).equals(l);
+                now.accent(), now.ambient(), now.opacity(), now.blur(), l.accentRgb() < 0 ? -1 : now.accentRgb()).equals(l);
     }
 
     // ---- performance: what a profile sets (see applyProfile) ----
@@ -720,6 +726,17 @@ public final class WingConfig {
         hudRefH = num(p, "hudRefH", 0, 0, 10000);
         hudSnap = num(p, "hudSnap", 1, 0, 2);
         hudListMax = num(p, "hudListMax", 12, 3, 30);
+        int themes = num(p, "themes", -1, -1, 12);
+        if (themes >= 0) {
+            userThemes.clear();
+            for (int i = 0; i < themes; i++) {
+                String name = p.getProperty("theme" + i + ".name", "");
+                Looks look = Looks.decode(name, p.getProperty("theme" + i + ".data", ""));
+                if (!name.isEmpty() && look != null) {
+                    userThemes.add(look);
+                }
+            }
+        }
         int layouts = num(p, "hudLayouts", -1, -1, 16);
         if (layouts >= 0) { // a file without the key (an old profile) keeps the layouts that are there
             hudLayouts.clear();
@@ -1202,6 +1219,11 @@ public final class WingConfig {
         p.setProperty("hudRefH", Integer.toString(hudRefH));
         p.setProperty("hudSnap", Integer.toString(hudSnap));
         p.setProperty("hudListMax", Integer.toString(hudListMax));
+        p.setProperty("themes", Integer.toString(userThemes.size()));
+        for (int i = 0; i < userThemes.size(); i++) {
+            p.setProperty("theme" + i + ".name", userThemes.get(i).name());
+            p.setProperty("theme" + i + ".data", userThemes.get(i).encode());
+        }
         p.setProperty("hudLayouts", Integer.toString(hudLayouts.size()));
         for (int i = 0; i < hudLayouts.size(); i++) {
             p.setProperty("hudLayout" + i + ".name", hudLayouts.get(i)[0]);

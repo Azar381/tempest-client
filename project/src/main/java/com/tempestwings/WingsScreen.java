@@ -259,7 +259,7 @@ public class WingsScreen extends ScaledScreen {
 
         @Override
         int height() {
-            return 72;
+            return 88;
         }
 
         float[] value() {
@@ -543,6 +543,13 @@ public class WingsScreen extends ScaledScreen {
     private Bind listening;
     String search = "";
     boolean searchFocused;
+    /** What the keyboard is writing into: a colour row, {@link #NAME}, or null. */
+    Object typing;
+    String typed = "";
+    static final Object NAME = new Object();
+    String themeName = "";
+    private String armed = "";
+    private long armedAt;
     private boolean packsDirty;
     private String hint;
     /** What a finger (or the held button) is doing: undecided until it moves, so a swipe never flips a setting. */
@@ -1325,7 +1332,7 @@ public class WingsScreen extends ScaledScreen {
                 .thenComparingInt(Enum::ordinal));
     }
 
-    private static void say(String message) {
+    static void say(String message) {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player != null) {
             mc.player.sendMessage(Text.literal(message), true);
@@ -1410,6 +1417,9 @@ public class WingsScreen extends ScaledScreen {
             List<Row> tab = new ArrayList<>();
             tab.add(tabs);
             tab.addAll(settingsTabs.get(settingsTab));
+            if (settingsTab == 0) {
+                tab.addAll(4, themeRows()); // under the built-in looks
+            }
             return tab;
         }
         List<Row> out = new ArrayList<>();
@@ -1422,6 +1432,135 @@ public class WingsScreen extends ScaledScreen {
             }
         }
         return out;
+    }
+
+    // ---------------------------------------------------------------- theme maker
+    private String themeKey;
+    private List<Row> themeCache;
+
+    /** Rebuilt only when the saved themes change, so hover and press states keep their rows. */
+    private List<Row> themeRows() {
+        StringBuilder key = new StringBuilder(armedFor());
+        for (Looks t : WingConfig.userThemes) {
+            key.append('\n').append(t.name());
+        }
+        if (themeCache != null && key.toString().equals(themeKey)) {
+            return themeCache;
+        }
+        themeKey = key.toString();
+        List<Row> out = new ArrayList<>();
+        out.add(new Section("Theme maker"));
+        out.add(new Canvas("Theme name", 24, (ctx, p, mx, my) -> {
+            Ui.card(ctx, p.x() + 8, p.y() + 3, p.w() - 16, 18, 9, typing == NAME ? 1f : 0f, anim);
+            String shown = typing == NAME ? themeName + "_" : themeName.isEmpty() ? "Name for a theme" : themeName;
+            text(ctx, Ui.fit(textRenderer, shown, p.w() - 30), p.x() + 15, p.y() + 8,
+                    themeName.isEmpty() ? theme()[5] : theme()[4]);
+        }, (mx, my, p) -> typing = NAME));
+        out.add(new Action("Save current look", "Save", () -> saveTheme(themeName.trim(), WingConfig.look()), false));
+        for (int i = 0; i < WingConfig.userThemes.size(); i++) {
+            int n = i;
+            String name = WingConfig.userThemes.get(i).name();
+            out.add(new Action(name, "Apply", () -> {
+                previousLook = WingConfig.look();
+                WingConfig.wear(WingConfig.userThemes.get(n));
+            }, true));
+            out.add(buttons("Manage " + name, new String[] {"Duplicate", "Rename", armedFor().equals(name) ? "Sure?"
+                    : "Delete"}, b -> manageTheme(n, b)));
+        }
+        themeCache = out;
+        return out;
+    }
+
+    private static int themeAt(String name) {
+        for (int i = 0; i < WingConfig.userThemes.size(); i++) {
+            if (WingConfig.userThemes.get(i).name().equals(name)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Saves under the typed name, replacing a theme of that name; without one, the next free "My theme N". */
+    void saveTheme(String name, Looks l) {
+        if (name.isEmpty()) {
+            int n = 1;
+            while (themeAt("My theme " + n) >= 0) {
+                n++;
+            }
+            name = "My theme " + n;
+        }
+        Looks named = Looks.decode(name, l.encode());
+        int at = themeAt(name);
+        if (at >= 0) {
+            WingConfig.userThemes.set(at, named);
+        } else if (WingConfig.userThemes.size() < 12) {
+            WingConfig.userThemes.add(named);
+        } else {
+            say("Twelve themes at most: delete one first");
+            return;
+        }
+        themeName = "";
+        WingConfig.save();
+        say("Saved " + name);
+    }
+
+    void manageTheme(int n, int button) {
+        Looks t = WingConfig.userThemes.get(n);
+        if (button == 0) {
+            saveTheme("", t);
+        } else if (button == 1) {
+            String to = themeName.trim();
+            if (to.isEmpty() || themeAt(to) >= 0) {
+                say(to.isEmpty() ? "Type the new name above first" : "That name is taken");
+                return;
+            }
+            WingConfig.userThemes.set(n, Looks.decode(to, t.encode()));
+            themeName = "";
+        } else if (confirmed(t.name())) {
+            WingConfig.userThemes.remove(n);
+            say("Deleted " + t.name());
+        }
+        WingConfig.save();
+    }
+
+    /** Destructive buttons act on the second tap within three seconds. */
+    boolean confirmed(String what) {
+        if (armedFor().equals(what)) {
+            armed = "";
+            return true;
+        }
+        armed = what;
+        armedAt = System.currentTimeMillis();
+        return false;
+    }
+
+    /** What is waiting for its second tap, or "". */
+    String armedFor() {
+        if (!armed.isEmpty() && System.currentTimeMillis() - armedAt > 3000L) {
+            armed = "";
+        }
+        return armed;
+    }
+
+    /** A block of equal buttons, up to three to a line. */
+    Canvas buttons(String title, String[] labels, IntConsumer press) {
+        int across = labels.length == 3 ? 3 : 2;
+        int lines = (labels.length + across - 1) / across;
+        return new Canvas(title, lines * 24, (ctx, p, mx, my) -> {
+            int w = (p.w() - 4) / across - 2;
+            for (int i = 0; i < labels.length; i++) {
+                int x = p.x() + 2 + i % across * (w + 2);
+                int y = p.y() + 2 + i / across * 24;
+                Ui.button(ctx, textRenderer, labels[i], x, y, w, inside(mx, my, x, y, w, 20), true);
+            }
+        }, (mx, my, p) -> {
+            int w = (p.w() - 4) / across - 2;
+            int column = Math.min(across - 1, Math.max(0, (int) ((mx - p.x() - 2) / (w + 2))));
+            int i = (int) ((my - p.y()) / 24) * across + column;
+            if (i >= 0 && i < labels.length) {
+                press.accept(i);
+            }
+        });
     }
 
     // ---------------------------------------------------------------- colors and shapes
@@ -1898,6 +2037,14 @@ public class WingsScreen extends ScaledScreen {
         }
     }
 
+    private static final int[] SWATCHES = {0xFFFFFF, 0x9A9AA6, 0x14141A, 0xE3263A, 0xFF8A3D, 0xFFD166, 0x3DDC97,
+            0x5CC8FF, 0x8B7CFF, 0xFF6B9A};
+
+    private static int[] swatchBox(Placed p, int i) {
+        int w = (p.w() - 16) / SWATCHES.length;
+        return new int[] {p.x() + 8 + i * w, p.y() + 72, w - 2, 12};
+    }
+
     private static int[] fieldBox(Placed p) {
         return new int[] {p.x() + 8, p.y() + 16, p.w() - 16, 38};
     }
@@ -1910,9 +2057,13 @@ public class WingsScreen extends ScaledScreen {
         float[] hsv = r.value();
         int rgb = r.get.getAsInt();
         text(ctx, r.title, p.x() + 8, p.y() + 4, th[4]);
-        String hex = String.format("#%06X", rgb);
+        String hex = typing == r ? "#" + typed + "_" : String.format("#%06X", rgb);
         textRight(ctx, hex, p.x() + p.w() - 24, p.y() + 4, th[5]);
         rrect(ctx, p.x() + p.w() - 20, p.y() + 2, 12, 11, 3, 0xFF000000 | rgb);
+        for (int i = 0; i < SWATCHES.length; i++) {
+            int[] s = swatchBox(p, i);
+            rrect(ctx, s[0], s[1], s[2], s[3], 3, c(0xFF000000 | SWATCHES[i]));
+        }
         int[] f = fieldBox(p);
         // one gradient per 3 px column: saturation across, brightness down
         for (int dx = 0; dx < f[2]; dx += 3) {
@@ -1950,7 +2101,7 @@ public class WingsScreen extends ScaledScreen {
     }
 
     private static boolean onPicker(Placed p, double mx, double my) {
-        return my >= fieldBox(p)[1] - 2 && mx >= p.x() + 4 && mx < p.x() + p.w() - 4;
+        return my >= fieldBox(p)[1] - 2 && my < p.y() + 70 && mx >= p.x() + 4 && mx < p.x() + p.w() - 4;
     }
 
     private int[] glassCard(Placed p, int i) {
@@ -2763,6 +2914,7 @@ public class WingsScreen extends ScaledScreen {
         contentBottom = py + ph - footerHeight();
 
         dropDrags(); // a release can be lost (cancelled touch): no drag outlives the next press
+        typing = null;
         swiped = false;
         pressX = mx;
         pressY = my;
@@ -2875,7 +3027,18 @@ public class WingsScreen extends ScaledScreen {
                 }
             }
         } else if (r instanceof ColorRow cr) {
-            if (onPicker(p, mx, my)) {
+            if (my < p.y() + 14 && mx >= p.x() + p.w() - 76) {
+                typing = cr; // the code beside the swatch can be typed
+                typed = "";
+            } else if (my >= p.y() + 70) {
+                for (int i = 0; i < SWATCHES.length; i++) {
+                    int[] s = swatchBox(p, i);
+                    if (mx >= s[0] && mx < s[0] + s[2]) {
+                        cr.set.accept(SWATCHES[i]);
+                        WingConfig.save();
+                    }
+                }
+            } else if (onPicker(p, mx, my)) {
                 pick(p, cr, mx, my, my >= hueBox(p)[1] - 2);
                 WingConfig.save();
             }
@@ -3100,6 +3263,18 @@ public class WingsScreen extends ScaledScreen {
             }
             return true;
         }
+        if (typing != null) {
+            if (key == GLFW.GLFW_KEY_ESCAPE || key == GLFW.GLFW_KEY_ENTER || key == GLFW.GLFW_KEY_KP_ENTER) {
+                typing = null;
+            } else if (key == GLFW.GLFW_KEY_BACKSPACE) {
+                if (typing == NAME && !themeName.isEmpty()) {
+                    themeName = themeName.substring(0, themeName.length() - 1);
+                } else if (typing != NAME && !typed.isEmpty()) {
+                    typed = typed.substring(0, typed.length() - 1);
+                }
+            }
+            return true;
+        }
         if (searchFocused) {
             if (key == GLFW.GLFW_KEY_ESCAPE) {
                 if (search.isEmpty()) {
@@ -3131,6 +3306,23 @@ public class WingsScreen extends ScaledScreen {
 
     @Override
     public boolean charTyped(CharInput input) {
+        if (typing == NAME) {
+            if (input.codepoint() >= 32 && themeName.length() < 24) {
+                themeName += new String(Character.toChars(input.codepoint()));
+            }
+            return true;
+        }
+        if (typing instanceof ColorRow cr) {
+            if (Character.digit(input.codepoint(), 16) >= 0 && typed.length() < 6) {
+                typed += Character.toString(input.codepoint()).toUpperCase(Locale.ROOT);
+                if (typed.length() == 6) {
+                    cr.set.accept(Integer.parseInt(typed, 16));
+                    typing = null;
+                    WingConfig.save();
+                }
+            }
+            return true;
+        }
         if (searchFocused) {
             int cp = input.codepoint();
             if (cp >= 32 && search.length() < 24) {

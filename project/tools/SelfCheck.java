@@ -322,8 +322,8 @@ public class SelfCheck {
                 "a white background is darkened, a dark one kept");
         must(UiMath.scale(150, 960, 540) == 1.5f && UiMath.scale(150, 400, 260) == 1.0833334f
                 && UiMath.scale(125, 320, 240) == 1f && UiMath.scale(75, 320, 240) == 0.75f, "menu scale stops where it fits");
-        must(Looks.PRESETS.length == 5 && Looks.PRESETS[0].tint() && Looks.PRESETS[0].bg() == 0x0B0B0F
-                && Looks.PRESETS[0].panel() == 0x15151C, "five presets, Tempest Classic keeps the brief's colours");
+        must(Looks.PRESETS.length == 6 && Looks.PRESETS[0].tint() && Looks.PRESETS[0].bg() == 0x0B0B0F
+                && Looks.PRESETS[0].panel() == 0x15151C, "six presets, Tempest Classic keeps the brief's colours");
     }
 
     /** Every material draws an opaque, different picture; effects change it; the outline colour rule holds. */
@@ -388,7 +388,20 @@ public class SelfCheck {
                 && history.undo("two").equals("one"), "undo and redo");
     }
 
+    /** A saved theme comes back as it was; damaged and out-of-range lines are refused or clamped. */
+    static void themes() {
+        for (Looks l : Looks.PRESETS) {
+            must(l.equals(Looks.decode(l.name(), l.encode())), "theme round trip " + l.name());
+        }
+        must(Looks.decode("x", "") == null && Looks.decode("x", "1 2 3") == null
+                && Looks.decode("x", "a b c d e f g h i j k") == null, "damaged theme refused");
+        Looks wild = Looks.decode("x", "99 99 99 1 -1 -1 99 99 999 99 -5");
+        must(wild.theme() == 3 && wild.accent() == 8 && wild.opacity() == 1f && wild.blur() == 10
+                && wild.accentRgb() == -1, "wild theme clamped " + wild);
+    }
+
     public static void main(String[] args) throws Exception {
+        themes();
         hudModel();
         cosmetics();
         interfaceMath();

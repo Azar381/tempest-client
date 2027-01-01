@@ -38,7 +38,7 @@ public class HudEditScreen extends WingsScreen {
     private static final int MENU_LINE = 15;
     private static final String[] MENU = {"Hide", "Lock / unlock", "Bring to front", "Send to back", "Copy style",
             "Paste style", "Reset style", "Settings"};
-    private static final String[] BUILT_IN = {"Default", "Four corners", "Minimal"};
+    private static final String[] BUILT_IN = {"Default", "Corners", "Minimal"};
     /** The last copied look, kept while the game runs. */
     private static HudModel.Look clipboard;
 
@@ -68,8 +68,6 @@ public class HudEditScreen extends WingsScreen {
     private int menuY;
     private String toast = "";
     private long toastAt;
-    private String armed = "";
-    private long armedAt;
     private String rowsFor = "";
     private List<Row> rows = List.of();
     private int revision;
@@ -388,7 +386,7 @@ public class HudEditScreen extends WingsScreen {
         Ui.text(ctx, textRenderer, label, x + 8, y + 5, 0xFFF2F2F6);
     }
 
-    private void say(String message) {
+    private void toast(String message) {
         toast = message;
         toastAt = System.currentTimeMillis();
     }
@@ -448,6 +446,7 @@ public class HudEditScreen extends WingsScreen {
         double my = click.y();
         dropDrags(); // a release can be lost (cancelled touch): no drag outlives the next press
         before = null;
+        typing = null; // a press on the canvas ends any typing
         if (menuX >= 0) {
             int item = (int) Math.floor((my - menuY - 2) / MENU_LINE);
             boolean on = mx >= menuX && mx < menuX + MENU_W && item >= 0 && item < MENU.length;
@@ -641,7 +640,7 @@ public class HudEditScreen extends WingsScreen {
 
     @Override
     public boolean keyPressed(KeyInput input) {
-        if (searchFocused || open != null) {
+        if (searchFocused || open != null || typing != null) {
             return super.keyPressed(input);
         }
         int key = input.key();
@@ -708,11 +707,11 @@ public class HudEditScreen extends WingsScreen {
         if (item == 4) {
             clipboard = new HudModel.Look();
             clipboard.copy(WingConfig.hudLook[first]);
-            say("Style copied");
+            toast("Style copied");
             return;
         }
         if (item == 5 && clipboard == null) {
-            say("Copy a style first");
+            toast("Copy a style first");
             return;
         }
         edit(() -> {
@@ -771,7 +770,7 @@ public class HudEditScreen extends WingsScreen {
 
     private void spread(boolean across) {
         if (selected.size() < 3) {
-            say("Choose three or more to space out");
+            toast("Choose three or more to space out");
             return;
         }
         int[][] boxes = boxes();
@@ -788,10 +787,7 @@ public class HudEditScreen extends WingsScreen {
             key.append(WingConfig.hudLook[i].follow);
         }
         key.append(WingConfig.ksTheme);
-        if (!armed.isEmpty() && System.currentTimeMillis() - armedAt > 3000L) {
-            armed = "";
-        }
-        key.append(armed);
+        key.append(armedFor());
         if (!rowsFor.contentEquals(key)) {
             rowsFor = key.toString();
             rows = tab == Tab.ADD ? library() : tab == Tab.EDIT ? inspector() : layouts();
@@ -826,17 +822,17 @@ public class HudEditScreen extends WingsScreen {
     private void card(DrawContext ctx, Placed p, int i) {
         boolean on = WingConfig.hudOn[i];
         Ui.card(ctx, p.x() + 2, p.y() + 2, p.w() - 4, p.h() - 4, 6, selected.contains(i) ? 1f : 0f, anim);
-        text(ctx, Ui.fit(textRenderer, HudOverlay.NAMES[i], p.w() - 60), p.x() + 8, p.y() + 7, Ui.theme()[4]);
+        text(ctx, Ui.fit(textRenderer, HudOverlay.NAMES[i], p.w() - 68), p.x() + 8, p.y() + 7, Ui.theme()[4]);
         float own = HudOverlay.scale(i);
         float w = Math.max(1f, HudOverlay.width(mc(), i) / own);
         float h = Math.max(1f, HudOverlay.height(mc(), i) / own);
-        float fit = Math.min(1f, Math.min((p.w() - 62) / w, 26f / h));
+        float fit = Math.min(1f, Math.min((p.w() - 70) / w, 26f / h));
         HudOverlay.drawAt(ctx, mc(), i, p.x() + 8, p.y() + 18, fit);
-        Ui.button(ctx, textRenderer, on ? "Remove" : "Add", p.x() + p.w() - 50, p.y() + 15, 44, false, on);
+        Ui.button(ctx, textRenderer, on ? "Remove" : "Add", p.x() + p.w() - 58, p.y() + 15, 52, false, on);
     }
 
     private void pressCard(double mx, Placed p, int i) {
-        boolean button = mx >= p.x() + p.w() - 50;
+        boolean button = mx >= p.x() + p.w() - 58;
         if (button && WingConfig.hudOn[i]) {
             WingConfig.hudOn[i] = false;
             selected.remove(i);
@@ -852,23 +848,12 @@ public class HudEditScreen extends WingsScreen {
         revision++;
     }
 
-    /** A block of buttons, two to a line. */
-    private Canvas buttons(String title, String[] labels, IntConsumer press) {
-        int lines = (labels.length + 1) / 2;
-        return new Canvas(title, lines * 24, (ctx, p, mx, my) -> {
-            for (int i = 0; i < labels.length; i++) {
-                int w = (p.w() - 6) / 2;
-                int x = p.x() + 2 + i % 2 * (w + 2);
-                int y = p.y() + 2 + i / 2 * 24;
-                Ui.button(ctx, textRenderer, labels[i], x, y, w, Ui.inside(mx, my, x, y, w, 20), true);
-            }
-        }, (mx, my, p) -> {
-            int w = (p.w() - 6) / 2;
-            int i = (int) ((my - p.y()) / 24) * 2 + (mx >= p.x() + 2 + w + 1 ? 1 : 0);
-            if (i >= 0 && i < labels.length) {
-                press.accept(i);
-                revision++;
-            }
+    /** Every button press can change what the rows show. */
+    @Override
+    Canvas buttons(String title, String[] labels, IntConsumer press) {
+        return super.buttons(title, labels, i -> {
+            press.accept(i);
+            revision++;
         });
     }
 
@@ -917,7 +902,7 @@ public class HudEditScreen extends WingsScreen {
         boolean one = selected.size() == 1;
         out.add(new Section(one ? HudOverlay.NAMES[first] : selected.size() + " widgets"));
         out.add(toggle("Visible", i -> WingConfig.hudOn[i] ? 1 : 0, (v, i) -> WingConfig.hudOn[i] = v));
-        out.add(toggle("Locked in place", i -> WingConfig.hudLock[i] ? 1 : 0, (v, i) -> WingConfig.hudLock[i] = v));
+        out.add(toggle("Locked", i -> WingConfig.hudLock[i] ? 1 : 0, (v, i) -> WingConfig.hudLock[i] = v));
         out.add(number("Size", 50, 300, 5, () -> WingConfig.hudScale[first], v -> {
             for (int i : selected) {
                 WingConfig.hudScale[i] = v;
@@ -997,7 +982,7 @@ public class HudEditScreen extends WingsScreen {
     private List<Row> layouts() {
         List<Row> out = new ArrayList<>();
         out.add(new Section("Save"));
-        out.add(new Action("Current layout", "Save", this::saveLayout, false));
+        out.add(new Action("Current", "Save", this::saveLayout, false));
         out.add(new Section("Built in"));
         for (int i = 0; i < BUILT_IN.length; i++) {
             int n = i;
@@ -1012,28 +997,17 @@ public class HudEditScreen extends WingsScreen {
             String name = WingConfig.hudLayouts.get(i)[0];
             out.add(new Action(name, "Load", () -> loadLayout(n), true));
             out.add(buttons("Manage " + name,
-                    new String[] {"Rename", armed.equals(name) ? "Sure?" : "Delete"},
+                    new String[] {"Rename", armedFor().equals(name) ? "Sure?" : "Delete"},
                     b -> manage(n, b)));
         }
         out.add(new Section("All widgets"));
         out.add(number("Size of all", 50, 200, 10, () -> WingConfig.hudScalePct, v -> WingConfig.hudScalePct = v, "%"));
-        out.add(buttons("Reset", new String[] {armed.equals("\n") ? "Sure?" : "Reset layout"}, b -> {
+        out.add(buttons("Reset", new String[] {armedFor().equals("\n") ? "Sure?" : "Reset layout"}, b -> {
             if (confirmed("\n")) {
                 builtIn(0);
             }
         }));
         return out;
-    }
-
-    /** Destructive buttons act on the second tap within three seconds. */
-    private boolean confirmed(String what) {
-        if (armed.equals(what) && System.currentTimeMillis() - armedAt <= 3000L) {
-            armed = "";
-            return true;
-        }
-        armed = what;
-        armedAt = System.currentTimeMillis();
-        return false;
     }
 
     private void saveLayout() {
@@ -1052,14 +1026,14 @@ public class HudEditScreen extends WingsScreen {
         } else if (WingConfig.hudLayouts.size() < 16) {
             WingConfig.hudLayouts.add(new String[] {name, data});
         } else {
-            say("Sixteen layouts at most: delete one first");
+            toast("Sixteen layouts at most: delete one first");
             return;
         }
         search = "";
         searchFocused = false;
         revision++;
         WingConfig.save();
-        say("Saved " + name);
+        toast("Saved " + name);
     }
 
     private static int find(String name) {
@@ -1076,14 +1050,14 @@ public class HudEditScreen extends WingsScreen {
         if (button == 0) {
             String to = search.trim();
             if (to.isEmpty() || find(to) >= 0) {
-                say(to.isEmpty() ? "Type the new name above first" : "That name is taken");
+                toast(to.isEmpty() ? "Type the new name above first" : "That name is taken");
                 return;
             }
             WingConfig.hudLayouts.get(n)[0] = to;
             search = "";
         } else if (confirmed(name)) {
             WingConfig.hudLayouts.remove(n);
-            say("Deleted " + name);
+            toast("Deleted " + name);
         }
         WingConfig.save();
     }
@@ -1097,12 +1071,12 @@ public class HudEditScreen extends WingsScreen {
             w = Integer.parseInt(size[0]);
             h = Integer.parseInt(size[1]);
         } catch (RuntimeException e) {
-            say("That layout is damaged");
+            toast("That layout is damaged");
             return;
         }
         String was = snapshot();
         if (parts.length < 2 || WingConfig.hudLayout().decode(parts[1]) == 0) {
-            say("That layout is damaged");
+            toast("That layout is damaged");
             return;
         }
         WingConfig.hudRefW = w; // the saved positions belong to that screen: carry them over to this one
@@ -1111,7 +1085,7 @@ public class HudEditScreen extends WingsScreen {
         selected.clear();
         revision++;
         commit(was);
-        say("Loaded");
+        toast("Loaded");
     }
 
     private void builtIn(int n) {
@@ -1140,6 +1114,6 @@ public class HudEditScreen extends WingsScreen {
         selected.clear();
         revision++;
         commit(was);
-        say("Loaded " + BUILT_IN[n]);
+        toast("Loaded " + BUILT_IN[n]);
     }
 }

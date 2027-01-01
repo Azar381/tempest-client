@@ -286,6 +286,56 @@ public class SmokeTest implements FabricClientGameTest {
         check(ctx.computeOnClient(mc -> WingConfig.accentRgb != before && WingConfig.accent == 8),
                 "a tap in the colour field sets a custom accent");
 
+        // the code beside the colour can be typed, and the swatches under it tapped
+        double[] size = ctx.computeOnClient(mc -> {
+            double scale = mc.getWindow().getScaleFactor() * com.tempestwings.UiMath.scale(WingConfig.uiScalePct,
+                    mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight());
+            return new double[] {scale, (int) field(mc.currentScreen, "contentWidth")};
+        });
+        ctx.getInput().setCursorPos(field[0] + (size[1] / 2 - 30) * size[0], field[1] - 39 * size[0]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(3);
+        ctx.getInput().typeChars("00ff88");
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> WingConfig.accentRgb == 0x00FF88), "a typed colour code is applied");
+        ctx.getInput().setCursorPos(field[0] - (size[1] / 2 - 12) * size[0], field[1] + 34 * size[0]);
+        ctx.waitTicks(3);
+        ctx.getInput().pressMouse(0);
+        ctx.waitTicks(3);
+        check(ctx.computeOnClient(mc -> WingConfig.accentRgb == 0xFFFFFF), "a colour swatch is applied");
+
+        // Theme Maker: save, duplicate, rename, delete on the second tap, survive a reload
+        ctx.runOnClient(mc -> {
+            WingConfig.userThemes.clear();
+            menuCall(mc.currentScreen, "saveTheme", new Class<?>[] {String.class, com.tempestwings.Looks.class},
+                    "Night", com.tempestwings.Looks.PRESETS[2]);
+        });
+        scrollTo(ctx, "Theme maker");
+        ctx.takeScreenshot("p10_theme_maker");
+        check(ctx.computeOnClient(mc -> {
+            var screen = mc.currentScreen;
+            Class<?>[] two = {int.class, int.class};
+            menuCall(screen, "manageTheme", two, 0, 0);
+            boolean copied = WingConfig.userThemes.size() == 2;
+            try {
+                var name = com.tempestwings.WingsScreen.class.getDeclaredField("themeName");
+                name.setAccessible(true);
+                name.set(screen, "Dusk");
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+            menuCall(screen, "manageTheme", two, 1, 1);
+            menuCall(screen, "manageTheme", two, 0, 2);
+            boolean armed = WingConfig.userThemes.size() == 2;
+            menuCall(screen, "manageTheme", two, 0, 2);
+            WingConfig.save();
+            WingConfig.load();
+            boolean kept = WingConfig.userThemes.size() == 1 && WingConfig.userThemes.get(0).name().equals("Dusk");
+            WingConfig.userThemes.clear();
+            return copied && armed && kept;
+        }), "a theme can be saved, duplicated, renamed, deleted and survives a reload");
+
         for (int tab = 1; tab < 3; tab++) {
             settingsTab(ctx, tab);
             ctx.takeScreenshot("p7_tab_" + tab);
@@ -641,6 +691,16 @@ public class SmokeTest implements FabricClientGameTest {
             WingConfig.hudOn[0] = true;
             com.tempestwings.HudOverlay.resetPositions();
         });
+    }
+
+    private static void menuCall(Object screen, String name, Class<?>[] types, Object... args) {
+        try {
+            var m = com.tempestwings.WingsScreen.class.getDeclaredMethod(name, types);
+            m.setAccessible(true);
+            m.invoke(screen, args);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
     }
 
     /** The F10 + 1 menu: category tabs, a card's switch, its settings, a swipe over the cards, two themes. */
