@@ -1,0 +1,36 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.tempestwings.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "EntityFlagAccessor",
+    "MannequinAccessor",
+    "MannequinSwingMixin"
+  ],
+  "client": [
+    "BlockOutlineMixin",
+    "CameraMixin",
+    "ElytraFeatureRendererMixin",
+    "GameOptionsMixin",
+    "GameRendererMixin",
+    "HeldItemRendererMixin",
+    "InGameOverlayRendererMixin",
+    "ItemEntityRendererMixin",
+    "ItemModelManagerMixin",
+    "ItemStackMixin",
+    "CloudRendererMixin",
+    "FogRendererMixin",
+    "LightmapMixin",
+    "MinecraftClientMixin",
+    "MouseMixin",
+    "ParticleManagerAccessor",
+    "PostEffectPassAccessor",
+    "PostEffectProcessorAccessor",
+    "SkyRenderingMixin",
+    "WorldMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

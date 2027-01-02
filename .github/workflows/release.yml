@@ -1,0 +1,208 @@
+name: Release TEMPEST CLIENT
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and publish (for example v1.8.0-beta)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish official release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Prepare project source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import shutil
+          from pathlib import Path
+          root = Path.cwd().resolve()
+          project = root / "project"
+          if not (project / "gradlew").is_file() or not (project / "src").is_dir():
+              raise SystemExit("project/ source tree is missing")
+          for item in project.iterdir():
+              if item.name in {".git", ".github", ".gradle", "build", "__MACOSX", "README.md"}:
+                  continue
+              target = root / item.name
+              if item.is_dir():
+                  shutil.copytree(item, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(
+                      ".git", ".gradle", "build", "__pycache__", "*.pyc"))
+              else:
+                  shutil.copy2(item, target)
+          print(f"Prepared {len(list((root / 'src').rglob('*.java')))} Java source files.")
+          PY
+          chmod +x ./gradlew
+
+      - name: Run pure self-checks
+        shell: bash
+        run: |
+          mkdir -p build/selfcheck
+          javac -d build/selfcheck -sourcepath src/main/java tools/SelfCheck.java
+          java -cp build/selfcheck SelfCheck
+
+      - name: Build TEMPEST CLIENT
+        shell: bash
+        run: ./gradlew --no-daemon clean build --stacktrace
+
+      - name: Verify JAR and write update manifest
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, sys
+          from datetime import datetime, timezone
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+
+          tag = os.environ["RELEASE_TAG"].strip()
+          if not tag.startswith("v") or len(tag) < 2:
+              raise SystemExit(f"Release tag must start with v: {tag!r}")
+          version = tag[1:]
+          jars = [p for p in sorted(Path("build/libs").glob("tempest-client-*.jar"))
+                  if not p.name.endswith("-sources.jar")]
+          if len(jars) != 1:
+              raise SystemExit(f"Expected one Tempest Client JAR, found {[j.name for j in jars]}")
+          jar = jars[0]
+          if jar.name != f"tempest-client-{version}.jar":
+              raise SystemExit(f"Built JAR name {jar.name} does not match tag {tag}")
+
+          required_classes = [
+              "CursorRules", "CursorCenter", "mixin/MinecraftClientMixin",
+              "update/UpdateJson", "update/SemVer", "update/UpdateChannel",
+              "update/UpdateManifest", "update/UpdatePreferences", "update/UpdateHttp",
+              "update/UpdateChecker", "update/UpdateDownloader", "update/UpdateInstaller",
+              "update/UpdateService"
+          ]
+          with ZipFile(jar) as archive:
+              names = archive.namelist()
+              for needed in ["fabric.mod.json", "tempestwings.mixins.json"]:
+                  if needed not in names:
+                      raise SystemExit(f"{needed} missing from JAR")
+              metadata = json.loads(archive.read("fabric.mod.json"))
+              if metadata.get("id") != "tempestwings":
+                  raise SystemExit(f"Unexpected mod id {metadata.get('id')!r}")
+              if metadata.get("version") != version:
+                  raise SystemExit(f"JAR version {metadata.get('version')!r} does not match {version!r}")
+              missing = [n for n in required_classes if f"com/tempestwings/{n}.class" not in names]
+              if missing:
+                  raise SystemExit(f"Required classes missing: {missing}")
+              config = json.loads(archive.read("tempestwings.mixins.json"))
+              listed = set(config.get("mixins", []) + config.get("client", []) + config.get("server", []))
+              shipped = {
+                  PurePosixPath(n).stem
+                  for n in names
+                  if n.startswith("com/tempestwings/mixin/") and n.endswith(".class") and "$" not in n
+              }
+              if listed != shipped:
+                  raise SystemExit(
+                      f"Mixin config and classes differ: only listed {sorted(listed - shipped)}, "
+                      f"only shipped {sorted(shipped - listed)}"
+                  )
+
+          data = jar.read_bytes()
+          sha = hashlib.sha256(data).hexdigest()
+          out = Path("build/release")
+          out.mkdir(parents=True, exist_ok=True)
+          (out / jar.name).write_bytes(data)
+          prerelease = "-" in version
+          channel = "beta" if prerelease else "stable"
+          repo = os.environ.get("GITHUB_REPOSITORY", "Azar381/tempest-client")
+          manifest = {
+              "schemaVersion": 1,
+              "modId": "tempestwings",
+              "clientVersion": version,
+              "channel": channel,
+              "minecraftCompatibility": "1.21.11",
+              "loaderRequirement": ">=0.18.1",
+              "javaRequirement": ">=21",
+              "downloadUrl": f"https://github.com/{repo}/releases/download/{tag}/{jar.name}",
+              "fileName": jar.name,
+              "fileSize": len(data),
+              "sha256": sha,
+              "releaseNotesUrl": f"https://github.com/{repo}/releases/tag/{tag}",
+              "publishedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "signature": "",
+          }
+          (out / "update-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+          notes = out / "notes.md"
+          notes.write_text(
+              f"# Tempest Client {version}\n\n"
+              f"- Channel: {channel}\n"
+              f"- Minecraft: {manifest['minecraftCompatibility']}\n"
+              f"- Fabric Loader: {manifest['loaderRequirement']}\n"
+              f"- Java: {manifest['javaRequirement']}\n\n"
+              f"SHA-256 of `{jar.name}`:\n\n```\n{sha}\n```\n\n"
+              "The in-game updater checks `update-manifest.json`, the SHA-256 value and the JAR Fabric metadata before it stages an update.\n",
+              encoding="utf-8",
+          )
+          print(f"VERIFIED {jar.name} ({len(data)} bytes) sha256={sha} channel={channel}")
+          PY
+
+      - name: Sign manifest when the signing secret is configured
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.TEMPEST_MANIFEST_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SIGNING_KEY}" ]; then
+            echo "No TEMPEST_MANIFEST_SIGNING_KEY secret; publishing an unsigned manifest."
+            exit 0
+          fi
+          printf '%s' "${SIGNING_KEY}" > "$RUNNER_TEMP/manifest-key.pem"
+          openssl dgst -sha256 -sign "$RUNNER_TEMP/manifest-key.pem" \
+            -out build/release/update-manifest.sig build/release/update-manifest.json
+          rm -f "$RUNNER_TEMP/manifest-key.pem"
+          echo "Manifest signature written."
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          tag="$RELEASE_TAG"
+          version="${tag#v}"
+          prerelease_flag="--latest=false"
+          if [[ "$version" == *-* ]]; then
+            prerelease_flag="--prerelease --latest=false"
+          fi
+          files=(build/release/tempest-client-*.jar build/release/update-manifest.json)
+          if [ -f build/release/update-manifest.sig ]; then
+            files+=(build/release/update-manifest.sig)
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+          else
+            gh release create "$tag" "${files[@]}" \
+              --title "Tempest Client $version" \
+              --notes-file build/release/notes.md \
+              $prerelease_flag
+          fi
+          gh release view "$tag" --json tagName,isPrerelease,url,assets

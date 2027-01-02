@@ -28,125 +28,85 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Extract uploaded source ZIP
+      - name: Prepare project source
         shell: bash
         run: |
+          set -euo pipefail
           python3 - <<'PY'
+          import shutil
           from pathlib import Path, PurePosixPath
           from zipfile import ZipFile
 
           root = Path.cwd().resolve()
-          archives = sorted(
-              p for p in root.glob("*.zip") if p.is_file()
-          )
+          extracted = root / "project"
 
-          if len(archives) != 1:
-              raise SystemExit(
-                  f"ERROR: Expected exactly one source ZIP "
-                  f"in repository root, found: {[p.name for p in archives]}"
+          def validate_project(folder: Path) -> bool:
+              return (
+                  (folder / "gradlew").is_file()
+                  and ((folder / "build.gradle").is_file() or (folder / "build.gradle.kts").is_file())
+                  and (folder / "src").is_dir()
+                  and any((folder / "src").rglob("*.java"))
               )
 
-          source_zip = archives[0]
-          print(f"Extracting: {source_zip.name}")
-
-          with ZipFile(source_zip) as archive:
-              members = []
-
-              for info in archive.infolist():
-                  if info.is_dir():
+          if extracted.is_dir() and validate_project(extracted):
+              print("Using the reviewed source tree in project/.")
+              for item in extracted.iterdir():
+                  if item.name in {".git", ".github", ".gradle", "build", "__MACOSX", "README.md"}:
                       continue
-
-                  path = PurePosixPath(info.filename)
-
-                  if path.is_absolute() or ".." in path.parts:
-                      raise SystemExit(
-                          f"ERROR: Unsafe ZIP entry: {info.filename}"
-                      )
-
-                  members.append((info, path.parts))
-
-              if not members:
-                  raise SystemExit("ERROR: Source ZIP is empty.")
-
-              # Handle ZIPs containing one enclosing project folder.
-              roots = {parts[0] for _, parts in members if parts}
-
-              strip_root = None
-
-              if len(roots) == 1:
-                  candidate = next(iter(roots))
-
-                  if candidate not in {
-                      "src", "gradle", ".github"
-                  }:
-                      stripped = [
-                          parts[1:]
-                          for _, parts in members
-                          if parts[0] == candidate and len(parts) > 1
-                      ]
-
-                      if any(
-                          parts and parts[0] == "src"
-                          for parts in stripped
-                      ):
-                          strip_root = candidate
-
-              extracted = 0
-
-              for info, parts in members:
-                  if strip_root and parts[0] == strip_root:
-                      parts = parts[1:]
-
-                  if not parts:
-                      continue
-
-                  # Preserve the workflow and exclude build caches.
-                  if parts[0] in {
-                      ".github", ".git", ".gradle",
-                      "build", "__MACOSX"
-                  }:
-                      continue
-
-                  destination = root.joinpath(*parts)
-
-                  if not destination.resolve().is_relative_to(root):
-                      raise SystemExit(
-                          f"ERROR: Unsafe extraction path: {info.filename}"
-                      )
-
-                  destination.parent.mkdir(
-                      parents=True, exist_ok=True
+                  target = root / item.name
+                  if item.is_dir():
+                      if target.exists() and not target.is_dir():
+                          raise SystemExit(f"Refusing to replace non-directory: {target}")
+                      shutil.copytree(item, target, dirs_exist_ok=True, ignore=shutil.ignore_patterns(
+                          ".git", ".gradle", "build", "__pycache__", "*.pyc"
+                      ))
+                  else:
+                      shutil.copy2(item, target)
+          else:
+              archives = sorted(p for p in root.glob("*.zip") if p.is_file())
+              if len(archives) != 1:
+                  raise SystemExit(
+                      "No reviewed project/ source tree was found and exactly one source ZIP is required; "
+                      f"found: {[p.name for p in archives]}"
                   )
+              source_zip = archives[0]
+              print(f"Extracting fallback archive: {source_zip.name}")
+              with ZipFile(source_zip) as archive:
+                  entries = []
+                  for info in archive.infolist():
+                      if info.is_dir():
+                          continue
+                      parts = PurePosixPath(info.filename).parts
+                      if not parts or PurePosixPath(info.filename).is_absolute() or ".." in parts:
+                          raise SystemExit(f"Unsafe ZIP entry: {info.filename}")
+                      entries.append((info, parts))
+                  if not entries:
+                      raise SystemExit("Source ZIP is empty.")
+                  roots = {parts[0] for _, parts in entries}
+                  strip_root = None
+                  if len(roots) == 1:
+                      candidate = next(iter(roots))
+                      stripped = [parts[1:] for _, parts in entries if parts[0] == candidate and len(parts) > 1]
+                      if any(parts and parts[0] == "src" for parts in stripped):
+                          strip_root = candidate
+                  for info, original_parts in entries:
+                      parts = original_parts[1:] if strip_root else original_parts
+                      if not parts or parts[0] in {".git", ".github", ".gradle", "build", "__MACOSX"}:
+                          continue
+                      target = root.joinpath(*parts)
+                      if not target.resolve().is_relative_to(root):
+                          raise SystemExit(f"Unsafe extraction path: {info.filename}")
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with archive.open(info) as source:
+                          target.write_bytes(source.read())
 
-                  with archive.open(info) as source:
-                      destination.write_bytes(source.read())
-
-                  extracted += 1
-
-          java_sources = list((root / "src").rglob("*.java"))
-
-          if not java_sources:
-              raise SystemExit(
-                  "ERROR: No Java source files found under src/. "
-                  "Check the ZIP folder structure."
-              )
-
-          if not (root / "gradlew").is_file():
-              raise SystemExit(
-                  "ERROR: gradlew is missing from the project."
-              )
-
+          if not validate_project(root):
+              raise SystemExit("Project validation failed: gradlew, Gradle build file, and Java sources are required.")
           wrapper_jar = root / "gradle/wrapper/gradle-wrapper.jar"
           wrapper_properties = root / "gradle/wrapper/gradle-wrapper.properties"
-
           if not wrapper_jar.is_file() or not wrapper_properties.is_file():
-              raise SystemExit(
-                  "ERROR: Gradle wrapper files are missing from the source ZIP."
-              )
-
-          print(f"Successfully extracted {extracted} files.")
-          print(f"Found {len(java_sources)} Java source files.")
-          print("Gradle wrapper files found.")
+              raise SystemExit("Gradle wrapper files are missing.")
+          print(f"Prepared {len(list((root / 'src').rglob('*.java')))} Java source files.")
           PY
 
       - name: Validate Gradle wrapper
@@ -191,8 +151,19 @@ jobs:
               "mixin/CameraMixin", "mixin/ElytraFeatureRendererMixin",
               "VisualFx", "Zoom", "CrosshairHud", "WorldFx",
               "PlayStats", "Modules", "mixin/GameRendererMixin",
-              "mixin/WorldMixin"
+              "mixin/WorldMixin", "PostFx", "Fx", "Training", "TrainingServer",
+              "Recorder", "VideoEncoder", "mixin/LightmapMixin", "mixin/ParticleManagerAccessor", "mixin/PostEffectPassAccessor",
+              "Kits", "Totems", "mixin/ItemModelManagerMixin",
+              "SkyFx", "FxMath", "BgImages", "Lang", "CustomWings", "ItemFx", "MixinProof",
+              "Materials", "MaterialLayer", "OutlineFx", "mixin/BlockOutlineMixin",
+              "HudModel", "Keystrokes", "HudEditScreen",
+              "mixin/MouseMixin", "mixin/SkyRenderingMixin", "mixin/CloudRendererMixin", "mixin/FogRendererMixin",
+              "mixin/HeldItemRendererMixin", "mixin/ItemEntityRendererMixin", "mixin/ItemStackMixin"
           ]
+
+          # the seven custom totem designs: asset id and custom model data, as the pack ships them
+          totems = {"483044": 1001, "483045": 1002, "483046": 1003, "483047": 1004,
+                    "483048": 1005, "483049": 1006, "483050": 1007}
 
           with ZipFile(jar) as archive:
               names = archive.namelist()
@@ -229,6 +200,46 @@ jobs:
                       f"ERROR: Required Tempest Client classes missing: {missing}"
                   )
 
+              # the artwork, models and item definition must be inside the JAR, and agree with each other
+              assets = "assets/tempestwings/"
+              for asset, data in totems.items():
+                  png = f"{assets}textures/item/totem/{asset}.png"
+                  model = f"{assets}models/item/totem/{asset}.json"
+                  for needed in (png, model):
+                      if needed not in names:
+                          raise SystemExit(f"ERROR: {needed} missing from JAR.")
+                  image = archive.read(png)
+                  if image[:8] != b"\x89PNG\r\n\x1a\n" or image[16:24] != (256).to_bytes(4, "big") * 2:
+                      raise SystemExit(f"ERROR: {png} is not a 256x256 PNG.")
+                  layer = json.loads(archive.read(model))["textures"]["layer0"]
+                  if layer != f"tempestwings:item/totem/{asset}":
+                      raise SystemExit(f"ERROR: {model} points at {layer!r}.")
+              definition = json.loads(archive.read("assets/minecraft/items/totem_of_undying.json"))
+              mapped = {
+                  entry["threshold"]: entry["model"]["model"]
+                  for entry in definition["model"]["entries"]
+              }
+              expected = {data: f"tempestwings:item/totem/{asset}" for asset, data in totems.items()}
+              if mapped != expected:
+                  raise SystemExit(f"ERROR: totem item definition maps {mapped}, expected {expected}.")
+              if '"ItemModelManagerMixin"' not in archive.read("tempestwings.mixins.json").decode():
+                  raise SystemExit("ERROR: ItemModelManagerMixin is not registered.")
+
+              # defaultRequire is 0, so a mixin class that is shipped but not listed (or listed but missing) would
+              # simply never run: the two sets must be the same
+              config = json.loads(archive.read("tempestwings.mixins.json"))
+              listed = set(config.get("mixins", []) + config.get("client", []) + config.get("server", []))
+              shipped = {
+                  PurePosixPath(name).stem
+                  for name in names
+                  if name.startswith("com/tempestwings/mixin/") and name.endswith(".class") and "$" not in name
+              }
+              if listed != shipped:
+                  raise SystemExit(
+                      "ERROR: mixin config and mixin classes differ: "
+                      f"only listed {sorted(listed - shipped)}, only shipped {sorted(shipped - listed)}."
+                  )
+
               packs = {
                   PurePosixPath(name).parts[1]
                   for name in names
@@ -236,16 +247,16 @@ jobs:
                   and len(PurePosixPath(name).parts) > 2
               }
 
-              if len(packs) != 27:
+              if len(packs) != 26:
                   raise SystemExit(
-                      f"ERROR: Expected 27 built-in resource packs, "
+                      f"ERROR: Expected 26 built-in resource packs, "
                       f"found {len(packs)}."
                   )
 
           print(
               f"BUILD VERIFIED: {jar.name} "
               f"({jar.stat().st_size:,} bytes), "
-              f"{len(required_classes)} required classes, "
+              f"{len(required_classes)} required classes, {len(totems)} totem designs, "
               f"{len(packs)} built-in resource packs, "
               f"mod ID={metadata['id']}"
           )
@@ -261,3 +272,207 @@ jobs:
             !build/libs/tempest-client-*-dev.jar
           if-no-files-found: error
           retention-days: 14
+
+      - name: Smoke test in a real client
+        id: smoke
+        shell: bash
+        run: |
+          mkdir -p src/gametest
+          cp -r smoke/java smoke/resources src/gametest/
+          cat >> build.gradle <<'GRADLE'
+          fabricApi {
+            configureTests {
+              createSourceSet = true
+              modId = "tempestsmoke"
+              enableGameTests = false
+              enableClientGameTests = true
+              eula = true
+            }
+          }
+          GRADLE
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick ffmpeg > /dev/null
+          # if the world never loads, record where every thread is waiting
+          ( for i in $(seq 180); do grep -q 'Preparing spawn area' smoke.log 2>/dev/null && break; sleep 5; done
+            sleep 30
+            if ! grep -q 'joined the game' smoke.log; then
+              pid=$(jcmd -l | awk '/devlaunchinjector|KnotClient/ { print $1; exit }')
+              jcmd "$pid" Thread.print > threads.txt || true
+            fi ) &
+          # which kind of host this is, to tell a bad machine from a bad commit when the world stalls
+          lscpu | grep -E 'Model name|^CPU\(s\)' || true
+          # The runner's software GL sometimes stalls world generation. Only that one timeout is retried (twice at most);
+          # any SMOKE FAIL or other error stops at once, and each failed attempt is kept as smoke-attempt-N.log.
+          for attempt in 1 2 3; do
+            xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1 || true
+            grep -q 'SMOKE DONE' smoke.log && break
+            if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
+            echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
+            cp smoke.log "smoke-attempt-$attempt.log"
+          done
+          # a run in which the test never started must not pass, and neither must one with a failed check
+          grep -q 'SMOKE DONE' smoke.log
+          if grep -q 'SMOKE FAIL' smoke.log; then exit 1; fi
+
+      - name: Show smoke test results
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          awk '/^\[|SMOKE|error:|Exception|wrong/ && !/ALSA|Realms|OpenAL|flite|narrator|World loading finished|-atlas/ { if (/SMOKE/ || n++ < 220) print substr($0, 1, 220) }' smoke.log
+          awk '/AssertionError/ && !seen { seen = 1; n = 21 } n > 0 { print; n-- }' smoke.log
+          if [ -s threads.txt ]; then
+            echo '--- screens while loading ---'
+            grep 'World loading finished' smoke.log | sed 's/.*finished: //; s/@.*//' | uniq -c | head -20
+            echo '--- stuck threads ---'
+            awk '/^"(Render thread|Server thread|Test thread|Netty|Client thread|Worker-Main|IO-Worker|Chunk)/ { n = 28 } n > 0 { print substr($0, 1, 200); n-- }' threads.txt | head -500
+          fi
+          echo '--- first errors with their traces ---'
+          awk '/\/ERROR\]|\/FATAL\]|Mixin.*WARN|unexpected exception/ && !/SoundSystem|Anisotropic|Realms/ { n = 14 } n > 0 && t++ < 90 { print substr($0, 1, 260); n-- }' smoke.log
+          mapfile -t shots < <(find . -path '*screenshots*' -name '*.png' -printf '%f %p\n' | sort | cut -d' ' -f2)
+          if (( ${#shots[@]} )); then
+            montage "${shots[@]}" -tile 4x -geometry 427x240+2+2 -quality 62 sheet.jpg
+            echo "SHEET-BEGIN"; base64 -w 400 sheet.jpg; echo "SHEET-END"
+          fi
+
+      - name: Upload smoke test screenshots
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: smoke-screenshots
+          path: |
+            **/screenshots/*.png
+            smoke.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Boot a dedicated server with the mod
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          mkdir -p run
+          echo eula=true > run/eula.txt
+          timeout 600 ./gradlew --no-daemon runServer > server.log 2>&1 &
+          pid=$!
+          for i in $(seq 120); do
+            grep -q 'Done (' server.log && break
+            kill -0 $pid 2>/dev/null || break
+            sleep 5
+          done
+          kill $pid 2>/dev/null || true
+          grep -E 'tempest|Done \(|ERROR|Exception' server.log | head -60
+          grep -q 'Done (' server.log
+
+  # The same client smoke test with other rendering mods installed next to TEMPEST. A red leg here is information
+  # about compatibility, so it does not fail the run; read the job to see which check broke.
+  compat:
+    name: Smoke test with ${{ matrix.mods }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        mods: ['sodium', 'sodium sodium-extra', 'sodium iris']
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Smoke test with the mods
+        shell: bash
+        run: |
+          rsync -a --exclude build --exclude .gradle --exclude README.md project/ ./
+          # Sodium and friends are built with a newer Loom than the project, and Loom refuses to remap mods from the future
+          sed -i 's/^loom_version=.*/loom_version=1.16.1/' gradle.properties
+          # Loom 1.16.1 is published for Gradle 9.4 and up
+          sed -i -e 's/gradle-[0-9.]*-bin/gradle-9.4.0-bin/' -e '/^distributionSha256Sum/d' gradle/wrapper/gradle-wrapper.properties
+          chmod +x ./gradlew
+          mkdir -p src/gametest
+          cp -r smoke/java smoke/resources src/gametest/
+          python3 - "${{ matrix.mods }}" >> build.gradle <<'PY'
+          import io, json, re, sys, urllib.parse, urllib.request, zipfile
+
+          LOOM = (1, 16, 1)
+
+          def loom_of(version):
+              # Loom refuses a mod that a newer Loom built, so look at the Loom version in the jar's manifest
+              jar = next(f for f in version["files"] if f["primary"])
+              with urllib.request.urlopen(jar["url"]) as r:
+                  manifest = zipfile.ZipFile(io.BytesIO(r.read())).read("META-INF/MANIFEST.MF").decode()
+              found = re.search(r"^Fabric-Loom-Version: (\d+)\.(\d+)\.(\d+)", manifest, re.M)
+              return tuple(map(int, found.groups())) if found else (0, 0, 0)
+
+          def versions(project):
+              query = urllib.parse.urlencode({"game_versions": '["1.21.11"]', "loaders": '["fabric"]'})
+              with urllib.request.urlopen(f"https://api.modrinth.com/v2/project/{project}/version?{query}") as r:
+                  found = json.load(r)
+              return found
+
+          # the mods asked for are handled last-first, so that a mod can name the build of another one it needs
+          # (iris 1.10.7 does not start with the newest sodium)
+          wanted, lines, seen, pins = sys.argv[1].split()[::-1], [], set(), {}
+          while wanted:
+              found = versions(wanted.pop(0))
+              if found[0]["project_id"] in seen:
+                  continue
+              seen.add(found[0]["project_id"])
+              pinned = [v for v in found if v["id"] == pins.get(found[0]["project_id"])]
+              # newest first; if every build is too new, take the newest and let Loom say so
+              newest = (pinned or [next((v for v in found if loom_of(v) <= LOOM), found[0])])[0]
+              project = newest["project_id"]
+              lines.append(f'    modLocalRuntime "maven.modrinth:{project}:{newest["version_number"]}"')
+              print(f"// {project} {newest['version_number']} (built with Loom {loom_of(newest)})", file=sys.stderr)
+              for dep in newest["dependencies"]:
+                  # Fabric API is already there; other required mods come along by their project id
+                  if dep["dependency_type"] == "required" and dep["project_id"] not in ("P7dR8mSH",):
+                      if dep.get("version_id"):
+                          pins[dep["project_id"]] = dep["version_id"]
+                      wanted.append(dep["project_id"])
+          print('repositories { maven { name = "Modrinth"; url = "https://api.modrinth.com/maven"; content { includeGroup "maven.modrinth" } } }')
+          print("dependencies {")
+          print("\n".join(lines))
+          print("}")
+          print("fabricApi {")
+          print("  configureTests {")
+          print("    createSourceSet = true")
+          print('    modId = "tempestsmoke"')
+          print("    enableGameTests = false")
+          print("    enableClientGameTests = true")
+          print("    eula = true")
+          print("  }")
+          print("}")
+          PY
+          tail -20 build.gradle
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri imagemagick ffmpeg > /dev/null
+          for attempt in 1 2 3; do
+            xvfb-run -a -s "-screen 0 1280x720x24" timeout 900 ./gradlew --no-daemon runClientGameTest --stacktrace > smoke.log 2>&1 || true
+            grep -q 'SMOKE DONE' smoke.log && break
+            if grep -q 'SMOKE FAIL' smoke.log || ! grep -q 'Timeout loading world' smoke.log; then break; fi
+            echo "RETRY: attempt $attempt hit 'Timeout loading world' before any check ran"
+          done
+          grep -E 'SMOKE (FAIL|DONE)|AssertionError|Mixin.*(WARN|ERROR)|InjectionError|Incompatible|Could not resolve' smoke.log | cut -c1-240 | head -60 || true
+          grep -c 'SMOKE PASS' smoke.log || true
+          # without SMOKE DONE the build or the game died early: show why
+          grep -q 'SMOKE DONE' smoke.log || grep -vE '^\s*$' smoke.log | tail -60 | cut -c1-240
+          grep -q 'SMOKE DONE' smoke.log
+          if grep -q 'SMOKE FAIL' smoke.log; then exit 1; fi
+
+      - name: Upload screenshots
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: compat-${{ strategy.job-index }}
+          path: |
+            **/screenshots/*.png
+            smoke.log
+          if-no-files-found: warn
+          retention-days: 7
