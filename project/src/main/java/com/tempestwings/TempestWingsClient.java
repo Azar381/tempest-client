@@ -65,6 +65,7 @@ public class TempestWingsClient implements ClientModInitializer {
         TexturePacks.registerAll();
         PvpBot.init();
         Coach.init();
+        com.tempestwings.update.Updater.init();
 
         KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
         wingsKey = KeyBindingHelper.registerKeyBinding(

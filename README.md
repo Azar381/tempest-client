@@ -16,6 +16,7 @@ The project currently includes code areas for:
 - **Cinematic camera** — camera paths and cinematic camera controls.
 - **HUD customization** — twenty widgets, an editor with saved layouts, and a Keystrokes widget.
 - **Themes and menu visuals** — presets, theme maker, menu materials and effects, block outline, particle aura.
+- **Updates** — signed update checks and verified downloads from GitHub Releases ([details](project/UPDATES.md)).
 - **PvP practice** — practice bot, six training exercises and training statistics.
 - **Visual effects** — crosshair, zoom, world effects, and visual FX.
 - **Recording** — silent Motion JPEG AVI, written by the mod.

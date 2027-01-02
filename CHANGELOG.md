@@ -9,6 +9,8 @@ The project has not yet published a verified stable release.
 Built and tested by CI. Not yet tried by a person on a touch screen or a phone.
 
 ### Added
+- Updates tab: signed update checks against GitHub Releases, Stable and Beta channels, verified downloads, install
+  after exit on desktop with backup and rollback. Off until a release signing key is set (project/UPDATES.md).
 - Theme presets, a theme maker, typed hex codes and colour swatches.
 - A second complete menu on F10 + 1 (replaces the one-screen quick panel).
 - Eleven menu materials and five material effects, a custom block outline and a particle aura.

@@ -18,6 +18,10 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.Util;
+import com.tempestwings.update.Engine;
+import com.tempestwings.update.Release;
+import com.tempestwings.update.Updater;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.input.CharInput;
 import net.minecraft.client.input.KeyInput;
@@ -566,7 +570,7 @@ public class WingsScreen extends ScaledScreen {
     /** Speed the list keeps after a swipe, in pixels per millisecond. */
     float fling;
     /** Which settings tab is open, and where the indicator under the tabs is on its way to it. */
-    private final Tabs tabs = new Tabs("Themes", "Appearance", "General");
+    private final Tabs tabs = new Tabs("Themes", "Appearance", "General", "Updates");
     private int settingsTab;
     private float tabPos = -1f;
     final List<List<Row>> settingsTabs = new ArrayList<>();
@@ -1205,6 +1209,7 @@ public class WingsScreen extends ScaledScreen {
         settingsTabs.add(themes);
         settingsTabs.add(look);
         settingsTabs.add(general);
+        settingsTabs.add(List.of()); // Updates is rebuilt from the updater's state
         List<Row> ui = join(themes, look, general);
 
         // the lists above become the five pages of the rail
@@ -1416,7 +1421,8 @@ public class WingsScreen extends ScaledScreen {
             }
             List<Row> tab = new ArrayList<>();
             tab.add(tabs);
-            tab.addAll(settingsTabs.get(settingsTab));
+            tabs.names[3] = Updater.hasNotice() ? "Updates •" : "Updates";
+            tab.addAll(settingsTab == 3 ? updateRows() : settingsTabs.get(settingsTab));
             if (settingsTab == 0) {
                 tab.addAll(4, themeRows()); // under the built-in looks
             }
@@ -1435,6 +1441,69 @@ public class WingsScreen extends ScaledScreen {
     }
 
     // ---------------------------------------------------------------- theme maker
+    private int updateKey = -1;
+    private List<Row> updateCache;
+
+    /** Rebuilt only when the updater reports a change, so hover and press states keep their rows. */
+    private List<Row> updateRows() {
+        int key = Updater.revision;
+        if (updateCache != null && key == updateKey) {
+            return updateCache;
+        }
+        updateKey = key;
+        List<Row> out = new ArrayList<>();
+        Engine.Offer offer = Updater.offer();
+        out.add(new Section("Updates"));
+        out.add(new Note("Installed " + Updater.installedVersion() + ". Last checked: " + Updater.lastChecked() + "."));
+        out.add(new Note(Updater.status()));
+        if (Updater.downloading()) {
+            out.add(new Action("Download", "Cancel download", Updater::cancel, true));
+        } else if (!Updater.busy()) {
+            out.add(new Action("Check for updates", "Check now", Updater::check));
+        }
+        if (offer != null) {
+            Release.Manifest m = offer.manifest();
+            out.add(new Section((m.channel().equals("beta") ? "Beta " : "") + "Update " + m.version()));
+            out.add(new Note("For Minecraft " + String.join(", ", m.minecraft()) + ", Fabric Loader " + m.minLoader()
+                    + "+, Java " + m.minJava() + "+. " + Updater.bytes(m.size()) + "."));
+            offer.notes().lines().map(String::strip).filter(l -> !l.isEmpty()).limit(12)
+                    .forEach(l -> out.add(new Note(l)));
+            out.add(new Action("Release notes", "Open page", () -> Util.getOperatingSystem().open(
+                    java.net.URI.create(Updater.RELEASES_PAGE)), true));
+            if (!m.version().equals(Updater.stagedVersion()) && !Updater.busy()) {
+                out.add(new Action("Get " + m.version(), "Download", Updater::download));
+                if (Updater.hasNotice()) {
+                    out.add(new Action("Not now", "Remind me later", Updater::remindLater, true));
+                }
+            }
+        }
+        if (Updater.stagedVersion() != null) {
+            out.add(new Section("Ready: " + Updater.stagedVersion()));
+            out.add(new Note(Updater.installHint()));
+            if (Updater.automaticInstall() || System.getProperty("tempest.launcher") != null) {
+                out.add(new Toggle("Install when I close Minecraft", Updater::armed, Updater::setArmed));
+            }
+            out.add(new Action("Downloaded file", "Copy path",
+                    () -> MinecraftClient.getInstance().keyboard.setClipboard(Updater.stagedPath()), true));
+            out.add(new Action("Update folder", "Open", () -> Util.getOperatingSystem().open(
+                    Updater.folder().toFile()), true));
+        }
+        out.add(new Section("Update preferences"));
+        out.add(new Toggle("Check automatically", Updater::auto, Updater::setAuto));
+        out.add(new Choice("Channel", () -> List.of("Stable", "Beta"), () -> Updater.beta() ? 1 : 0,
+                i -> Updater.setBeta(i == 1)));
+        out.add(new Choice("Check every", () -> List.of("Day", "3 days", "Week"), Updater::frequency,
+                Updater::setFrequency));
+        out.add(new Toggle("Download automatically", Updater::autoDownload, Updater::setAutoDownload));
+        out.add(new Toggle("Notify me", Updater::notifications, Updater::setNotifications));
+        out.add(new Action("Update cache", "Clear", Updater::clearCache, true));
+        if (Updater.hasBackup()) {
+            out.add(new Action("Previous version", "Roll back", Updater::rollback, true));
+        }
+        updateCache = out;
+        return out;
+    }
+
     private String themeKey;
     private List<Row> themeCache;
 

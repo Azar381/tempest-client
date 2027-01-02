@@ -5,6 +5,7 @@ on:
   push:
     branches: [main, 'test/**']
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -121,6 +122,16 @@ jobs:
         run: |
           ./gradlew --no-daemon clean build --stacktrace
 
+      - name: Pure checks (no Minecraft)
+        shell: bash
+        run: |
+          set -euo pipefail
+          gson=$(find ~/.gradle/caches -name 'gson-*.jar' ! -name '*sources*' | sort -V | tail -1)
+          mkdir -p /tmp/checks
+          javac -d /tmp/checks -cp "$gson" -sourcepath src/main/java tools/SelfCheck.java tools/UpdateCheck.java
+          java -cp "/tmp/checks:$gson" SelfCheck
+          timeout 120 java -cp "/tmp/checks:$gson" UpdateCheck
+
       - name: Verify built JAR
         shell: bash
         run: |
@@ -158,7 +169,8 @@ jobs:
               "Materials", "MaterialLayer", "OutlineFx", "mixin/BlockOutlineMixin",
               "HudModel", "Keystrokes", "HudEditScreen",
               "mixin/MouseMixin", "mixin/SkyRenderingMixin", "mixin/CloudRendererMixin", "mixin/FogRendererMixin",
-              "mixin/HeldItemRendererMixin", "mixin/ItemEntityRendererMixin", "mixin/ItemStackMixin"
+              "mixin/HeldItemRendererMixin", "mixin/ItemEntityRendererMixin", "mixin/ItemStackMixin",
+              "update/Updater", "update/Engine", "update/Release", "update/Installer"
           ]
 
           # the seven custom totem designs: asset id and custom model data, as the pack ships them

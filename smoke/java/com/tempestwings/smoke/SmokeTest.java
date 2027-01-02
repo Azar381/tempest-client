@@ -358,6 +358,17 @@ public class SmokeTest implements FabricClientGameTest {
             settingsTab(ctx, tab);
             ctx.takeScreenshot("p7_tab_" + tab);
         }
+        settingsTab(ctx, 3);
+        ctx.waitTicks(10);
+        ctx.takeScreenshot("p11_updates");
+        check(ctx.computeOnClient(mc -> {
+            rowAt(mc, "Check for updates");
+            boolean stable = !com.tempestwings.update.Updater.beta();
+            com.tempestwings.update.Updater.setBeta(true);
+            boolean beta = com.tempestwings.update.Updater.beta();
+            com.tempestwings.update.Updater.setBeta(false);
+            return stable && beta && !com.tempestwings.update.Updater.installedVersion().equals("?");
+        }), "the Updates tab draws and the channel can be switched");
         ctx.runOnClient(mc -> {
             WingConfig.uiScalePct = 75;
             WingConfig.ambient = 3;

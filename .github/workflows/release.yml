@@ -1,0 +1,73 @@
+name: Release TEMPEST CLIENT
+
+# Only a pushed version tag publishes anything; branch pushes never do.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  # the same build, JAR verification, smoke test and server boot every branch goes through
+  build:
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the tagged source
+        uses: actions/checkout@v7
+
+      - name: Download the verified JAR
+        uses: actions/download-artifact@v8
+        with:
+          name: tempest-client-jar
+          path: jar
+
+      - name: Generate the manifest and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          jars=(jar/tempest-client-*.jar)
+          [ "${#jars[@]}" = 1 ]
+          python3 .github/scripts/release_manifest.py "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" project "${jars[0]}" dist
+
+      - name: Sign the manifest
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.TEMPEST_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::error::The TEMPEST_SIGNING_KEY secret is not set. See project/UPDATES.md. Nothing was published."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/signing.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          pub=$(openssl pkey -in "$key" -pubout -outform DER | base64 -w0)
+          shipped=$(grep -vE '^\s*(#|$)' project/src/main/resources/tempestwings-update.pub | head -1 | tr -d '[:space:]' || true)
+          if [ "$pub" != "$shipped" ]; then
+            echo "::error::The signing key does not match tempestwings-update.pub, so clients would reject this release."
+            exit 1
+          fi
+          openssl pkeyutl -sign -inkey "$key" -rawin -in dist/manifest.json | base64 -w0 > dist/manifest.json.sig
+
+      - name: Publish the GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease --latest=false) ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "TEMPEST CLIENT ${GITHUB_REF_NAME#v}" \
+            --notes-file dist/notes.md "${flags[@]}" \
+            dist/tempest-client-*.jar dist/manifest.json dist/manifest.json.sig dist/SHA256SUMS.txt
