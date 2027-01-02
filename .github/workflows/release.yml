@@ -134,19 +134,19 @@ jobs:
           channel = "beta" if prerelease else "stable"
           repo = os.environ.get("GITHUB_REPOSITORY", "Azar381/tempest-client")
           manifest = {
-              "schemaVersion": 1,
-              "modId": "tempestwings",
-              "clientVersion": version,
+              "schema_version": 1,
+              "mod_id": "tempestwings",
+              "client_version": version,
               "channel": channel,
-              "minecraftCompatibility": "1.21.11",
-              "loaderRequirement": ">=0.18.1",
-              "javaRequirement": ">=21",
-              "downloadUrl": f"https://github.com/{repo}/releases/download/{tag}/{jar.name}",
-              "fileName": jar.name,
-              "fileSize": len(data),
+              "minecraft_compatibility": "1.21.11",
+              "loader_requirement": ">=0.18.1",
+              "java_requirement": ">=21",
+              "download_url": f"https://github.com/{repo}/releases/download/{tag}/{jar.name}",
+              "file_name": jar.name,
+              "file_size": len(data),
               "sha256": sha,
-              "releaseNotesUrl": f"https://github.com/{repo}/releases/tag/{tag}",
-              "publishedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "release_notes_url": f"https://github.com/{repo}/releases/tag/{tag}",
+              "published_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
               "signature": "",
           }
           (out / "update-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -154,9 +154,9 @@ jobs:
           notes.write_text(
               f"# Tempest Client {version}\n\n"
               f"- Channel: {channel}\n"
-              f"- Minecraft: {manifest['minecraftCompatibility']}\n"
-              f"- Fabric Loader: {manifest['loaderRequirement']}\n"
-              f"- Java: {manifest['javaRequirement']}\n\n"
+              f"- Minecraft: {manifest['minecraft_compatibility']}\n"
+              f"- Fabric Loader: {manifest['loader_requirement']}\n"
+              f"- Java: {manifest['java_requirement']}\n\n"
               f"SHA-256 of `{jar.name}`:\n\n```\n{sha}\n```\n\n"
               "The in-game updater checks `update-manifest.json`, the SHA-256 value and the JAR Fabric metadata before it stages an update.\n",
               encoding="utf-8",
