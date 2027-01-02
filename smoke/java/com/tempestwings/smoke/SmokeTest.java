@@ -387,14 +387,16 @@ public class SmokeTest implements FabricClientGameTest {
             double[] at = rowAt(mc, "Tabs");
             double scale = com.tempestwings.UiMath.scale(150, mc.getWindow().getScaledWidth(),
                     mc.getWindow().getScaledHeight());
-            return new double[] {at[0] * scale, at[1] * scale};
+            // the row's middle is now the line between two of the four tabs: step back to the centre of the second
+            double back = (int) field(mc.currentScreen, "contentWidth") / 8.0 * mc.getWindow().getScaleFactor();
+            return new double[] {(at[0] - back) * scale, at[1] * scale};
         });
         ctx.getInput().setCursorPos(tabs[0], tabs[1]);
         ctx.waitTicks(3);
         ctx.getInput().pressMouse(0);
         ctx.waitTicks(5);
         check(ctx.computeOnClient(mc -> (int) field(mc.currentScreen, "settingsTab") == 1),
-                "the middle tab is hit at 150% menu scale");
+                "the second tab is hit at 150% menu scale");
         ctx.setScreen(() -> null);
         ctx.runOnClient(mc -> {
             WingConfig.reset();
