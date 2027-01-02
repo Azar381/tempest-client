@@ -14,6 +14,8 @@ import java.util.function.Supplier;
 
 import org.lwjgl.glfw.GLFW;
 
+import com.tempestwings.update.UpdateService;
+
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.Click;
@@ -46,7 +48,7 @@ public class WingsScreen extends ScaledScreen {
     // ---------------------------------------------------------------- pages
     enum Page {
         COMBAT("Combat"), TRAINING("Training"), VISUALS("Visuals"), TEXTURES("Textures"), PLAYER("Player"),
-        SETTINGS("Settings");
+        SETTINGS("Settings"), UPDATES("Updates");
 
         final String title;
 
@@ -62,6 +64,7 @@ public class WingsScreen extends ScaledScreen {
                 case TEXTURES -> "Totems, style packs and the Elytra texture";
                 case PLAYER -> "Zoom, crosshair, camera, HUD and recording";
                 case SETTINGS -> "Keybinds, theme and profiles";
+                case UPDATES -> "Tempest Client version, channel and updates";
             };
         }
 
@@ -73,6 +76,7 @@ public class WingsScreen extends ScaledScreen {
                 case TEXTURES -> new String[]{"###.###", "###.###", "###.###", ".......", "###.###", "###.###", "###.###"};
                 case PLAYER -> new String[]{"..###..", "..###..", "...#...", ".#####.", "#.###.#", "..#.#..", ".##.##."};
                 case SETTINGS -> new String[]{".......", "#.#####", ".......", "#####.#", ".......", "##.####", "......."};
+                case UPDATES -> new String[]{"...#...", "..#.#..", ".#...#.", "#..#..#", ".#...#.", "..#.#..", "...#..."};
             };
         }
     }
@@ -1214,6 +1218,31 @@ public class WingsScreen extends ScaledScreen {
         pages.put(Page.TEXTURES, join(res, wings));
         pages.put(Page.PLAYER, join(player, hud, cam, rec));
         pages.put(Page.SETTINGS, ui);
+        pages.put(Page.UPDATES, updateRows());
+    }
+
+    /** Updates page: version, channel, check, download, staging and install actions. */
+    private List<Row> updateRows() {
+        List<Row> up = new ArrayList<>();
+        up.add(new Section("Tempest Client"));
+        up.add(new Table(() -> UpdateService.get().statusLines()));
+        up.add(new Section("Channel"));
+        up.add(new Choice("Update channel", () -> List.of("Stable", "Beta"),
+                () -> UpdateService.get().channelIndex(), i -> UpdateService.get().setChannelIndex(i)));
+        up.add(new Note("Beta gets test builds first. Stable gets full releases only. Changing the channel never "
+                + "downgrades the installed version."));
+        up.add(new Section("Actions"));
+        up.add(new Action("Check for updates", "Check now", () -> UpdateService.get().checkNow(true)));
+        up.add(new Action("Download update", "Download", () -> UpdateService.get().download()));
+        up.add(new Action("Cancel download", "Cancel", UpdateService.get()::cancel, true));
+        up.add(new Action("Release notes", "View release notes", UpdateService.get()::openReleaseNotes, true));
+        up.add(new Action("Remind me later", "Remind me", UpdateService.get()::remindLater, true));
+        up.add(new Action("Staged update", "View staged update", UpdateService.get()::viewStaged, true));
+        up.add(new Action("Install update", "Install", UpdateService.get()::installUpdate));
+        up.add(new Note("Tempest Launcher installs a staged update after Minecraft closes and keeps a backup. "
+                + "Other Android launchers get an exported verified file to import. On a desktop launcher the "
+                + "verified update is installed when Minecraft closes."));
+        return up;
     }
 
     // ---------------------------------------------------------------- training page
@@ -2535,6 +2564,9 @@ public class WingsScreen extends ScaledScreen {
             // a long label would run into the count on this rail: leave the count out
             if (textRenderer.getWidth(Lang.tr(label)) + textRenderer.getWidth(count) <= railW - 36) {
                 textRight(ctx, count, sx + railW - 8, y + (nh - 8) / 2, Ui.alpha(th[5], sel ? 1f : 0.6f));
+            }
+            if (all[i] == Page.UPDATES && UpdateService.get().badgeVisible()) {
+                ctx.fill(sx + railW - 12, y + nh / 2 - 2, sx + railW - 8, y + nh / 2 + 2, c(acc));
             }
         }
 

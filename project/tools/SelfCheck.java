@@ -4,6 +4,7 @@
  *   java -cp build/selfcheck SelfCheck
  */
 import com.tempestwings.*;
+import com.tempestwings.update.*;
 
 public class SelfCheck {
     static void must(boolean ok, String what) {
@@ -751,6 +752,12 @@ public class SelfCheck {
             WingAnimator.State s = a.update(1, 1f, in(wearing, false, true));
             must((s.stage == WingAnimator.STAGE_TAKEOFF) == wearing, "manual flap " + wearing);
         }
+        checkCursor();
+        try {
+            checkUpdateCycle();
+        } catch (Exception e) {
+            throw new AssertionError("update cycle: " + e, e);
+        }
         System.out.println("SELF-CHECK OK");
     }
 
@@ -840,6 +847,222 @@ public class SelfCheck {
             if (a.detonate) out[7]++;
         }
         return out;
+    }
+
+    static void checkCursor() {
+        CursorRules rules = new CursorRules();
+        Object inventory = new Object();
+        Object chest = new Object();
+        must(!rules.hasSeenScreen(), "cursor: no screen before first transition");
+        must(!rules.onScreen(null, false), "cursor: null screen does not centre");
+        must(rules.onScreen(inventory, true), "cursor: opening inventory centres");
+        must(!rules.onScreen(inventory, true), "cursor: same inventory does not centre again");
+        must(!rules.onScreen(null, false), "cursor: closing screen does not centre");
+        must(rules.onScreen(inventory, true), "cursor: reopening inventory centres again");
+        must(!rules.onScreen(chest, false), "cursor: non-interactive transition does not centre");
+        must(!rules.onScreen(chest, false), "cursor: still on same screen");
+        must(!rules.onScreen(chest, true), "cursor: becoming interactive on same screen does not centre");
+        must(rules.onScreen(new Object(), true), "cursor: different interactive screen centres");
+        must(!CursorRules.isInteractive("LevelLoadingScreen"), "cursor: loading excluded");
+        must(!CursorRules.isInteractive("DownloadingTerrainScreen"), "cursor: terrain excluded");
+        must(!CursorRules.isInteractive("ConnectScreen"), "cursor: connect excluded");
+        must(!CursorRules.isInteractive("SplashOverlay"), "cursor: splash excluded");
+        must(!CursorRules.isInteractive("OverlayScreen"), "cursor: overlay excluded");
+        must(!CursorRules.isInteractive("ReconfiguringScreen"), "cursor: reconfiguring excluded");
+        must(!CursorRules.isInteractive("DisconnectedScreen"), "cursor: disconnect excluded");
+        must(CursorRules.isInteractive("InventoryScreen"), "cursor: inventory interactive");
+        must(CursorRules.isInteractive("ChestScreen"), "cursor: chest interactive");
+        must(CursorRules.isInteractive(null), "cursor: null class interactive");
+        // Centre maps the logical GUI viewport to window pixels at any GUI scale.
+        must(near(CursorRules.centerCoordinate(427, 427, 2400), 1200.0), "cursor: scale 1 centre");
+        must(near(CursorRules.centerCoordinate(320, 427, 1920), 320 * 1920.0 / 427 / 2.0), "cursor: other panel centre");
+        must(near(CursorRules.centerCoordinate(640, 640, 2400), 1200.0), "cursor: scale 2 centre");
+        must(near(CursorRules.centerCoordinate(1920, 1920, 1920), 960.0), "cursor: scale 3 centre");
+        must(near(CursorRules.centerCoordinate(213, 427, 1600), 213 * 1600.0 / 427 / 2.0), "cursor: odd viewport centre");
+        must(near(CursorRules.centerCoordinate(0, 0, 800), 400.0), "cursor: fallback window centre");
+        must(near(CursorRules.centerCoordinate(427, 427, 0), 0.0), "cursor: zero window");
+    }
+
+    static boolean near(double a, double b) {
+        return Math.abs(a - b) < 1e-6;
+    }
+
+    /** Pure end-to-end update cycle with a local HTTP server (no GitHub, no Minecraft). */
+    static void checkUpdateCycle() throws Exception {
+        final byte[] jarBytes = buildFakeJar("1.8.0-beta");
+        final String sha = UpdateManifest.sha256(jarBytes);
+        final byte[] manifestBytes;
+        final com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        final int port = server.getAddress().getPort();
+        final String base = "http://127.0.0.1:" + port;
+        UpdateManifest manifest = new UpdateManifest();
+        manifest.clientVersion = "1.8.0-beta";
+        manifest.channel = "beta";
+        manifest.minecraftCompatibility = "1.21.11";
+        manifest.loaderRequirement = ">=0.18.1";
+        manifest.javaRequirement = ">=21";
+        manifest.downloadUrl = base + "/jar";
+        manifest.fileName = "tempest-client-1.8.0-beta.jar";
+        manifest.fileSize = jarBytes.length;
+        manifest.sha256 = sha;
+        manifest.releaseNotesUrl = base + "/notes";
+        manifest.publishedAt = "2026-01-01T00:00:00Z";
+        manifestBytes = manifest.toJson().getBytes("UTF-8");
+        final String releasesJson = "[{\"tag_name\":\"1.8.0-beta\",\"name\":\"Tempest Client 1.8.0-beta\","
+                + "\"prerelease\":true,\"draft\":false,\"html_url\":\"" + base + "/notes\","
+                + "\"assets\":[{\"name\":\"update-manifest.json\",\"browser_download_url\":\"" + base + "/update-manifest.json\"}]}]";
+        server.createContext("/repos/Azar381/tempest-client/releases", ex -> {
+            byte[] body = releasesJson.getBytes("UTF-8");
+            String etag = "\"rel-1\"";
+            if (etag.equals(ex.getRequestHeaders().getFirst("If-None-Match"))) {
+                ex.getResponseHeaders().add("ETag", etag);
+                ex.sendResponseHeaders(304, -1);
+                ex.close();
+                return;
+            }
+            ex.getResponseHeaders().add("ETag", etag);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        server.createContext("/update-manifest.json", ex -> {
+            String etag = "\"man-1\"";
+            if (etag.equals(ex.getRequestHeaders().getFirst("If-None-Match"))) {
+                ex.getResponseHeaders().add("ETag", etag);
+                ex.sendResponseHeaders(304, -1);
+                ex.close();
+                return;
+            }
+            ex.getResponseHeaders().add("ETag", etag);
+            ex.getResponseHeaders().add("Content-Type", "application/json");
+            ex.sendResponseHeaders(200, manifestBytes.length);
+            ex.getResponseBody().write(manifestBytes);
+            ex.close();
+        });
+        server.createContext("/jar", ex -> {
+            ex.sendResponseHeaders(200, jarBytes.length);
+            ex.getResponseBody().write(jarBytes);
+            ex.close();
+        });
+        java.nio.file.Path root = java.nio.file.Files.createTempDirectory("tempest-update-test");
+        try {
+            server.start();
+            UpdateHttp http = new UpdateHttp(true);
+            UpdateChecker checker = new UpdateChecker(http, base, "Azar381/tempest-client", true);
+
+            must(UpdateManifest.parse(manifest.toJson()).clientVersion.equals("1.8.0-beta"), "update: manifest round trip");
+            must(manifest.validate(true) == null, "update: local manifest valid " + manifest.validate(true));
+            must(manifest.validate(false) != null, "update: HTTP rejected without local test flag");
+            UpdateManifest badChannel = UpdateManifest.parse(manifest.toJson());
+            badChannel.channel = "nightly";
+            must(badChannel.validate(true) != null, "update: unknown channel rejected");
+            UpdateManifest badName = UpdateManifest.parse(manifest.toJson());
+            badName.fileName = "../evil.jar";
+            must(badName.validate(true) != null, "update: path in file name rejected");
+            UpdateManifest badSemver = UpdateManifest.parse(manifest.toJson());
+            badSemver.clientVersion = "not-a-version";
+            must(badSemver.validate(true) != null, "update: bad version rejected");
+            must(SemVer.parse("1.8.0-beta").compareTo(SemVer.parse("1.7.0")) > 0, "update: beta newer than 1.7.0");
+            must(SemVer.parse("1.8.0").compareTo(SemVer.parse("1.8.0-beta")) > 0, "update: stable newer than beta");
+            must(SemVer.parse("1.10.0").compareTo(SemVer.parse("1.9.0")) > 0, "update: semver numeric order");
+
+            java.io.File gameDir = root.resolve("game").toFile();
+            must(gameDir.mkdirs(), "update: make game dir");
+            UpdatePreferences prefs = UpdatePreferences.load(new java.io.File(gameDir, "prefs.json"));
+            prefs.channel = UpdateChannel.BETA;
+            UpdateChecker.Result first = checker.check(prefs, "1.7.0", "1.21.11", "0.18.1", 21, 1000L);
+            must(first.status == UpdateChecker.Status.UPDATE_AVAILABLE, "update: found update " + first.status + " " + first.message);
+            must("1.8.0-beta".equals(first.latestVersion), "update: latest version");
+            must(!first.fromCache, "update: first check is fresh");
+            UpdateChecker.Result second = checker.check(prefs, "1.7.0", "1.21.11", "0.18.1", 21, 2000L);
+            must(second.status == UpdateChecker.Status.UPDATE_AVAILABLE && second.fromCache,
+                    "update: second check uses ETag cache " + second.status + " cache=" + second.fromCache);
+            UpdateChecker.Result upToDate = checker.check(prefs, "1.9.0", "1.21.11", "0.18.1", 21, 3000L);
+            must(upToDate.status == UpdateChecker.Status.UP_TO_DATE, "update: no downgrade " + upToDate.status);
+            UpdateChecker.Result wrongMc = checker.check(prefs, "1.7.0", "1.20.1", "0.18.1", 21, 4000L);
+            must(wrongMc.status == UpdateChecker.Status.INCOMPATIBLE, "update: wrong Minecraft flagged");
+            UpdateChecker.Result wrongLoader = checker.check(prefs, "1.7.0", "1.21.11", "0.17.0", 21, 4500L);
+            must(wrongLoader.status == UpdateChecker.Status.INCOMPATIBLE, "update: old loader flagged");
+            UpdateChecker.Result wrongJava = checker.check(prefs, "1.7.0", "1.21.11", "0.18.1", 17, 4800L);
+            must(wrongJava.status == UpdateChecker.Status.INCOMPATIBLE, "update: old Java flagged");
+
+            UpdatePreferences stablePrefs = UpdatePreferences.load(new java.io.File(gameDir, "stable-prefs.json"));
+            stablePrefs.channel = UpdateChannel.STABLE;
+            UpdateChecker.Result stable = checker.check(stablePrefs, "1.7.0", "1.21.11", "0.18.1", 21, 5000L);
+            must(stable.status != UpdateChecker.Status.UPDATE_AVAILABLE, "update: stable channel skips beta release");
+
+            // Download and stage.
+            UpdateDownloader.Staged staged = UpdateDownloader.download(gameDir, manifest, http, null, null);
+            must(staged != null, "update: download staged");
+            must(staged.clientVersion.equals("1.8.0-beta"), "update: staged version");
+            must(staged.jarFile(gameDir).isFile(), "update: staged file exists");
+            must(sha.equals(UpdateManifest.sha256(staged.jarFile(gameDir))), "update: staged SHA-256");
+            must(staged.verify(gameDir, manifest) == null, "update: staged verify " + staged.verify(gameDir, manifest));
+            must(UpdateDownloader.Staged.read(gameDir) != null, "update: staged record is saved");
+
+            // Tampered manifest is rejected before the file is staged.
+            UpdateManifest tampered = UpdateManifest.parse(manifest.toJson());
+            tampered.sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+            boolean rejected = false;
+            try {
+                UpdateDownloader.download(gameDir, tampered, http, null, null);
+            } catch (java.io.IOException expected) {
+                rejected = true;
+            }
+            must(rejected, "update: wrong SHA-256 rejected");
+
+            // Manifest with wrong JAR version fails Fabric metadata validation.
+            String wrongJar = UpdateManifest.validateJar(new java.io.File(gameDir, "missing.jar"), "1.8.0-beta");
+            must(wrongJar != null, "update: missing jar rejected");
+            java.io.File fakeJar = new java.io.File(gameDir, "wrong.jar");
+            java.nio.file.Files.write(fakeJar.toPath(), buildFakeJar("9.9.9"));
+            must(UpdateManifest.validateJar(fakeJar, "1.8.0-beta") != null, "update: JAR version mismatch rejected");
+            java.io.File notZip = new java.io.File(gameDir, "notzip.jar");
+            java.nio.file.Files.write(notZip.toPath(), "hello".getBytes("UTF-8"));
+            must(UpdateManifest.validateJar(notZip, "1.8.0-beta") != null, "update: non-ZIP rejected");
+
+            // Manual export fallback for launchers that are not Tempest Launcher.
+            UpdateInstaller.Result exported = UpdateInstaller.exportForManualInstall(gameDir, staged);
+            must(exported.ok && exported.path != null && exported.path.isFile(), "update: manual export " + exported.message);
+
+            // Install on game close (while no game is running).
+            UpdateInstaller.Result installed = UpdateInstaller.install(gameDir, staged);
+            must(installed.ok, "update: install " + installed.message);
+            java.io.File active = new java.io.File(gameDir, "mods/tempest-client-1.8.0-beta.jar");
+            must(active.isFile(), "update: installed JAR in mods");
+            must(sha.equals(UpdateManifest.sha256(active)), "update: installed JAR hash");
+            must(UpdateInstaller.activeClientJars(new java.io.File(gameDir, "mods")).contains(active), "update: active JAR detected");
+            UpdateInstaller.Result firstRollback = UpdateInstaller.rollback(gameDir);
+            must(!firstRollback.ok && firstRollback.message.contains("backup"), "update: rollback first install reports no backup");
+            must(!active.exists(), "update: rollback removed the new JAR");
+
+            // Rollback restores a previously active JAR.
+            java.io.File oldJar = new java.io.File(gameDir, "mods/tempest-client-1.7.0.jar");
+            java.nio.file.Files.write(oldJar.toPath(), buildFakeJar("1.7.0"));
+            UpdateDownloader.Staged again = UpdateDownloader.download(gameDir, manifest, http, null, null);
+            must(again != null && UpdateInstaller.install(gameDir, again).ok, "update: second install");
+            must(active.isFile() && !oldJar.exists(), "update: old JAR moved to backup");
+            UpdateInstaller.Result rolled = UpdateInstaller.rollback(gameDir);
+            must(rolled.ok, "update: restore old JAR " + rolled.message);
+            must(oldJar.isFile() && !active.exists(), "update: old JAR restored and new removed");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    static byte[] buildFakeJar(String version) throws Exception {
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.util.zip.ZipOutputStream zip = new java.util.zip.ZipOutputStream(bytes);
+        zip.putNextEntry(new java.util.zip.ZipEntry("fabric.mod.json"));
+        String json = "{\"schemaVersion\":1,\"id\":\"tempestwings\",\"version\":\"" + version + "\","
+                + "\"entrypoints\":{\"client\":[\"com.tempestwings.TempestWingsClient\"]},"
+                + "\"depends\":{\"minecraft\":\"1.21.11\",\"fabricloader\":\">=0.18.1\",\"java\":\">=21\"}}";
+        zip.write(json.getBytes("UTF-8"));
+        zip.closeEntry();
+        zip.close();
+        return bytes.toByteArray();
     }
 
     static WingAnimator.Input in(boolean wearing, boolean gliding, boolean autoTakeoff) {

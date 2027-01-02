@@ -22,6 +22,7 @@
     "CloudRendererMixin",
     "FogRendererMixin",
     "LightmapMixin",
+    "MinecraftClientMixin",
     "MouseMixin",
     "ParticleManagerAccessor",
     "PostEffectPassAccessor",

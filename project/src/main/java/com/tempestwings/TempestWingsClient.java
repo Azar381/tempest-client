@@ -5,6 +5,8 @@ import java.util.List;
 import org.slf4j.LoggerFactory;
 import org.lwjgl.glfw.GLFW;
 
+import com.tempestwings.update.UpdateService;
+
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -62,6 +64,8 @@ public class TempestWingsClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         WingConfig.load();
+        UpdateService.get().init();
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> UpdateService.get().onStopping());
         TexturePacks.registerAll();
         PvpBot.init();
         Coach.init();
@@ -109,6 +113,8 @@ public class TempestWingsClient implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(TempestWingsClient::menuChord);
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            // Update checks run at the title screen only (once per session, then once per 24 hours).
+            UpdateService.get().tick(client);
             // report once a hook that should have run by now: with defaultRequire 0 it would otherwise fail quietly
             if (client.world != null && client.currentScreen == null && ++hookWait == 200
                     && !MixinProof.silent(true).isEmpty()) {
